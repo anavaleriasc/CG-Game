@@ -1,0 +1,103 @@
+# Game Design Document (GDD) — Fur Away
+
+## 1. Visão Geral
+
+- **Título provisório:** **Fur Away**
+- **Gênero:** Runner & Perseguição 3D Multimodal (*Cozy Arcade Chase*, inspirado em *Subway Surfers*)
+- **Plataforma:** Windows (C++14 + OpenGL 1.1 + GLU + FreeGLUT)
+- **Contexto:** Trabalho Final da disciplina de Computação Gráfica — UFPI (2026.2)
+- **Prazo de entrega:** 08/12/2026
+- **Estética:** Low-poly, cartoon e *cozy* (vizinhança residencial ensolarada em paleta pastel aconchegante)
+- **Personagem inicial padrão:** **Poodle** (com catálogo extensível preparado para seleção cosmética de diferentes raças)
+
+### Premissa (High Concept)
+Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas raças pelo catálogo) escapou de casa pela vizinhança! O jogador pode escolher o cachorro desejado e viver a perseguição sob **duas perspectivas completas**:
+1. **Modo Fuga (`Escape`):** controle o **cachorro selecionado** e fuja da tutora (`OwnerAI`) pelo maior tempo possível, coletando biscoitos e ativando o **Modo Travessura**.
+2. **Modo Resgate (`Rescue`):** controle a **tutora**, desvie dos obstáculos da rua, colete e ofereça **petiscos** para atrair o cachorro selecionado (`DogAI`) e capture-o manualmente (`F`) no menor tempo possível antes que escape!
+
+---
+
+## 2. Fluxo de Menu e Seleção Cosmética de Cachorro (Fase 3.2)
+
+**Fluxo canônico:** **`Menu principal → Jogar → Seleção do modo → Seleção do cachorro → Partida`**
+
+- **Seleção de Modo (`MenuScreen::ModeSelect`):** escolhe entre **Modo Fuga** e **Modo Resgate** (`W`/`S` ou `↑`/`↓`, `Enter`/`Espaço` avança para `DogSelect`, `ESC` retorna ao `Main`).
+- **Seleção do Cachorro (`MenuScreen::DogSelect`):**
+  - Exibe título contextual (*"ESCOLHA SEU CACHORRO (MODO FUGA)"* ou *"ESCOLHA O CACHORRO PARA RESGATAR"*), vitrine 3D provisória do cachorro selecionado, nome da raça, descrição e índice (`1 / 1`).
+  - No **Modo Fuga**, define o cachorro controlado pelo jogador.
+  - No **Modo Resgate**, define o cachorro perseguido e controlado pela `DogAI` (a tutora permanece como personagem controlável).
+  - **Estabilidade com 1 opção:** na Fase 3.2, somente o **Poodle** está registrado e disponível no catálogo (`DogCatalog`), sem exibição de raças fictícias nem sistemas de moedas/desbloqueios.
+  - **Seleção puramente cosmética:** todas as raças futuras preservam integralmente os mesmos atributos físicos (`CharacterProfile`), AABBs, colisões, `NARROW_PASSAGE`, `OVERHEAD_DUCKABLE`, IAs e recordes por modo.
+  - **Persistência em sessão:** a escolha sobrevive a reinícios (`R` / Jogar Novamente) e pode ser alterada ao voltar ao Menu; não é gravada em disco nesta fase.
+
+---
+
+## 3. Modos de Jogo e Loops Principais
+
+### 3.1. Modo Fuga (`GameMode::Escape`)
+1. **Correr e sobreviver:** o cachorro corre automaticamente em `-Z` (`8,0 → 16,0 m/s` ao longo de `600 m`), somando pontos por distância e biscoitos (`Pontuação = floor(distância) + 10 × biscoitos`).
+2. **Desviar com agilidade:** 3 faixas, salto, agachamento (`0,32 m` sob barreiras de `0,46 m`) e aproveitamento de portões exclusivos (`NARROW_PASSAGE`, `0,82 m`).
+3. **Modo Travessura (`E`):** 10 biscoitos enchem a barra (`100%`), ativando `1,30×` velocidade por `4,0 s` (sem invulnerabilidade).
+4. **Derrota (`GameOver`):** colisão grave (`HIGH_BLOCKING`), 2ª colisão leve na janela de vulnerabilidade (`5,0 s`) ou captura pela `OwnerAI` (`OwnerCapture`). Recorde de maior pontuação salvo em `highscore.dat` (associado ao modo, não à raça).
+
+### 3.2. Modo Resgate (`GameMode::Rescue`)
+1. **Perseguir o cachorro:** a tutora (`1,72 m` em pé / `0,92 m` deslizando) começa `12 m` atrás da `DogAI` (`8,0 m/s` vs `7,8 m/s`, escalando progressivamente até `13,8 m/s` vs `13,0 m/s`).
+2. **Estratégia com petiscos (`E`):** biscoitos no cenário são armazenados no inventário (`0 → 5`, coletáveis mesmo cheio contabilizando no total). Pressionar `E` com o cachorro a `<= 20 m` consome `1` petisco, aciona cooldown de `3,0 s` e faz a `DogAI` entrar em `ATTRACTED` (`-35%` velocidade por `2,0 s`, preservada mesmo quando desvia de obstáculos). Fora de alcance (`> 20 m`), o petisco **não** é consumido e o HUD informa o jogador.
+3. **Captura manual (`F`) e Vitória (`Victory`):** ao alinhar-se na mesma faixa (`|dx| <= 0,78 m`), próximo longitudinalmente (`dz ∈ [-0,85, +1,55] m`), compatível verticalmente (`|dy| <= 0,95 m`) e sem obstáculo sólido no caminho, o HUD exibe **`PRESSIONE F PARA CAPTURAR!`**. Pressionar `F` aciona `DogState::Caught` e a tela de vitória **`CACHORRO RESGATADO!`**, registrando o menor tempo de captura em `rescue_record.dat` (associado ao modo, não à raça).
+4. **Derrota (`GameOver`):** colisão grave (`HIGH_BLOCKING` ou `NARROW_PASSAGE`), 2ª colisão leve na vulnerabilidade (`5,0 s`), ou fuga do cachorro além de `40 m` (`DogEscaped`). Derrotas nunca atualizam o melhor tempo.
+
+---
+
+## 4. Controles Implementados (Fase 3.2)
+
+| Contexto | Ação | Teclas principais | Alternativas |
+| --- | --- | --- | --- |
+| **Menu (`Main` / `ModeSelect`)** | Navegar entre opções | `W` / `S` | `↑` / `↓` |
+| **Menu (`DogSelect`)** | Alternar cachorro no catálogo | `A` / `D` | `←` / `→` |
+| **Menu** | Confirmar / avançar para próxima tela / iniciar partida | `Enter` | `Espaço` |
+| **Menu** | Voltar um nível (`DogSelect → ModeSelect → Main`) ou sair em `Main` | `Esc` | `M` *(subtelas)* |
+| **Menu (`Main` / `Instructions`)** | Abrir / fechar instruções | `I` | — |
+| **Partida** | Mover para faixa esquerda / direita | `A` / `D` | `←` / `→` |
+| **Partida** | Saltar (sem salto duplo) | `W` ou `Espaço` | `↑` |
+| **Partida** | Agachar (Fuga) / Deslizar (Resgate) / *fast-fall* no ar | `S` | `↓` |
+| **Partida** | Ativar **Modo Travessura** (Fuga) / **Oferecer petisco** (Resgate) | `E` | — |
+| **Partida (Resgate)** | **Tentar capturar manualmente** o cachorro (sem auto-repeat) | `F` | — |
+| **Partida / Pausa** | Pausar / Retomar | `P` | `Esc` |
+| **Partida / Pausa** | Reiniciar modo atual (mantendo raça selecionada) | `R` | — |
+| **Pausa / Fim / Vitória** | Voltar ao Menu | `M` | `Esc` *(em Fim/Vitória)* |
+| **Fim / Vitória** | Jogar novamente no mesmo modo (mantendo raça selecionada) | `Enter` | `R` / `Espaço` |
+| **Global** | Alternar câmera (`3a Pessoa` / `Lateral` / `Longe (Alta)`) | `C` | — |
+| **Global** | Iluminação (`F1`), Sombreamento (`F2`), Painel Técnico/AABBs (`F3`) | `F1` / `F2` / `F3` | — |
+
+---
+
+## 5. Personagens e Abstrações Físicas (Independentes de Raça)
+
+Os parâmetros físicos abaixo pertencem ao perfil de gameplay (`CharacterProfile`) e **não variam por raça**. Futuras malhas `.obj` serão normalizadas via escala/orientação (`DogAppearance`) para manter coerência com o volume de colisão.
+
+| Propriedade | Cachorro (`Player` em Fuga / `DogAI` em Resgate; padrão: Poodle) | Tutora (`OwnerAI` em Fuga / `Player` em Resgate) |
+| --- | --- | --- |
+| **Altura em pé** | `0,65 m` | `1,72 m` |
+| **Altura abaixado / deslizando** | `0,32 m` | `0,92 m` |
+| **Meia-largura / Meia-profundidade** | `0,30 m` / `0,58 m` | `0,35 m` / `0,34 m` |
+| **Troca de faixa** | `0,22 s` (Player) / `0,24 s` (`DogAI`) | `0,25 s` (Player) / `0,28 s` (`OwnerAI`) |
+| **Passagem `NARROW_PASSAGE` (`0,82 m`)** | Passa livremente (`0,65 m < 0,82 m`) | **Bloqueada sempre** (`0,92 m > 0,82 m` e `1,72 m > 0,82 m` → colisão grave) |
+| **Barreira `OVERHEAD_DUCKABLE`** | Modo Fuga: `0,46 m` (`0,32 < 0,46 < 0,65`) | Modo Resgate: `1,15 m` (`0,92 < 1,15 < 1,72`; cachorro também passa) |
+
+---
+
+## 6. Inteligências Artificiais Autônomas
+
+- **`OwnerAI` (Modo Fuga):** FSM de 5 estados (`CHASE`, `AVOID`, `APPROACH`, `RECOVER`, `CAPTURE`), horizonte `7,5–14,0 m`, reconhecimento geométrico de `NARROW_PASSAGE`, aproximação equilibrada após tropeço do jogador e captura 3D coerente.
+- **`DogAI` (Modo Resgate):** FSM de 5 estados (`RUNNING`, `AVOIDING`, `ESCAPING`, `ATTRACTED`, `CAUGHT`), horizonte `7,5–13,5 m`, uso oportunista de `NARROW_PASSAGE`, surto de fuga limitado (`+1,15 m/s` por `1,6 s` com cooldown obrigatório de `9,0 s` ao se aproximar `<= 5,5 m`), preservação da redução de `35%` durante `AVOIDING` quando atraído por petisco e penalidade independente de colisão própria.
+
+---
+
+## 7. Interface (HUD), Telas e Limitações da Fase 3.2
+
+1. **Menu Principal (`FUR AWAY`):** `Jogar` → Seleção de Modo (`ModeSelect`) → Seleção do Cachorro (`DogSelect` com vitrine 3D do proxy do Poodle), além de `Instrucoes`, `Recordes` e `Sair`.
+2. **HUD Modo Fuga:** pontuação, recorde, distância, biscoitos, barra do Modo Travessura, 2 patas + barra de vulnerabilidade (`5 s`) e proximidade/alerta da tutora.
+3. **HUD Modo Resgate:** tempo, melhor tempo, distância, petiscos coletados/usados, 5 slots de inventário + cooldown + alcance (`<= 20 m`) + status `ATRAIDO`, destaque verde **`PRESSIONE F PARA CAPTURAR!`**, 2 patas + barra de vulnerabilidade (`5 s`) e barra de distância/alerta de fuga iminente (`>= 30 m` / máx. `40 m`).
+4. **Telas Finais:** `PAUSADO`, `FIM DE JOGO` (exibindo `Fur Away`, modo, raça selecionada e causa exata) e **`CACHORRO RESGATADO!`** (`Victory`, distinta de `GameOver`, com estatísticas completas e destaque `NOVO RECORDE!`).
+5. **Painel Técnico (`F3`):** exibe `Fur Away`, modo ativo, personagem controlado, raça/asset selecionado no catálogo, estado da IA ativa (`OwnerAI` ou `DogAI`), velocidades, distâncias, obstáculo detectado, timers e condições de captura.
+6. **Limitações atuais:** apenas o **Poodle** está registrado no catálogo em geometria provisória; modelos `.obj`/`.mtl`, texturas externas (`stb_image.h`) e novas raças permanecem planejados para a Fase 4.

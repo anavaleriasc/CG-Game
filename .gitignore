@@ -1,0 +1,49 @@
+# Diretórios de build e binários compilados
+build/
+bin/
+obj/
+*.o
+*.obj
+*.d
+*.exe
+*.out
+*.dll
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+
+# Dados gerados em execução (recordes locais e backup de segurança)
+data/
+highscore.dat
+rescue_record.dat
+backup_phase3_mvp/
+backup_phase3_1/
+
+# Logs e arquivos temporários
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# IDEs e editores
+.vscode/
+.vs/
+.idea/
+*.vcxproj*
+*.sln
+*.cbp
+*.layout
+*.depend
+*.fpp
+
+# Sistema operacional (Windows / macOS)
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Nota: modelos 3D Wavefront usam extensão .obj dentro de assets/models/
+!assets/**/*.obj
+!tests/**/*.obj

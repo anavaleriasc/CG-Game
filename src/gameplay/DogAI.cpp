@@ -1,0 +1,518 @@
+#include "gameplay/DogAI.h"
+
+#include <cmath>
+
+#include "gameplay/Collision.h"
+
+namespace paw {
+
+DogAI::DogAI()
+    : position_(0.0f, 0.0f, -config::kRescueInitialDistance),
+      previousPosition_(0.0f, 0.0f, -config::kRescueInitialDistance),
+      longitudinalSpeed_(config::kDogInitialSpeed),
+      currentLane_(0),
+      targetLane_(0),
+      laneStartX_(0.0f),
+      laneTargetX_(0.0f),
+      laneTransitionElapsed_(0.0f),
+      laneTransitionDuration_(0.0f),
+      lateralVelocity_(0.0f),
+      leanDegrees_(0.0f),
+      state_(DogState::Running),
+      attractedTimer_(0.0f),
+      escapeTimer_(0.0f),
+      escapeCooldownTimer_(0.0f),
+      collisionRecoverTimer_(0.0f),
+      reactionTimer_(0.0f),
+      laneCommitTimer_(0.0f),
+      lastPerceptionHorizon_(config::kDogMinLookahead),
+      animPhase_(0.0f),
+      tailPhase_(0.0f),
+      hasDetectedObstacle_(false),
+      detectedObstacleId_(0),
+      detectedObstacleType_(ObstacleType::LowJumpable),
+      detectedObstacleDistance_(0.0f),
+      collisionCount_(0),
+      laneChangeCount_(0),
+      narrowPassageUses_(0) {}
+
+void DogAI::reset(float initialOwnerZ) {
+    const float startZ = initialOwnerZ - config::kRescueInitialDistance;
+    position_ = Vec3(config::laneToWorldX(0), 0.0f, startZ);
+    previousPosition_ = position_;
+    longitudinalSpeed_ = config::kDogInitialSpeed;
+
+    currentLane_ = 0;
+    targetLane_ = 0;
+    laneStartX_ = position_.x;
+    laneTargetX_ = position_.x;
+    laneTransitionElapsed_ = 0.0f;
+    laneTransitionDuration_ = 0.0f;
+    lateralVelocity_ = 0.0f;
+    leanDegrees_ = 0.0f;
+
+    state_ = DogState::Running;
+    attractedTimer_ = 0.0f;
+    escapeTimer_ = 0.0f;
+    escapeCooldownTimer_ = 0.0f;
+    collisionRecoverTimer_ = 0.0f;
+    reactionTimer_ = 0.0f;
+    laneCommitTimer_ = 0.0f;
+    lastPerceptionHorizon_ = computePerceptionHorizon();
+    animPhase_ = 0.0f;
+    tailPhase_ = 0.0f;
+
+    hasDetectedObstacle_ = false;
+    detectedObstacleId_ = 0;
+    detectedObstacleType_ = ObstacleType::LowJumpable;
+    detectedObstacleDistance_ = 0.0f;
+
+    collisionCount_ = 0;
+    laneChangeCount_ = 0;
+    narrowPassageUses_ = 0;
+}
+
+bool DogAI::applyTreatAttraction(float durationSeconds) {
+    if (state_ == DogState::Caught || attractedTimer_ > 0.0f) {
+        return false;
+    }
+    if (!isFiniteFloat(durationSeconds) || durationSeconds <= 0.0f) {
+        return false;
+    }
+
+    attractedTimer_ = durationSeconds;
+    // Se estava em surto de fuga, o petisco interrompe o surto e aciona cooldown
+    if (escapeTimer_ > 0.0f) {
+        escapeTimer_ = 0.0f;
+        escapeCooldownTimer_ = config::kDogEscapeCooldown;
+    }
+    if (state_ != DogState::Avoiding) {
+        state_ = DogState::Attracted;
+    }
+    return true;
+}
+
+void DogAI::markCaught() {
+    state_ = DogState::Caught;
+    longitudinalSpeed_ = 0.0f;
+    lateralVelocity_ = 0.0f;
+    laneTransitionDuration_ = 0.0f;
+    attractedTimer_ = 0.0f;
+    escapeTimer_ = 0.0f;
+}
+
+void DogAI::setPositionAndSpeedForTest(const Vec3& pos, float speed) {
+    position_ = Vec3(pos.x, pos.y, pos.z);
+    previousPosition_ = position_;
+    longitudinalSpeed_ = clamp(speed, 0.0f, config::kDogAbsoluteMaxSpeed);
+    const int nearest = nav::worldXToNearestLane(pos.x);
+    currentLane_ = nearest;
+    targetLane_ = nearest;
+    laneStartX_ = pos.x;
+    laneTargetX_ = pos.x;
+    laneTransitionElapsed_ = 0.0f;
+    laneTransitionDuration_ = 0.0f;
+    lateralVelocity_ = 0.0f;
+    leanDegrees_ = 0.0f;
+}
+
+void DogAI::update(float dt, const Player& ownerPlayer, World& world, float difficultyFactor) {
+    if (!isFiniteFloat(dt) || dt <= 0.0f) {
+        return;
+    }
+
+    if (state_ == DogState::Caught) {
+        longitudinalSpeed_ = 0.0f;
+        tailPhase_ += dt * 16.0f;
+        return;
+    }
+
+    previousPosition_ = position_;
+    const AABB prevBounds = bounds();
+
+    // 1. Atualiza temporizadores independentes (atracao, fuga acelerada, cooldown, recuperacao)
+    if (attractedTimer_ > 0.0f) {
+        attractedTimer_ -= dt;
+        if (attractedTimer_ < 0.0f) {
+            attractedTimer_ = 0.0f;
+        }
+    }
+    if (escapeTimer_ > 0.0f) {
+        escapeTimer_ -= dt;
+        if (escapeTimer_ <= 0.0f) {
+            escapeTimer_ = 0.0f;
+            escapeCooldownTimer_ = config::kDogEscapeCooldown;
+        }
+    }
+    if (escapeCooldownTimer_ > 0.0f) {
+        escapeCooldownTimer_ -= dt;
+        if (escapeCooldownTimer_ < 0.0f) {
+            escapeCooldownTimer_ = 0.0f;
+        }
+    }
+    if (collisionRecoverTimer_ > 0.0f) {
+        collisionRecoverTimer_ -= dt;
+        if (collisionRecoverTimer_ < 0.0f) {
+            collisionRecoverTimer_ = 0.0f;
+        }
+    }
+    if (reactionTimer_ > 0.0f) {
+        reactionTimer_ = (reactionTimer_ - dt > 0.0f) ? (reactionTimer_ - dt) : 0.0f;
+    }
+    if (laneCommitTimer_ > 0.0f) {
+        laneCommitTimer_ = (laneCommitTimer_ - dt > 0.0f) ? (laneCommitTimer_ - dt) : 0.0f;
+    }
+
+    // 2. Percepcao geometrica 3D limitada ao horizonte para a altura do cachorro (0.65m)
+    lastPerceptionHorizon_ = computePerceptionHorizon();
+    std::array<nav::LaneObstacleAssessment, 3> laneInfo;
+    nav::evaluateLanesWithinHorizon(
+        world,
+        position_.z,
+        config::kPlayerHalfWidth,
+        config::kPlayerHalfLength,
+        config::kPlayerNormalHeight,
+        lastPerceptionHorizon_,
+        laneInfo
+    );
+
+    const nav::LaneObstacleAssessment& targetInfo =
+        laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(targetLane_))];
+    const nav::LaneObstacleAssessment& currentInfo =
+        laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(currentLane_))];
+
+    if (targetInfo.blocked) {
+        hasDetectedObstacle_ = true;
+        detectedObstacleId_ = targetInfo.nearestObstacleId;
+        detectedObstacleType_ = targetInfo.nearestObstacleType;
+        detectedObstacleDistance_ = targetInfo.clearanceDistance;
+    } else if (currentInfo.blocked) {
+        hasDetectedObstacle_ = true;
+        detectedObstacleId_ = currentInfo.nearestObstacleId;
+        detectedObstacleType_ = currentInfo.nearestObstacleType;
+        detectedObstacleDistance_ = currentInfo.clearanceDistance;
+    } else {
+        hasDetectedObstacle_ = false;
+        detectedObstacleId_ = 0;
+        detectedObstacleDistance_ = 0.0f;
+    }
+
+    // Distancia da tutora atras do cachorro (> 0 quando cachorro esta a frente)
+    const float chaseDist = ownerPlayer.position().z - position_.z;
+    const bool ownerClose = (chaseDist <= config::kDogEscapeTriggerDistance && chaseDist >= -1.0f);
+
+    // Ativa surto limitado de fuga quando a tutora se aproxima (se nao atraido e fora de cooldown)
+    if (ownerClose && attractedTimer_ <= 0.0f && escapeTimer_ <= 0.0f && escapeCooldownTimer_ <= 0.0f) {
+        escapeTimer_ = config::kDogEscapeDuration;
+    }
+
+    // 3. Avaliacao da FSM (CAUGHT > AVOIDING > ATTRACTED > ESCAPING > RUNNING)
+    //    Nota: mesmo durante AVOIDING, attractedTimer_ e a reducao de 35% permanecem preservados!
+    const bool inLateralTransition = (laneTransitionDuration_ > kEpsilon);
+    const bool preferNarrowGate = (escapeTimer_ > 0.0f) || (chaseDist <= 15.0f && attractedTimer_ <= 0.0f);
+
+    if (targetInfo.blocked) {
+        state_ = DogState::Avoiding;
+        const int bestLane = selectBestLane(laneInfo, ownerPlayer.targetLane(), preferNarrowGate, true);
+        if (bestLane != targetLane_) {
+            const nav::LaneObstacleAssessment& chosen =
+                laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(bestLane))];
+            if (chosen.hasPassableNarrowGate && !chosen.blocked) {
+                ++narrowPassageUses_;
+            }
+            beginLaneTransition(bestLane);
+            laneCommitTimer_ = config::kDogLaneCommitDuration;
+            reactionTimer_ = config::kDogReactionInterval;
+        }
+    } else if (state_ == DogState::Avoiding && (inLateralTransition || currentInfo.blocked)) {
+        // Mantem AVOIDING ate concluir o desvio com seguranca
+        state_ = DogState::Avoiding;
+    } else {
+        if (attractedTimer_ > 0.0f) {
+            state_ = DogState::Attracted;
+        } else if (escapeTimer_ > 0.0f) {
+            state_ = DogState::Escaping;
+        } else {
+            state_ = DogState::Running;
+        }
+
+        // Decisao tatica nao-emergencial: aproveitar passagem exclusiva adjacente ou
+        // afastar-se lateralmente da faixa da tutora durante ESCAPING, com histerese anti-oscilacao.
+        if (reactionTimer_ <= 0.0f && laneCommitTimer_ <= 0.0f && !inLateralTransition) {
+            int tacticalLane = targetLane_;
+
+            // Prioridade 1: buscar passagem exclusiva do cachorro (NARROW_PASSAGE) adjacente e livre
+            if (preferNarrowGate && !targetInfo.hasPassableNarrowGate) {
+                float bestGateDist = 1e9f;
+                for (int lane = config::kMinLaneIndex; lane <= config::kMaxLaneIndex; ++lane) {
+                    if (std::abs(lane - currentLane_) != 1) {
+                        continue;
+                    }
+                    const nav::LaneObstacleAssessment& cand =
+                        laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(lane))];
+                    if (!cand.blocked && cand.hasPassableNarrowGate && cand.narrowGateDistance < bestGateDist) {
+                        bestGateDist = cand.narrowGateDistance;
+                        tacticalLane = lane;
+                    }
+                }
+                if (tacticalLane != targetLane_) {
+                    ++narrowPassageUses_;
+                }
+            }
+
+            // Prioridade 2: se em ESCAPING na mesma faixa da tutora proxima, tentar trocar para faixa segura adjacente
+            if (tacticalLane == targetLane_ && state_ == DogState::Escaping &&
+                ownerPlayer.targetLane() == targetLane_ && chaseDist <= config::kDogEscapeTriggerDistance) {
+                for (int step = -1; step <= 1; step += 2) {
+                    const int candLane = targetLane_ + step;
+                    if (candLane < config::kMinLaneIndex || candLane > config::kMaxLaneIndex) {
+                        continue;
+                    }
+                    const nav::LaneObstacleAssessment& cand =
+                        laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(candLane))];
+                    if (!cand.blocked) {
+                        tacticalLane = candLane;
+                        break;
+                    }
+                }
+            }
+
+            if (tacticalLane != targetLane_) {
+                beginLaneTransition(tacticalLane);
+                laneCommitTimer_ = config::kDogLaneCommitDuration;
+                reactionTimer_ = config::kDogReactionInterval;
+            }
+        }
+    }
+
+    // 4. Integracao fisica continua de velocidade e posicao (sem teletransporte)
+    const float desiredSpeed = computeDesiredSpeed(
+        difficultyFactor,
+        chaseDist,
+        ownerPlayer.longitudinalSpeed()
+    );
+    const float accelLimit = (desiredSpeed >= longitudinalSpeed_)
+        ? config::kDogMaxAccel
+        : config::kDogMaxDecel;
+    longitudinalSpeed_ = nav::moveToward(longitudinalSpeed_, desiredSpeed, accelLimit * dt);
+    longitudinalSpeed_ = clamp(longitudinalSpeed_, 0.0f, config::kDogAbsoluteMaxSpeed);
+
+    position_.z -= longitudinalSpeed_ * dt;
+    updateLateralMovement(dt);
+
+    const float animRate = (state_ == DogState::Escaping) ? 1.50f :
+                           (attractedTimer_ > 0.0f) ? 0.90f : 1.25f;
+    animPhase_ += dt * longitudinalSpeed_ * animRate;
+    tailPhase_ += dt * ((attractedTimer_ > 0.0f) ? 18.0f : (state_ == DogState::Escaping ? 15.0f : 10.0f));
+
+    // 5. Colisao fisica propria da DogAI contra obstaculos incompativeis (penalidade independente)
+    if (checkOwnObstacleCollision(prevBounds, bounds(), world)) {
+        collisionRecoverTimer_ = config::kDogCollisionRecoverDuration;
+        const float slowed = longitudinalSpeed_ * config::kDogCollisionSpeedScale;
+        longitudinalSpeed_ = slowed;
+        ++collisionCount_;
+    }
+}
+
+AABB DogAI::bounds() const {
+    const Vec3 center(
+        position_.x,
+        position_.y + config::kPlayerNormalHeight * 0.5f,
+        position_.z
+    );
+    const Vec3 halfExtents(
+        config::kPlayerHalfWidth,
+        config::kPlayerNormalHeight * 0.5f,
+        config::kPlayerHalfLength
+    );
+    return AABB::fromCenterExtents(center, halfExtents);
+}
+
+ProxyEntityState DogAI::proxySnapshot() const {
+    ProxyEntityState snap;
+    snap.position = position_;
+    snap.speed = longitudinalSpeed_;
+    snap.animPhase = animPhase_;
+    snap.lane = currentLane_;
+    return snap;
+}
+
+float DogAI::computePerceptionHorizon() const {
+    const float raw = config::kDogBaseLookahead + longitudinalSpeed_ * config::kDogLookaheadTimeScale;
+    return clamp(raw, config::kDogMinLookahead, config::kDogMaxLookahead);
+}
+
+int DogAI::selectBestLane(
+    const std::array<nav::LaneObstacleAssessment, 3>& assessments,
+    int ownerLane,
+    bool preferNarrowGate,
+    bool emergencyAvoid
+) const {
+    int bestLane = targetLane_;
+    float bestScore = -1e9f;
+
+    const float midCrossRequiredDist = longitudinalSpeed_ * config::kDogLaneSwitchDuration * 1.15f + 1.4f;
+    const nav::LaneObstacleAssessment& centerInfo =
+        assessments[static_cast<std::size_t>(nav::laneToArrayIndex(0))];
+
+    for (int lane = config::kMinLaneIndex; lane <= config::kMaxLaneIndex; ++lane) {
+        const nav::LaneObstacleAssessment& info =
+            assessments[static_cast<std::size_t>(nav::laneToArrayIndex(lane))];
+        const int laneDelta = std::abs(lane - currentLane_);
+
+        float score = 0.0f;
+        if (!info.blocked) {
+            score += 100.0f;
+            if (preferNarrowGate && info.hasPassableNarrowGate) {
+                score += 14.0f; // Incentiva usar passagem exclusiva do cachorro quando viavel
+            }
+        } else {
+            score += info.clearanceDistance * 4.5f;
+        }
+
+        // Penaliza travessia de 2 faixas se o centro estiver obstruido a curta distancia
+        if (laneDelta == 2 && centerInfo.blocked && centerInfo.clearanceDistance < midCrossRequiredDist) {
+            score -= 65.0f;
+        }
+
+        // Prefere mudancas mais curtas para minimizar exposicao em transicao
+        score -= static_cast<float>(laneDelta) * 3.0f;
+
+        // Leve preferencia por afastar-se lateralmente da faixa da tutora (fuga natural)
+        score += static_cast<float>(std::abs(lane - ownerLane)) * 1.0f;
+
+        // Histerese anti-oscilacao
+        if (lane == targetLane_ && !info.blocked) {
+            score += emergencyAvoid ? 1.0f : 4.0f;
+        }
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestLane = lane;
+        }
+    }
+
+    return bestLane;
+}
+
+float DogAI::computeDesiredSpeed(
+    float difficultyFactor,
+    float chaseDistance,
+    float ownerSpeed
+) const {
+    const float diff = clamp(difficultyFactor, 0.0f, 1.0f);
+    float desired = lerp(config::kDogInitialSpeed, config::kDogMaxBaseSpeed, diff);
+
+    // Se a tutora ultrapassar o cachorro em outra faixa (sem atracao ativa),
+    // o cachorro acelera fisicamente para se manter a frente na perseguicao
+    // em vez de ficar definitivamente preso atras da camera.
+    if (chaseDistance < 0.4f && attractedTimer_ <= 0.0f && collisionRecoverTimer_ <= 0.0f) {
+        const float rejoinSpeed = ownerSpeed + 1.4f;
+        if (rejoinSpeed > desired) {
+            desired = rejoinSpeed;
+        }
+    }
+
+    // Surto limitado de fuga (ESCAPING) quando ativo e nao atraido
+    if (escapeTimer_ > 0.0f && attractedTimer_ <= 0.0f) {
+        desired += config::kDogEscapeSpeedBonus;
+    }
+
+    // Efeito de atracao de petisco (-35% velocidade) preservado mesmo durante AVOIDING!
+    if (attractedTimer_ > 0.0f) {
+        desired *= config::kRescueTreatSpeedFactor;
+    }
+
+    // Perda realista de momento em desvios laterais
+    if (state_ == DogState::Avoiding) {
+        desired *= config::kDogAvoidSpeedFactor;
+    }
+
+    // Penalidade temporaria independente caso a DogAI atinja um obstaculo
+    if (collisionRecoverTimer_ > 0.0f) {
+        desired *= config::kDogCollisionSpeedScale;
+    }
+
+    return clamp(desired, 0.0f, config::kDogAbsoluteMaxSpeed);
+}
+
+void DogAI::beginLaneTransition(int newTargetLane) {
+    const int clamped = clamp(newTargetLane, config::kMinLaneIndex, config::kMaxLaneIndex);
+    if (clamped == targetLane_) {
+        return;
+    }
+
+    targetLane_ = clamped;
+    laneStartX_ = position_.x;
+    laneTargetX_ = config::laneToWorldX(targetLane_);
+    laneTransitionElapsed_ = 0.0f;
+
+    const float dist = std::fabs(laneTargetX_ - laneStartX_);
+    if (dist <= kEpsilon) {
+        laneTransitionDuration_ = 0.0f;
+        position_.x = laneTargetX_;
+    } else {
+        laneTransitionDuration_ = dist / config::kDogLaneSwitchSpeed;
+    }
+    ++laneChangeCount_;
+}
+
+void DogAI::updateLateralMovement(float dt) {
+    const float prevX = position_.x;
+
+    if (laneTransitionDuration_ > kEpsilon) {
+        laneTransitionElapsed_ += dt;
+        const float rawT = clamp(laneTransitionElapsed_ / laneTransitionDuration_, 0.0f, 1.0f);
+        const float easedT = nav::smoothstep01(rawT);
+        position_.x = lerp(laneStartX_, laneTargetX_, easedT);
+
+        if (rawT >= 1.0f) {
+            position_.x = laneTargetX_;
+            laneTransitionDuration_ = 0.0f;
+            laneTransitionElapsed_ = 0.0f;
+        }
+    } else {
+        position_.x = laneTargetX_;
+    }
+
+    const float minX = config::laneToWorldX(config::kMinLaneIndex);
+    const float maxX = config::laneToWorldX(config::kMaxLaneIndex);
+    position_.x = clamp(position_.x, minX, maxX);
+
+    lateralVelocity_ = (position_.x - prevX) / dt;
+    currentLane_ = nav::worldXToNearestLane(position_.x);
+
+    const float targetLean = clamp(
+        -(lateralVelocity_ / config::kDogLaneSwitchSpeed) * config::kDogMaxLeanDegrees,
+        -config::kDogMaxLeanDegrees,
+        config::kDogMaxLeanDegrees
+    );
+    leanDegrees_ = expDamp(leanDegrees_, targetLean, 16.0f, dt);
+}
+
+bool DogAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBounds, World& world) {
+    const float minZ = (prevBounds.min.z < currBounds.min.z ? prevBounds.min.z : currBounds.min.z) - 2.0f;
+    const float maxZ = (prevBounds.max.z > currBounds.max.z ? prevBounds.max.z : currBounds.max.z) + 2.0f;
+
+    bool hitNewObstacle = false;
+    std::vector<Segment>& segments = world.mutableSegments();
+    for (std::size_t s = 0; s < segments.size(); ++s) {
+        Segment& seg = segments[s];
+        if (seg.zBack < minZ || seg.zFront > maxZ) {
+            continue;
+        }
+        for (std::size_t o = 0; o < seg.obstacles.size(); ++o) {
+            Obstacle& obs = seg.obstacles[o];
+            if (obs.dogAiHitTriggered) {
+                continue;
+            }
+            if (testSweptAABB3D(prevBounds, currBounds, obs.bounds)) {
+                obs.dogAiHitTriggered = true;
+                hitNewObstacle = true;
+            }
+        }
+    }
+    return hitNewObstacle;
+}
+
+} // namespace paw
