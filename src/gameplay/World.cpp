@@ -436,8 +436,13 @@ void World::spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float diff
         }
     }
 
-    // Probabilidade de preencher 2 faixas cresce suavemente com a dificuldade (35% -> 85%)
-    const float twoObstacleChance = lerp(0.35f, 0.85f, clamp(difficultyFactor, 0.0f, 1.0f));
+    // Probabilidade de preencher 2 faixas cresce suavemente com a dificuldade.
+    // No Modo Resgate, a pista inicia mais exigente e com mais portoes exclusivos (NARROW_PASSAGE)
+    // sem alterar a geracao deterministica validada do Modo Fuga.
+    const float diff = clamp(difficultyFactor, 0.0f, 1.0f);
+    const float twoObstacleChance = (gameMode_ == GameMode::Rescue)
+        ? lerp(0.58f, 0.92f, diff)
+        : lerp(0.35f, 0.85f, diff);
     std::uniform_real_distribution<float> unitDist(0.0f, 1.0f);
     const bool spawnTwo = unitDist(rng_) < twoObstacleChance;
 
@@ -465,9 +470,13 @@ void World::spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float diff
         ObstacleVisualStyle style = ObstacleVisualStyle::Cone;
 
         // Distribuicao variada entre os 4 tipos de obstaculos conforme dificuldade
-        const float highThreshold = lerp(0.28f, 0.44f, difficultyFactor);
-        const float lowThreshold = highThreshold + lerp(0.36f, 0.24f, difficultyFactor);
-        const float overheadThreshold = lowThreshold + 0.22f;
+        const float highThreshold = (gameMode_ == GameMode::Rescue)
+            ? lerp(0.30f, 0.42f, diff)
+            : lerp(0.28f, 0.44f, difficultyFactor);
+        const float lowThreshold = highThreshold + ((gameMode_ == GameMode::Rescue)
+            ? lerp(0.28f, 0.20f, diff)
+            : lerp(0.36f, 0.24f, difficultyFactor));
+        const float overheadThreshold = lowThreshold + ((gameMode_ == GameMode::Rescue) ? 0.20f : 0.22f);
 
         if (roll < highThreshold) {
             type = ObstacleType::HighBlocking;
@@ -514,6 +523,49 @@ void World::spawnSegmentBiscuits(
     float row0Z,
     float row1Z
 ) {
+    // No Modo Resgate, petiscos sao recursos taticos mais escassos (1 a 2 por segmento,
+    // frequentemente exigindo salto/deslizamento ou desvio atento), preservando o Modo Fuga intacto.
+    if (gameMode_ == GameMode::Rescue) {
+        std::uniform_real_distribution<float> unitDist(0.0f, 1.0f);
+        bool spawnedRiskTreat = false;
+
+        if (unitDist(rng_) < 0.55f) {
+            for (std::size_t i = 0; i < seg.obstacles.size(); ++i) {
+                const Obstacle& obs = seg.obstacles[i];
+                if (std::fabs(obs.position.z - row0Z) > 0.5f) {
+                    continue;
+                }
+                if (obs.type == ObstacleType::LowJumpable) {
+                    const Biscuit candidate = createCanonicalBiscuit(nextEntityId_, obs.lane, 1.42f, row0Z);
+                    if (!overlapsAnySegmentObstacle(seg, candidate.bounds, 0.12f)) {
+                        ++nextEntityId_;
+                        seg.biscuits.push_back(candidate);
+                        spawnedRiskTreat = true;
+                    }
+                    break;
+                } else if (obs.type == ObstacleType::OverheadDuckable) {
+                    const Biscuit candidate = createCanonicalBiscuit(nextEntityId_, obs.lane, 0.42f, row0Z);
+                    if (!overlapsAnySegmentObstacle(seg, candidate.bounds, 0.06f)) {
+                        ++nextEntityId_;
+                        seg.biscuits.push_back(candidate);
+                        spawnedRiskTreat = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!spawnedRiskTreat && unitDist(rng_) < 0.72f &&
+            static_cast<int>(seg.biscuits.size()) < config::kMaxBiscuitsPerSegment) {
+            const Biscuit safeTreat = createCanonicalBiscuit(nextEntityId_, safeLaneRow1, 0.38f, row1Z);
+            if (!overlapsAnySegmentObstacle(seg, safeTreat.bounds, 0.15f)) {
+                ++nextEntityId_;
+                seg.biscuits.push_back(safeTreat);
+            }
+        }
+        return;
+    }
+
     // 1. Verifica se ha obstaculo saltavel ou suspenso na fileira 0 para incentivar salto/agachamento
     bool spawnedSpecialTrail = false;
     std::uniform_real_distribution<float> unitDist(0.0f, 1.0f);

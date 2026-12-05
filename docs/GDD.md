@@ -41,9 +41,9 @@ Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas ra�
 4. **Derrota (`GameOver`):** colisão grave (`HIGH_BLOCKING`), 2ª colisão leve na janela de vulnerabilidade (`5,0 s`) ou captura pela `OwnerAI` (`OwnerCapture`). Recorde de maior pontuação salvo em `highscore.dat` (associado ao modo, não à raça).
 
 ### 3.2. Modo Resgate (`GameMode::Rescue`)
-1. **Perseguir o cachorro:** a tutora (`1,72 m` em pé / `0,92 m` deslizando) começa `12 m` atrás da `DogAI` (`8,0 m/s` vs `7,8 m/s`, escalando progressivamente até `13,8 m/s` vs `13,0 m/s`).
-2. **Estratégia com petiscos (`E`):** biscoitos no cenário são armazenados no inventário (`0 → 5`, coletáveis mesmo cheio contabilizando no total). Pressionar `E` com o cachorro a `<= 20 m` consome `1` petisco, aciona cooldown de `3,0 s` e faz a `DogAI` entrar em `ATTRACTED` (`-35%` velocidade por `2,0 s`, preservada mesmo quando desvia de obstáculos). Fora de alcance (`> 20 m`), o petisco **não** é consumido e o HUD informa o jogador.
-3. **Captura manual (`F`) e Vitória (`Victory`):** ao alinhar-se na mesma faixa (`|dx| <= 0,78 m`), próximo longitudinalmente (`dz ∈ [-0,85, +1,55] m`), compatível verticalmente (`|dy| <= 0,95 m`) e sem obstáculo sólido no caminho, o HUD exibe **`PRESSIONE F PARA CAPTURAR!`**. Pressionar `F` aciona `DogState::Caught` e a tela de vitória **`CACHORRO RESGATADO!`**, registrando o menor tempo de captura em `rescue_record.dat` (associado ao modo, não à raça).
+1. **Perseguir o cachorro:** a tutora (`1,72 m` em pé / `0,92 m` deslizando) começa `16,0 m` atrás da `DogAI` (`8,40 m/s` vs `8,25 m/s`, escalando progressivamente até `14,40 m/s` vs `13,95 m/s`), mantendo sempre `chaseDistance >= 0,72 m` (a tutora nunca ultrapassa o cachorro).
+2. **Estratégia com petiscos (`E`):** petiscos táticos no cenário (`1`–`2` por segmento) são armazenados no inventário (`0 → 5`, coletáveis mesmo cheio contabilizando no total). Pressionar `E` com o cachorro a `<= 20 m` consome `1` petisco, aciona cooldown de `4,0 s` e faz a `DogAI` entrar em `ATTRACTED` (`-35%` velocidade por `2,0 s`, preservada mesmo quando desvia de obstáculos e interrompendo fintas laterais). Fora de alcance (`> 20 m`), o petisco **não** é consumido e o HUD informa o jogador.
+3. **Captura manual (`F`) e Vitória (`Victory`):** ao alinhar-se na mesma faixa (`|dx| <= 0,78 m`), com o cachorro logo à frente (`dz ∈ [0,0, +1,55] m`), compatível verticalmente (`|dy| <= 0,95 m`) e sem obstáculo sólido no caminho, o HUD exibe **`PRESSIONE F PARA CAPTURAR!`**. Pressionar `F` aciona `DogState::Caught` e a tela de vitória **`CACHORRO RESGATADO!`**, registrando o menor tempo de captura em `rescue_record.dat` (associado ao modo, não à raça).
 4. **Derrota (`GameOver`):** colisão grave (`HIGH_BLOCKING` ou `NARROW_PASSAGE`), 2ª colisão leve na vulnerabilidade (`5,0 s`), ou fuga do cachorro além de `40 m` (`DogEscaped`). Derrotas nunca atualizam o melhor tempo.
 
 ---
@@ -80,7 +80,7 @@ Os parâmetros físicos abaixo pertencem ao perfil de gameplay (`CharacterProfil
 | **Altura em pé** | `0,65 m` | `1,72 m` |
 | **Altura abaixado / deslizando** | `0,32 m` | `0,92 m` |
 | **Meia-largura / Meia-profundidade** | `0,30 m` / `0,58 m` | `0,35 m` / `0,34 m` |
-| **Troca de faixa** | `0,22 s` (Player) / `0,24 s` (`DogAI`) | `0,25 s` (Player) / `0,28 s` (`OwnerAI`) |
+| **Troca de faixa** | `0,22 s` (Player) / `0,20 s` (`DogAI`) | `0,25 s` (Player) / `0,28 s` (`OwnerAI`) |
 | **Passagem `NARROW_PASSAGE` (`0,82 m`)** | Passa livremente (`0,65 m < 0,82 m`) | **Bloqueada sempre** (`0,92 m > 0,82 m` e `1,72 m > 0,82 m` → colisão grave) |
 | **Barreira `OVERHEAD_DUCKABLE`** | Modo Fuga: `0,46 m` (`0,32 < 0,46 < 0,65`) | Modo Resgate: `1,15 m` (`0,92 < 1,15 < 1,72`; cachorro também passa) |
 
@@ -89,7 +89,7 @@ Os parâmetros físicos abaixo pertencem ao perfil de gameplay (`CharacterProfil
 ## 6. Inteligências Artificiais Autônomas
 
 - **`OwnerAI` (Modo Fuga):** FSM de 5 estados (`CHASE`, `AVOID`, `APPROACH`, `RECOVER`, `CAPTURE`), horizonte `7,5–14,0 m`, reconhecimento geométrico de `NARROW_PASSAGE`, aproximação equilibrada após tropeço do jogador e captura 3D coerente.
-- **`DogAI` (Modo Resgate):** FSM de 5 estados (`RUNNING`, `AVOIDING`, `ESCAPING`, `ATTRACTED`, `CAUGHT`), horizonte `7,5–13,5 m`, uso oportunista de `NARROW_PASSAGE`, surto de fuga limitado (`+1,15 m/s` por `1,6 s` com cooldown obrigatório de `9,0 s` ao se aproximar `<= 5,5 m`), preservação da redução de `35%` durante `AVOIDING` quando atraído por petisco e penalidade independente de colisão própria.
+- **`DogAI` (Modo Resgate):** FSM de 5 estados (`RUNNING`, `AVOIDING`, `ESCAPING`, `ATTRACTED`, `CAUGHT`), horizonte `7,5–13,5 m`, uso oportunista de `NARROW_PASSAGE`, fintas laterais quando a tutora alinha na mesma faixa (`<= 8,0 m`) sem atração ativa, surto de fuga limitado (`+1,45 m/s` por `1,9 s` com cooldown obrigatório de `7,0 s` ao se aproximar `<= 7,2 m`), restrição física anti-ultrapassagem (`chaseDistance >= 0,72 m`), preservação da redução de `35%` durante `AVOIDING` quando atraído por petisco e penalidade independente de colisão própria.
 
 ---
 

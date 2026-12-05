@@ -3,7 +3,7 @@
 Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trabalho Final da disciplina de **Computação Gráfica** da **Universidade Federal do Piauí (UFPI — 2026.2)**.
 
 > **Título provisório:** **Fur Away** (renomeado na Fase 3.2).  
-> **Status atual:** **Fase 3.2 (Renomeação e Arquitetura de Seleção de Personagens) concluída e verificada tecnicamente** (`all`, `release` estático autocontido com `-fno-ipa-cp`, **96/96** testes *headless* aprovados com zero warnings e *smoke tests* FreeGLUT validados com `ExitCode=0` em ambos os executáveis). Aguardando validação visual/jogável humana e autorização para iniciar a **Fase 4 (modelos `.obj`/`.mtl`, texturas via `stb_image.h` e polimento visual *cozy*)**.
+> **Status atual:** **Fase 3.2 (Renomeação e Arquitetura de Seleção de Personagens) concluída e verificada tecnicamente** (`all`, `release` estático autocontido com `-fno-ipa-cp`, **97/97** testes *headless* aprovados com zero warnings e *smoke tests* FreeGLUT validados com `ExitCode=0` em ambos os executáveis). Aguardando validação visual/jogável humana e autorização para iniciar a **Fase 4 (modelos `.obj`/`.mtl`, texturas via `stb_image.h` e polimento visual *cozy*)**.
 
 ---
 
@@ -22,7 +22,8 @@ Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trab
 ### 2. Modo Resgate (`GameMode::Rescue` — Protagonista: Tutora)
 - **Objetivo:** controlar a tutora para perseguir o cachorro selecionado (controlado pela **`DogAI`** autônoma — FSM de 5 estados: `RUNNING`, `AVOIDING`, `ESCAPING`, `ATTRACTED`, `CAUGHT`), coletar e oferecer petiscos estrategicamente e efetuar a **captura manual (`F`)** no menor tempo possível (recorde independente em `rescue_record.dat`).
 - **Física e geometria da tutora:** altura em pé `1,72 m` e deslizando `0,92 m` (passa sob barreiras suspensas adaptadas de `1,15 m`, mas **não** atravessa `NARROW_PASSAGE` de `0,82 m`, cuja colisão é grave mesmo deslizando).
-- **Petiscos (`E`):** inventário de `0` a `5`, alcance de `20 m`, duração de atração `2,0 s` (`-35%` velocidade do cachorro, preservada durante desvios da `DogAI`), cooldown de `3,0 s` e **sem consumo** quando fora de alcance.
+- **Petiscos (`E`):** inventário de `0` a `5`, alcance de `20 m`, duração de atração `2,0 s` (`-35%` velocidade do cachorro, preservada durante desvios da `DogAI` e inibindo fintas laterais), cooldown de `4,0 s` e **sem consumo** quando fora de alcance.
+- **Perseguição sem ultrapassagem:** a tutora nunca ultrapassa o cachorro (`chaseDistance >= 0,72 m`), encostando diretamente na janela de captura (`[0,72 m .. 1,55 m]`) sem teletransporte.
 - **Vitória (`Victory`):** pressionar **`F`** quando `PRESSIONE F PARA CAPTURAR!` estiver ativo (alinhamento longitudinal, lateral, vertical e sem obstáculo sólido entre tutora e cachorro).
 - **Derrota (`GameOver`):** colisão grave (`HIGH_BLOCKING` ou `NARROW_PASSAGE`), 2ª colisão leve na vulnerabilidade de `5,0 s`, ou fuga do cachorro além de `40 m` (`DogEscaped`).
 
@@ -58,7 +59,7 @@ C:\MinGW\bin\mingw32-make.exe all
 # Build de entrega otimizado e estatico (autocontido -> build\fur_away_release.exe)
 C:\MinGW\bin\mingw32-make.exe release
 
-# Compilar e executar os 96 testes automatizados headless (sem contexto OpenGL)
+# Compilar e executar os 97 testes automatizados headless (sem contexto OpenGL)
 C:\MinGW\bin\mingw32-make.exe test
 ```
 

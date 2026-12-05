@@ -27,7 +27,7 @@ Sistema de coordenadas destro (padrão OpenGL), em metros lógicos (`1.0f = 1 me
 
 Relações espaciais decorrentes:
 - No **Modo Fuga**, o **cachorro (`Player`)** inicia em `(0.0f, 0.0f, 0.0f)` e a **tutora (`OwnerAI`)** inicia `6,5 m` atrás (`+Z`).
-- No **Modo Resgate**, a **tutora (`Player`)** inicia em `(0.0f, 0.0f, 0.0f)` e o **cachorro (`DogAI`)** inicia `12,0 m` à frente (`-Z`).
+- No **Modo Resgate**, a **tutora (`Player`)** inicia em `(0.0f, 0.0f, 0.0f)` e o **cachorro (`DogAI`)** inicia `16,0 m` à frente (`-Z`), com restrição física anti-ultrapassagem garantindo `chaseDistance >= 0,72 m` durante toda a perseguição.
 - Em ambos os modos, **`chaseDistance = owner.z - dog.z > 0`** quando o cachorro está à frente da tutora.
 
 ---
@@ -56,7 +56,7 @@ flowchart TD
     AssetFuture["assets/AssetManager (Fase 4 - Planejado)"] -. "Consome modelPath/scale/rotation" .-> DogCatalog
     Renderer -. "Substituicao unica de drawDogProxy na Fase 4" .-> AssetFuture
 
-    Tests["tests/ (96 Testes Headless sem OpenGL)"] --> Game
+    Tests["tests/ (97 Testes Headless sem OpenGL)"] --> Game
     Tests --> DogCatalog
     Tests --> Collision
     Tests --> World
@@ -100,7 +100,7 @@ flowchart TD
 - **Faixas:** 3 faixas (`-2.2`, `0.0`, `+2.2 m`) com interpolação *smoothstep*, *banking* lateral e `glutIgnoreKeyRepeat(1)` + rastreamento de estado por tecla.
 - **Atributos físicos preservados integralmente (independentes da raça):**
   - Cachorro (`makeDogProfile()`): `0,65 m` em pé, `0,32 m` agachado, meia-largura `0,30 m`, meia-profundidade `0,58 m`, velocidade `8,0 → 16,0 m/s`, salto `10,2 m/s`, gravidade `-28,0 m/s²`, `kLaneSwitchDuration = 0,22 s`.
-  - Tutora (`makeOwnerPlayerProfile()`): `1,72 m` em pé, `0,92 m` deslizando, meia-largura `0,35 m`, meia-profundidade `0,34 m`, velocidade `8,0 → 13,8 m/s`.
+  - Tutora (`makeOwnerPlayerProfile()`): `1,72 m` em pé, `0,92 m` deslizando, meia-largura `0,35 m`, meia-profundidade `0,34 m`, velocidade `8,4 → 14,4 m/s`.
 - **Colisões AABB 3D e Swept AABB:**
   - `HIGH_BLOCKING` (ambos) e `NARROW_PASSAGE` (Tutora) → `CollisionSeverity::Major` → `GameOver` imediato (`MajorCollision`).
   - `LOW_JUMPABLE`, `OVERHEAD_DUCKABLE` (`0,46 m` Fuga / `1,15 m` Resgate) e viga superior da `NARROW_PASSAGE` (Cachorro) → `CollisionSeverity::Minor` (`-40%` vel por `1,0 s` + vulnerabilidade de `5,0 s`; 2ª leve → `RepeatedMinorCollision`).
@@ -137,9 +137,9 @@ stateDiagram-v2
     AVOIDING --> ATTRACTED: "Desvio concluido com atracao ativa"
     AVOIDING --> ESCAPING: "Desvio concluido durante surto"
     AVOIDING --> RUNNING: "Desvio concluido em ritmo normal"
-    RUNNING --> ESCAPING: "Tutora <= 5,5m e cooldown zerado"
+    RUNNING --> ESCAPING: "Tutora <= 7,2m e cooldown zerado"
     ESCAPING --> AVOIDING: "Obstaculo no horizonte durante fuga"
-    ESCAPING --> RUNNING: "Surto (1,6s) encerrou -> cooldown 9,0s"
+    ESCAPING --> RUNNING: "Surto (1,9s) encerrou -> cooldown 7,0s"
     RUNNING --> ATTRACTED: "Petisco valido oferecido (<= 20m)"
     ESCAPING --> ATTRACTED: "Petisco interrompe fuga (+cooldown)"
     ATTRACTED --> AVOIDING: "Obstaculo no horizonte (mantem -35% vel)"
@@ -155,11 +155,11 @@ stateDiagram-v2
 - **Visibilidade:** `GL_DEPTH_TEST`, `GL_CULL_FACE` (`GL_CCW`), `GL_FOG` e Frustum/Distance Culling explícito em CPU planejado para a Fase 4.
 - **Proxy provisório do Poodle (`Renderer::drawDogProxy`):** volumes arredondados em OpenGL 1.1 representando peito/tronco fofo, topete encaracolado, orelhas caídas arredondadas, pompons nos tornozelos e na cauda, preservando a leitura de galope, salto, agachamento (`scaleY = 0.50f`), tropeço, vulnerabilidade, Modo Travessura, atração por petisco e captura — compartilhado nos dois modos e na vitrine 3D de `DogSelect`.
 
-### 4.7. Testes Automatizados Headless (`build/fur_away_tests.exe`, 96/96 aprovados)
+### 4.7. Testes Automatizados Headless (`build/fur_away_tests.exe`, 97/97 aprovados)
 - Fase 1 (`13` testes): `test_math.cpp`, `test_gameloop.cpp`, `test_world.cpp`.
 - Fase 2 (`22` testes): `test_player.cpp`, `test_collision.cpp`, `test_world_phase2.cpp`, `test_collectibles_ability.cpp`, `test_integration_phase2.cpp`.
 - Fase 3 (`38` testes): `test_collisions_defeat_phase3.cpp`, `test_owner_ai.cpp`, `test_integration_phase3.cpp`.
-- Fase 3.1 (`16` suítes): `test_rescue_mode_player.cpp`, `test_dog_ai.cpp`, `test_rescue_treats_capture_integration.cpp`.
+- Fase 3.1 (`17` suítes): `test_rescue_mode_player.cpp`, `test_dog_ai.cpp` (incl. `DogAI_OwnerNeverOvertakesDogEvenWhenAttractedOrRecovering`) e `test_rescue_treats_capture_integration.cpp`.
 - Fase 3.2 (`7` suítes abrangentes): `test_dog_catalog_and_selection.cpp` (catálogo, Poodle padrão, ID inválido, catálogo unitário, navegação múltipla com fixtures, bloqueio de indisponíveis, fluxo Fuga/Resgate, confirmação, cancelamento, reinício, troca de modo, regressão física/colisões e partidas completas com recordes independentes).
 
 ---
@@ -211,6 +211,6 @@ FurAway/  (pasta local atual: PawAndDisorder/)
 ├── assets/
 │   ├── models/                      # Modelos .obj/.mtl (Fase 4 — ainda não incorporados)
 │   └── textures/                    # Texturas via stb_image.h (Fase 4 — ainda não incorporadas)
-├── tests/                           # 16 arquivos de teste (96 testes headless sem OpenGL)
+├── tests/                           # 16 arquivos de teste (97 testes headless sem OpenGL)
 └── build/                           # Saída de compilação (fur_away.exe, fur_away_release.exe, fur_away_tests.exe)
 ```

@@ -199,7 +199,7 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
 
     // Distancia da tutora atras do cachorro (> 0 quando cachorro esta a frente)
     const float chaseDist = ownerPlayer.position().z - position_.z;
-    const bool ownerClose = (chaseDist <= config::kDogEscapeTriggerDistance && chaseDist >= -1.0f);
+    const bool ownerClose = (chaseDist <= config::kDogEscapeTriggerDistance);
 
     // Ativa surto limitado de fuga quando a tutora se aproxima (se nao atraido e fora de cooldown)
     if (ownerClose && attractedTimer_ <= 0.0f && escapeTimer_ <= 0.0f && escapeCooldownTimer_ <= 0.0f) {
@@ -209,11 +209,12 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
     // 3. Avaliacao da FSM (CAUGHT > AVOIDING > ATTRACTED > ESCAPING > RUNNING)
     //    Nota: mesmo durante AVOIDING, attractedTimer_ e a reducao de 35% permanecem preservados!
     const bool inLateralTransition = (laneTransitionDuration_ > kEpsilon);
-    const bool preferNarrowGate = (escapeTimer_ > 0.0f) || (chaseDist <= 15.0f && attractedTimer_ <= 0.0f);
+    const bool preferNarrowGate = (escapeTimer_ > 0.0f) || (chaseDist <= 18.0f && attractedTimer_ <= 0.0f);
+    const bool evadeOwnerLane = (attractedTimer_ <= 0.0f) && (chaseDist <= 12.0f);
 
     if (targetInfo.blocked) {
         state_ = DogState::Avoiding;
-        const int bestLane = selectBestLane(laneInfo, ownerPlayer.targetLane(), preferNarrowGate, true);
+        const int bestLane = selectBestLane(laneInfo, ownerPlayer.targetLane(), preferNarrowGate, evadeOwnerLane, true);
         if (bestLane != targetLane_) {
             const nav::LaneObstacleAssessment& chosen =
                 laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(bestLane))];
@@ -237,7 +238,7 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
         }
 
         // Decisao tatica nao-emergencial: aproveitar passagem exclusiva adjacente ou
-        // afastar-se lateralmente da faixa da tutora durante ESCAPING, com histerese anti-oscilacao.
+        // fintar lateralmente para sair da faixa da tutora proxima (quando nao atraido).
         if (reactionTimer_ <= 0.0f && laneCommitTimer_ <= 0.0f && !inLateralTransition) {
             int tacticalLane = targetLane_;
 
@@ -260,9 +261,12 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
                 }
             }
 
-            // Prioridade 2: se em ESCAPING na mesma faixa da tutora proxima, tentar trocar para faixa segura adjacente
-            if (tacticalLane == targetLane_ && state_ == DogState::Escaping &&
-                ownerPlayer.targetLane() == targetLane_ && chaseDist <= config::kDogEscapeTriggerDistance) {
+            // Prioridade 2: se nao atraido e a tutora aproximar-se na mesma faixa (<= kDogLateralEvadeDistance),
+            // fintar para uma faixa segura adjacente (preferindo NARROW_PASSAGE ou maior folga)
+            if (tacticalLane == targetLane_ && attractedTimer_ <= 0.0f &&
+                ownerPlayer.targetLane() == targetLane_ &&
+                chaseDist <= config::kDogLateralEvadeDistance) {
+                float bestJukeScore = -1e9f;
                 for (int step = -1; step <= 1; step += 2) {
                     const int candLane = targetLane_ + step;
                     if (candLane < config::kMinLaneIndex || candLane > config::kMaxLaneIndex) {
@@ -271,8 +275,21 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
                     const nav::LaneObstacleAssessment& cand =
                         laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(candLane))];
                     if (!cand.blocked) {
-                        tacticalLane = candLane;
-                        break;
+                        float jukeScore = cand.clearanceDistance;
+                        if (cand.hasPassableNarrowGate) {
+                            jukeScore += 25.0f;
+                        }
+                        if (jukeScore > bestJukeScore) {
+                            bestJukeScore = jukeScore;
+                            tacticalLane = candLane;
+                        }
+                    }
+                }
+                if (tacticalLane != targetLane_) {
+                    const nav::LaneObstacleAssessment& chosen =
+                        laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(tacticalLane))];
+                    if (chosen.hasPassableNarrowGate) {
+                        ++narrowPassageUses_;
                     }
                 }
             }
@@ -298,6 +315,20 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
     longitudinalSpeed_ = clamp(longitudinalSpeed_, 0.0f, config::kDogAbsoluteMaxSpeed);
 
     position_.z -= longitudinalSpeed_ * dt;
+
+    // Restricao fisica anti-ultrapassagem: no Modo Resgate o cachorro permanece sempre a frente
+    // da tutora (owner.z - dog.z >= kRescueMinChaseDistance), respeitando o teto fisico de velocidade
+    // por passo (zero teletransporte) e preservando o alcance natural de captura [0.72m .. 1.55m].
+    const float maxAllowedDogZ = ownerPlayer.position().z - config::kRescueMinChaseDistance;
+    if (position_.z > maxAllowedDogZ) {
+        const float maxReachableZ = previousPosition_.z - config::kDogAbsoluteMaxSpeed * dt;
+        position_.z = (maxAllowedDogZ >= maxReachableZ) ? maxAllowedDogZ : maxReachableZ;
+        const float ownerSpeed = clamp(ownerPlayer.longitudinalSpeed(), 0.0f, config::kDogAbsoluteMaxSpeed);
+        if (longitudinalSpeed_ < ownerSpeed) {
+            longitudinalSpeed_ = ownerSpeed;
+        }
+    }
+
     updateLateralMovement(dt);
 
     const float animRate = (state_ == DogState::Escaping) ? 1.50f :
@@ -346,6 +377,7 @@ int DogAI::selectBestLane(
     const std::array<nav::LaneObstacleAssessment, 3>& assessments,
     int ownerLane,
     bool preferNarrowGate,
+    bool evadeOwnerLane,
     bool emergencyAvoid
 ) const {
     int bestLane = targetLane_;
@@ -364,7 +396,7 @@ int DogAI::selectBestLane(
         if (!info.blocked) {
             score += 100.0f;
             if (preferNarrowGate && info.hasPassableNarrowGate) {
-                score += 14.0f; // Incentiva usar passagem exclusiva do cachorro quando viavel
+                score += 24.0f; // Forte incentivo a usar passagem exclusiva do cachorro quando viavel
             }
         } else {
             score += info.clearanceDistance * 4.5f;
@@ -376,14 +408,17 @@ int DogAI::selectBestLane(
         }
 
         // Prefere mudancas mais curtas para minimizar exposicao em transicao
-        score -= static_cast<float>(laneDelta) * 3.0f;
+        score -= static_cast<float>(laneDelta) * 2.5f;
 
-        // Leve preferencia por afastar-se lateralmente da faixa da tutora (fuga natural)
-        score += static_cast<float>(std::abs(lane - ownerLane)) * 1.0f;
+        // Quando nao atraido e a tutora esta perto, desvia lateralmente da faixa dela;
+        // sob atracao de petisco, deixa de fintar a tutora para recompensar o uso tatico do item.
+        if (evadeOwnerLane) {
+            score += static_cast<float>(std::abs(lane - ownerLane)) * 3.2f;
+        }
 
         // Histerese anti-oscilacao
         if (lane == targetLane_ && !info.blocked) {
-            score += emergencyAvoid ? 1.0f : 4.0f;
+            score += emergencyAvoid ? 1.0f : 3.5f;
         }
 
         if (score > bestScore) {
@@ -403,16 +438,6 @@ float DogAI::computeDesiredSpeed(
     const float diff = clamp(difficultyFactor, 0.0f, 1.0f);
     float desired = lerp(config::kDogInitialSpeed, config::kDogMaxBaseSpeed, diff);
 
-    // Se a tutora ultrapassar o cachorro em outra faixa (sem atracao ativa),
-    // o cachorro acelera fisicamente para se manter a frente na perseguicao
-    // em vez de ficar definitivamente preso atras da camera.
-    if (chaseDistance < 0.4f && attractedTimer_ <= 0.0f && collisionRecoverTimer_ <= 0.0f) {
-        const float rejoinSpeed = ownerSpeed + 1.4f;
-        if (rejoinSpeed > desired) {
-            desired = rejoinSpeed;
-        }
-    }
-
     // Surto limitado de fuga (ESCAPING) quando ativo e nao atraido
     if (escapeTimer_ > 0.0f && attractedTimer_ <= 0.0f) {
         desired += config::kDogEscapeSpeedBonus;
@@ -431,6 +456,17 @@ float DogAI::computeDesiredSpeed(
     // Penalidade temporaria independente caso a DogAI atinja um obstaculo
     if (collisionRecoverTimer_ > 0.0f) {
         desired *= config::kDogCollisionSpeedScale;
+    }
+
+    // Acompanhamento fisico suave no limite de aproximacao: impede que a tutora ultrapasse
+    // o cachorro (mantendo-o sempre a frente dentro do alcance de captura [0.72m .. 1.55m]).
+    if (chaseDistance <= config::kRescueMinChaseDistance + 0.35f) {
+        const float paceFloor = (attractedTimer_ > 0.0f || collisionRecoverTimer_ > 0.0f)
+            ? ownerSpeed
+            : (ownerSpeed + 0.85f);
+        if (paceFloor > desired) {
+            desired = paceFloor;
+        }
     }
 
     return clamp(desired, 0.0f, config::kDogAbsoluteMaxSpeed);

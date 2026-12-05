@@ -71,6 +71,7 @@ private:
         const std::array<nav::LaneObstacleAssessment, 3>& assessments,
         int ownerLane,
         bool preferNarrowGate,
+        bool evadeOwnerLane,
         bool emergencyAvoid
     ) const;
     float computeDesiredSpeed(

@@ -671,7 +671,7 @@ bool Game::isDogWithinTreatRange() const {
         return false;
     }
     const float dz = player_.position().z - dogAI_.position().z;
-    return dz >= -2.0f && dz <= config::kRescueTreatRange;
+    return dz >= 0.0f && dz <= config::kRescueTreatRange;
 }
 
 bool Game::canCaptureDogNow(bool* outBlockedByObstacle) const {

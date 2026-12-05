@@ -89,8 +89,8 @@ constexpr float kOwnerSlideHeight = 0.92f;       // > 0.82m: nao atravessa NARRO
 constexpr float kOwnerHalfLength = 0.34f;
 
 // Fisica da Tutora controlavel (Modo Resgate)
-constexpr float kRescueOwnerInitialSpeed = 8.0f;
-constexpr float kRescueOwnerMaxBaseSpeed = 13.8f;
+constexpr float kRescueOwnerInitialSpeed = 8.4f;
+constexpr float kRescueOwnerMaxBaseSpeed = 14.4f;
 constexpr float kOwnerPlayerLaneSwitchDuration = 0.25f;
 constexpr float kOwnerPlayerLaneSwitchSpeed = kLaneWidth / kOwnerPlayerLaneSwitchDuration;
 constexpr float kOwnerPlayerMaxLeanDegrees = 14.0f;
@@ -234,9 +234,10 @@ constexpr float kCaptureHeightTolerance = 0.95f;      // Sem captura com separac
 constexpr float kDangerChaseDistance = 4.2f;          // Limiar de alerta visual de perigo no HUD
 
 // ============================================================================
-// Parametros do Modo Resgate — Petiscos, DogAI e Captura Manual (Fase 3.1)
+// Parametros do Modo Resgate — Petiscos, DogAI e Captura Manual (Fase 3.1 / 3.2)
 // ============================================================================
-constexpr float kRescueInitialDistance = 12.0f;       // Cachorro inicia 12m a frente da tutora (dog.z = -12, owner.z = 0)
+constexpr float kRescueInitialDistance = 16.0f;       // Cachorro inicia 16.0m a frente da tutora (dog.z = -16.0, owner.z = 0)
+constexpr float kRescueMinChaseDistance = 0.72f;      // Separacao minima: a tutora NUNCA ultrapassa o cachorro (sempre a frente)
 constexpr float kRescueMaxEscapeDistance = 40.0f;     // Acima de 40m -> GameOver (DogEscaped)
 constexpr float kRescueEscapeDangerDistance = 30.0f;  // Alerta visual de fuga iminente no HUD
 
@@ -247,13 +248,13 @@ constexpr float kRescueTreatRange = 20.0f;            // Alcance maximo (m) para
 constexpr float kRescueTreatAttractDuration = 2.0f;   // Duracao da atracao (s)
 constexpr float kRescueTreatSlowdownRatio = 0.35f;    // Reducao de 35% na velocidade do cachorro
 constexpr float kRescueTreatSpeedFactor = 1.0f - kRescueTreatSlowdownRatio; // 0.65f
-constexpr float kRescueTreatCooldown = 3.0f;          // Intervalo minimo entre utilizacoes (s)
+constexpr float kRescueTreatCooldown = 4.0f;          // Intervalo minimo entre utilizacoes (s)
 constexpr float kRescueFeedbackDuration = 2.0f;       // Duracao de mensagens informativas no HUD
 
 // Parametros da DogAI (FSM de 5 estados: RUNNING, AVOIDING, ESCAPING, ATTRACTED, CAUGHT)
-constexpr float kDogInitialSpeed = 7.8f;              // Velocidade inicial do cachorro (tutora = 8.0 m/s)
-constexpr float kDogMaxBaseSpeed = 13.0f;             // Cresce progressivamente preservando margem de alcance
-constexpr float kDogLaneSwitchDuration = 0.24f;
+constexpr float kDogInitialSpeed = 8.25f;             // Margem estreita no inicio (vs 8.40 m/s): perseguicao tensa
+constexpr float kDogMaxBaseSpeed = 13.95f;            // Margem equilibrada no topo (vs 14.40 m/s): petiscos fazem grande diferenca
+constexpr float kDogLaneSwitchDuration = 0.20f;       // Cachorro mais agil lateralmente que a tutora (0.25s)
 constexpr float kDogLaneSwitchSpeed = kLaneWidth / kDogLaneSwitchDuration;
 constexpr float kDogMaxLeanDegrees = 16.0f;
 
@@ -261,25 +262,26 @@ constexpr float kDogBaseLookahead = 5.5f;
 constexpr float kDogLookaheadTimeScale = 0.45f;
 constexpr float kDogMinLookahead = 7.5f;
 constexpr float kDogMaxLookahead = 13.5f;
-constexpr float kDogReactionInterval = 0.08f;
+constexpr float kDogReactionInterval = 0.10f;
 constexpr float kDogLaneCommitDuration = 0.28f;
 
-constexpr float kDogMaxAccel = 14.0f;                 // m/s^2
+constexpr float kDogMaxAccel = 16.0f;                 // m/s^2
 constexpr float kDogMaxDecel = 18.0f;                 // m/s^2
-constexpr float kDogAbsoluteMaxSpeed = 17.0f;         // Teto fisico sem teletransporte
+constexpr float kDogAbsoluteMaxSpeed = 18.5f;         // Teto fisico sem teletransporte
 
-// Fuga acelerada limitada (ESCAPING) para evitar captura trivial sem tornar impossivel
-constexpr float kDogEscapeTriggerDistance = 5.5f;     // Aciona ESCAPING quando tutora entra em <= 5.5m
-constexpr float kDogEscapeSpeedBonus = 1.15f;         // Impulso limitado sobre velocidade base do cachorro
-constexpr float kDogEscapeDuration = 1.6f;            // Duracao maxima do surto de fuga (s)
-constexpr float kDogEscapeCooldown = 9.0f;            // Recuperacao obrigatoria entre surtos (s)
-constexpr float kDogAvoidSpeedFactor = 0.93f;         // Leve perda de momento em desvios laterais
-constexpr float kDogCollisionSpeedScale = 0.62f;      // Penalidade fisica se a DogAI colidir
-constexpr float kDogCollisionRecoverDuration = 0.90f; // Temporizador independente de recuperacao da DogAI
+// Fuga acelerada limitada (ESCAPING) e esquiva lateral tatica
+constexpr float kDogEscapeTriggerDistance = 7.2f;     // Aciona ESCAPING quando tutora entra em <= 7.2m
+constexpr float kDogLateralEvadeDistance = 8.0f;      // Quando nao atraido, finta lateralmente se tutora alinhar na mesma faixa
+constexpr float kDogEscapeSpeedBonus = 1.45f;         // Impulso expressivo sobre velocidade base do cachorro
+constexpr float kDogEscapeDuration = 1.9f;            // Duracao maxima do surto de fuga (s)
+constexpr float kDogEscapeCooldown = 7.0f;            // Recuperacao obrigatoria entre surtos (s)
+constexpr float kDogAvoidSpeedFactor = 0.96f;         // Perda leve de momento em desvios laterais
+constexpr float kDogCollisionSpeedScale = 0.65f;      // Penalidade fisica se a DogAI colidir
+constexpr float kDogCollisionRecoverDuration = 0.85f; // Temporizador independente de recuperacao da DogAI
 
 // Regiao de captura manual da Tutora (tecla F no Modo Resgate)
 constexpr float kRescueCaptureDistance = 1.55f;       // owner.z - dog.z <= 1.55m (~1.5m)
-constexpr float kRescueCaptureRearLimit = -0.85f;     // owner.z - dog.z >= -0.85m
+constexpr float kRescueCaptureRearLimit = 0.0f;       // Cachorro sempre a frente da tutora (owner.z - dog.z >= 0)
 constexpr float kRescueCaptureLateralTolerance = 0.78f; // < metade da faixa (1.1m): sem captura em faixas distintas
 constexpr float kRescueCaptureHeightTolerance = 0.95f;  // |owner.y - dog.y| <= 0.95m
 constexpr float kRescueCaptureAnimDuration = 0.30f;

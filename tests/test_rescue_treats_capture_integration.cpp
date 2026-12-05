@@ -279,6 +279,11 @@ PAW_TEST(IntegrationPhase31_RealChaseCaptureWithoutTreatsAndWithTreats) {
             }
 
             g.fixedUpdate(paw::config::kFixedTimeStep);
+            if (g.state() == paw::GameState::Playing) {
+                if (g.chaseDistance() < paw::config::kRescueMinChaseDistance - 1e-4f) {
+                    return false; // Violacao: tutora ultrapassou o cachorro
+                }
+            }
         }
         return false;
     };

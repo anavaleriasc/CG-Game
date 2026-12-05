@@ -98,7 +98,7 @@ Para garantir compilação sem falhas em `MinGW.org GCC 6.3.0` (e portabilidade 
 
 - **Nunca invente resultados** de compilação, execução ou testes. Sempre execute os comandos reais e reporte exatamente o que passou ou falhou.
 - Toda alteração em `math/`, `gameplay/`, `animation/`, `core/` ou parsers de `assets/` deve manter `mingw32-make test` compilando e passando 100% sem janela gráfica.
-- **Invariantes obrigatórios testados (`96/96` testes *headless* na Fase 3.2):**
+- **Invariantes obrigatórios testados (`97/97` testes *headless* na Fase 3.2):**
   1. Gerador determinístico de obstáculos em `World` preserva conectividade de rota segura por mudanças adjacentes de faixa (`|Δlane| <= 1`) entre fileiras consecutivas e entre segmentos, sem sobreposição indevida de obstáculos ou biscoitos, validado em teste de estresse de `1.200+` gerações de segmentos com múltiplas sementes.
   2. `CollisionSystem` executa testes AABB 3D (`X`, `Y`, `Z`) com *swept AABB* anti-tunneling, aplicando penalidade única por evento de obstáculo e coleta única por biscoito.
   3. `Player` passa sob `OVERHEAD_DUCKABLE` agachado (`0,32 m` para cachorro; `0,92 m` para tutora em Resgate), respeita trava de teto, salta sobre `LOW_JUMPABLE` sem salto duplo, atravessa `NARROW_PASSAGE` (`0,82 m`) como cachorro enquanto a AABB da tutora (`1,72 m` / `0,92 m`) sofre colisão grave, e ativa/consome corretamente o **Modo Travessura** ou **petiscos**.
