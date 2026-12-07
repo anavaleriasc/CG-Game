@@ -306,7 +306,7 @@ PAW_TEST(Rescue_WorldRecyclingAndViableRoutesInBothModes) {
         }
     }
 
-    PAW_EXPECT_TRUE(sawNarrowPassage);
+    PAW_EXPECT_FALSE(sawNarrowPassage);
     PAW_EXPECT_TRUE(sawRescueOverhead);
 }
 

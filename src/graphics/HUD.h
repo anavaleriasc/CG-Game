@@ -29,6 +29,8 @@ enum class HudHitAction {
     ModeRescue,
     DogPrev,
     DogNext,
+    OwnerPrev,
+    OwnerNext,
     DogConfirm,
     MenuBack,
     PauseResume,
@@ -60,8 +62,17 @@ public:
         float hudY
     );
 
-    // Retangulo exato (em pixels de janela) da vitrine 3D na tela MenuScreen::DogSelect
+    // Retangulo exato (em pixels de janela) das vitrines 3D na tela MenuScreen::DogSelect
     static void dogSelectPreviewRect(
+        int viewportWidth,
+        int viewportHeight,
+        int& outX,
+        int& outY,
+        int& outW,
+        int& outH
+    );
+
+    static void ownerSelectPreviewRect(
         int viewportWidth,
         int viewportHeight,
         int& outX,

@@ -346,9 +346,13 @@ Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath
       rescueBestTimeAtRunStart_(0.0f),
       menuScreen_(MenuScreen::Main),
       menuSelectedOption_(0),
+      lastMainSecondaryOption_(1),
       modeSelectedOption_(0),
       dogCatalog_(DogCatalog::createDefault()),
       selectedDogBreed_(dogCatalog_.defaultBreed()),
+      ownerCatalog_(OwnerCatalog::createDefault()),
+      selectedOwnerAvatar_(ownerCatalog_.defaultAvatar()),
+      characterSelectFocus_(0),
       timestep_(config::kFixedTimeStep, config::kMaxFrameDelta, config::kMaxSubStepsPerFrame),
       player_(),
       owner_(),
@@ -380,8 +384,11 @@ void Game::init(std::uint32_t seed) {
     gameMode_ = GameMode::Escape;
     menuScreen_ = MenuScreen::Main;
     menuSelectedOption_ = 0;
+    lastMainSecondaryOption_ = 1;
     modeSelectedOption_ = 0;
     selectedDogBreed_ = dogCatalog_.defaultBreed();
+    selectedOwnerAvatar_ = ownerCatalog_.defaultAvatar();
+    characterSelectFocus_ = 0;
     camera_.setMode(CameraMode::ThirdPerson);
     resetMatchEntities(worldSeed_);
     state_ = GameState::Menu;
@@ -412,6 +419,8 @@ void Game::startGameWithSeed(GameMode mode, std::uint32_t seed) {
     worldSeed_ = seed;
     menuScreen_ = MenuScreen::Main;
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     state_ = GameState::Playing;
 }
@@ -428,7 +437,10 @@ void Game::returnToMenu() {
     saveDirtyRecords();
     menuScreen_ = MenuScreen::Main;
     menuSelectedOption_ = 0;
+    lastMainSecondaryOption_ = 1;
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     state_ = GameState::Menu;
 }
@@ -458,6 +470,52 @@ void Game::menuMoveSelection(int delta) {
     }
 }
 
+void Game::menuMoveVertical(int delta) {
+    if (state_ != GameState::Menu || delta == 0) {
+        return;
+    }
+    if (menuScreen_ == MenuScreen::Main) {
+        if (delta < 0) {
+            if (menuSelectedOption_ >= 1 && menuSelectedOption_ <= 3) {
+                lastMainSecondaryOption_ = menuSelectedOption_;
+            }
+            menuSelectedOption_ = 0;
+        } else if (menuSelectedOption_ == 0) {
+            menuSelectedOption_ = clamp(lastMainSecondaryOption_, 1, 3);
+        }
+    } else if (menuScreen_ == MenuScreen::DogSelect) {
+        characterSelectFocus_ = (characterSelectFocus_ == 0) ? 1 : 0;
+    }
+}
+
+void Game::menuMoveHorizontal(int delta) {
+    if (state_ != GameState::Menu || delta == 0) {
+        return;
+    }
+    if (menuScreen_ == MenuScreen::Main) {
+        if (menuSelectedOption_ >= 1 && menuSelectedOption_ <= 3) {
+            int idx = (menuSelectedOption_ - 1 + delta) % 3;
+            if (idx < 0) {
+                idx += 3;
+            }
+            menuSelectedOption_ = idx + 1;
+            lastMainSecondaryOption_ = menuSelectedOption_;
+        }
+    } else if (menuScreen_ == MenuScreen::ModeSelect) {
+        int next = (modeSelectedOption_ + delta) % 2;
+        if (next < 0) {
+            next += 2;
+        }
+        modeSelectedOption_ = next;
+    } else if (menuScreen_ == MenuScreen::DogSelect) {
+        if (characterSelectFocus_ == 1) {
+            cycleSelectedOwner(delta);
+        } else {
+            cycleSelectedDog(delta);
+        }
+    }
+}
+
 bool Game::setMenuSelectedOption(int option) {
     if (state_ != GameState::Menu || menuScreen_ != MenuScreen::Main) {
         return false;
@@ -466,6 +524,9 @@ bool Game::setMenuSelectedOption(int option) {
         return false;
     }
     menuSelectedOption_ = option;
+    if (option >= 1 && option <= 3) {
+        lastMainSecondaryOption_ = option;
+    }
     return true;
 }
 
@@ -496,6 +557,8 @@ void Game::confirmModeSelection() {
         : GameMode::Escape;
     setGameMode(chosen);
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
     menuScreen_ = MenuScreen::DogSelect;
 }
 
@@ -504,6 +567,7 @@ void Game::confirmDogSelection() {
         return;
     }
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
     startGame(gameMode_);
 }
 
@@ -554,6 +618,36 @@ bool Game::selectDogBreed(DogBreed breed) {
 DogBreed Game::cycleSelectedDog(int delta) {
     selectedDogBreed_ = dogCatalog_.cycleSelectable(selectedDogBreed_, delta);
     return selectedDogBreed_;
+}
+
+OwnerAvatar Game::selectedOwnerAvatar() const {
+    return selectedOwnerAppearance().avatar;
+}
+
+const OwnerAppearance& Game::selectedOwnerAppearance() const {
+    return ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_);
+}
+
+bool Game::selectOwnerAvatar(OwnerAvatar avatar) {
+    if (ownerCatalog_.isSelectable(avatar)) {
+        selectedOwnerAvatar_ = avatar;
+        return true;
+    }
+    selectedOwnerAvatar_ = ownerCatalog_.defaultAvatar();
+    return false;
+}
+
+OwnerAvatar Game::cycleSelectedOwner(int delta) {
+    selectedOwnerAvatar_ = ownerCatalog_.cycleSelectable(selectedOwnerAvatar_, delta);
+    return selectedOwnerAvatar_;
+}
+
+bool Game::setCharacterSelectFocus(int focus) {
+    if (focus != 0 && focus != 1) {
+        return false;
+    }
+    characterSelectFocus_ = focus;
+    return true;
 }
 
 int Game::advanceFrame(float rawFrameDt) {
@@ -1267,6 +1361,15 @@ DogRenderState Game::dogRenderState() const {
 
 OwnerRenderState Game::ownerRenderState() const {
     OwnerRenderState st;
+    const OwnerAppearance& ownerApp = selectedOwnerAppearance();
+    st.avatar = ownerApp.avatar;
+    st.hairStyle = ownerApp.hairStyle;
+    st.skinColor = ownerApp.skinColor;
+    st.hairColor = ownerApp.hairColor;
+    st.topColor = ownerApp.topColor;
+    st.pantsColor = ownerApp.pantsColor;
+    st.shoeColor = ownerApp.shoeColor;
+
     if (gameMode_ == GameMode::Escape) {
         st.position = owner_.position();
         st.supportShadowY = owner_.supportHeight();
@@ -1376,8 +1479,20 @@ DebugHudSnapshot Game::hudSnapshot() const {
     const std::size_t selCount = dogCatalog_.selectableCount();
     snap.selectableDogCount = (selCount > 0) ? static_cast<int>(selCount) : 1;
     std::snprintf(snap.selectedDogName, sizeof(snap.selectedDogName), "%s", dogApp.displayName.c_str());
+    std::snprintf(snap.selectedDogBreedName, sizeof(snap.selectedDogBreedName), "%s", dogApp.breedName.c_str());
     std::snprintf(snap.selectedDogDescription, sizeof(snap.selectedDogDescription), "%s", dogApp.description.c_str());
     std::snprintf(snap.selectedDogModelPath, sizeof(snap.selectedDogModelPath), "%s", dogApp.modelPath.c_str());
+
+    const OwnerAppearance& ownerApp = selectedOwnerAppearance();
+    snap.selectedOwnerAvatar = ownerApp.avatar;
+    const int ownerSelIdx = ownerCatalog_.selectableIndexOf(ownerApp.avatar);
+    snap.selectedOwnerIndex = (ownerSelIdx >= 0) ? ownerSelIdx : 0;
+    const std::size_t ownerSelCount = ownerCatalog_.selectableCount();
+    snap.selectableOwnerCount = (ownerSelCount > 0) ? static_cast<int>(ownerSelCount) : 1;
+    std::snprintf(snap.selectedOwnerName, sizeof(snap.selectedOwnerName), "%s", ownerApp.displayName.c_str());
+    std::snprintf(snap.selectedOwnerStyle, sizeof(snap.selectedOwnerStyle), "%s", ownerApp.styleTag.c_str());
+    std::snprintf(snap.selectedOwnerDescription, sizeof(snap.selectedOwnerDescription), "%s", ownerApp.description.c_str());
+    snap.characterSelectFocus = characterSelectFocus_;
 
     snap.renderOptions = renderOptions_;
     snap.cameraMode = camera_.mode();

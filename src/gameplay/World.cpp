@@ -1481,15 +1481,14 @@ bool World::tryPopulateVerticalPattern(Segment& seg, float difficultyFactor) {
                 const float convRoll = unitDist(rng_);
                 ObstacleType convType = ObstacleType::LowJumpable;
                 ObstacleVisualStyle convStyle = ObstacleVisualStyle::LowFence;
-                if (convRoll < 0.35f) {
+                if (convRoll < 0.45f) {
                     convType = ObstacleType::LowJumpable;
                     convStyle = ObstacleVisualStyle::LowFence;
-                } else if (convRoll < 0.70f) {
-                    convType = ObstacleType::OverheadDuckable;
-                    convStyle = ObstacleVisualStyle::OverheadBarrier;
                 } else {
-                    convType = ObstacleType::NarrowPassage;
-                    convStyle = ObstacleVisualStyle::DogGatePassage;
+                    convType = ObstacleType::OverheadDuckable;
+                    convStyle = (convRoll < 0.75f)
+                        ? ObstacleVisualStyle::OverheadBarrier
+                        : ObstacleVisualStyle::GardenBench;
                 }
                 const Obstacle convObs = createCanonicalObstacle(
                     nextEntityId_, convType, convStyle, secondaryLane, seg.zBack - 8.5f, gameMode_
@@ -1809,15 +1808,14 @@ bool World::tryPopulateTrampolinePattern(Segment& seg, float difficultyFactor) {
                 const float convRoll = unitDist(rng_);
                 ObstacleType convType = ObstacleType::LowJumpable;
                 ObstacleVisualStyle convStyle = ObstacleVisualStyle::LowFence;
-                if (convRoll < 0.35f) {
+                if (convRoll < 0.45f) {
                     convType = ObstacleType::LowJumpable;
                     convStyle = ObstacleVisualStyle::LowFence;
-                } else if (convRoll < 0.70f) {
-                    convType = ObstacleType::OverheadDuckable;
-                    convStyle = ObstacleVisualStyle::OverheadBarrier;
                 } else {
-                    convType = ObstacleType::NarrowPassage;
-                    convStyle = ObstacleVisualStyle::DogGatePassage;
+                    convType = ObstacleType::OverheadDuckable;
+                    convStyle = (convRoll < 0.75f)
+                        ? ObstacleVisualStyle::OverheadBarrier
+                        : ObstacleVisualStyle::GardenBench;
                 }
                 const Obstacle convObs = createCanonicalObstacle(
                     nextEntityId_, convType, convStyle, secondaryLane, seg.zBack - 8.5f, gameMode_
@@ -2015,14 +2013,13 @@ void World::spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float diff
         ObstacleType type = ObstacleType::LowJumpable;
         ObstacleVisualStyle style = ObstacleVisualStyle::Cone;
 
-        // Distribuicao variada entre os 4 tipos de obstaculos conforme dificuldade
+        // Distribuicao variada entre os tipos de obstaculos conforme dificuldade
         const float highThreshold = (gameMode_ == GameMode::Rescue)
             ? lerp(0.30f, 0.42f, diff)
             : lerp(0.28f, 0.44f, difficultyFactor);
         const float lowThreshold = highThreshold + ((gameMode_ == GameMode::Rescue)
             ? lerp(0.28f, 0.20f, diff)
             : lerp(0.36f, 0.24f, difficultyFactor));
-        const float overheadThreshold = lowThreshold + ((gameMode_ == GameMode::Rescue) ? 0.20f : 0.22f);
 
         if (roll < highThreshold) {
             type = ObstacleType::HighBlocking;
@@ -2044,14 +2041,11 @@ void World::spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float diff
             } else {
                 style = ObstacleVisualStyle::LowFence;
             }
-        } else if (roll < overheadThreshold) {
+        } else {
             type = ObstacleType::OverheadDuckable;
             style = ((rng_() % 2u) == 0u)
                 ? ObstacleVisualStyle::OverheadBarrier
                 : ObstacleVisualStyle::GardenBench;
-        } else {
-            type = ObstacleType::NarrowPassage;
-            style = ObstacleVisualStyle::DogGatePassage;
         }
 
         const Obstacle candidate = createCanonicalObstacle(nextEntityId_, type, style, lane, rowZ, gameMode_);

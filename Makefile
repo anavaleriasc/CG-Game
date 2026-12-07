@@ -34,6 +34,7 @@ TEST_TARGET     := $(BUILD_DIR)/fur_away_tests.exe
 # Fontes puros de logica (ZERO dependencias de OpenGL / FreeGLUT / Windows)
 LOGIC_SRCS := \
 	src/core/DogCatalog.cpp \
+	src/core/OwnerCatalog.cpp \
 	src/core/FixedTimestep.cpp \
 	src/core/HighScore.cpp \
 	src/core/Game.cpp \

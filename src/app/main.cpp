@@ -178,14 +178,14 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
             }
         } else if (key == 'm' && screen != paw::MenuScreen::Main) {
             gApp->game.menuGoBack();
-        } else if (key == 'a' && screen == paw::MenuScreen::DogSelect) {
-            gApp->game.cycleSelectedDog(-1);
-        } else if (key == 'd' && screen == paw::MenuScreen::DogSelect) {
-            gApp->game.cycleSelectedDog(1);
+        } else if (key == 'a') {
+            gApp->game.menuMoveHorizontal(-1);
+        } else if (key == 'd') {
+            gApp->game.menuMoveHorizontal(1);
         } else if (key == 'w') {
-            gApp->game.menuMoveSelection(-1);
+            gApp->game.menuMoveVertical(-1);
         } else if (key == 's') {
-            gApp->game.menuMoveSelection(1);
+            gApp->game.menuMoveVertical(1);
         } else if (key == 'i' && (screen == paw::MenuScreen::Main || screen == paw::MenuScreen::Instructions)) {
             gApp->game.toggleMenuInstructions();
         } else if (key == '\r' || key == '\n' || key == ' ') {
@@ -325,18 +325,17 @@ void onSpecialKey(int key, int /*x*/, int /*y*/) {
 
     const paw::GameState state = gApp->game.state();
     if (state == paw::GameState::Menu) {
-        const paw::MenuScreen screen = gApp->game.menuScreen();
         if (key == GLUT_KEY_UP) {
-            gApp->game.menuMoveSelection(-1);
+            gApp->game.menuMoveVertical(-1);
             glutPostRedisplay();
         } else if (key == GLUT_KEY_DOWN) {
-            gApp->game.menuMoveSelection(1);
+            gApp->game.menuMoveVertical(1);
             glutPostRedisplay();
-        } else if (key == GLUT_KEY_LEFT && screen == paw::MenuScreen::DogSelect) {
-            gApp->game.cycleSelectedDog(-1);
+        } else if (key == GLUT_KEY_LEFT) {
+            gApp->game.menuMoveHorizontal(-1);
             glutPostRedisplay();
-        } else if (key == GLUT_KEY_RIGHT && screen == paw::MenuScreen::DogSelect) {
-            gApp->game.cycleSelectedDog(1);
+        } else if (key == GLUT_KEY_RIGHT) {
+            gApp->game.menuMoveHorizontal(1);
             glutPostRedisplay();
         }
         return;
@@ -484,10 +483,20 @@ void onMouseButton(int button, int state, int x, int y) {
             gApp->game.confirmModeSelection();
             break;
         case paw::HudHitAction::DogPrev:
+            gApp->game.setCharacterSelectFocus(0);
             gApp->game.cycleSelectedDog(-1);
             break;
         case paw::HudHitAction::DogNext:
+            gApp->game.setCharacterSelectFocus(0);
             gApp->game.cycleSelectedDog(1);
+            break;
+        case paw::HudHitAction::OwnerPrev:
+            gApp->game.setCharacterSelectFocus(1);
+            gApp->game.cycleSelectedOwner(-1);
+            break;
+        case paw::HudHitAction::OwnerNext:
+            gApp->game.setCharacterSelectFocus(1);
+            gApp->game.cycleSelectedOwner(1);
             break;
         case paw::HudHitAction::DogConfirm:
             gApp->game.confirmDogSelection();

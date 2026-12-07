@@ -80,6 +80,37 @@ C:\MinGW\bin\mingw32-make.exe test
 .\build\fur_away_tests.exe
 ```
 
+### Compilação e Execução no Linux (Ubuntu / Debian)
+
+O `Makefile` principal permanece configurado para o toolchain Windows/MinGW da disciplina, mas o código C++14 é portável e pode ser compilado e executado nativamente no Linux com `g++` e FreeGLUT.
+
+Caso ainda não tenha as bibliotecas instaladas:
+
+```bash
+sudo apt install build-essential freeglut3-dev libglu1-mesa-dev
+```
+
+A partir da raiz do projeto (`FurAway/`):
+
+```bash
+# Criar pasta de build
+mkdir -p build
+
+# Compilar e executar o jogo
+g++ -std=c++14 -O2 -Wall -Wextra -Wpedantic -Isrc \
+  src/core/*.cpp src/gameplay/*.cpp src/assets/*.cpp src/graphics/*.cpp src/app/main.cpp \
+  -o build/fur_away -lglut -lGLU -lGL
+
+./build/fur_away
+
+# Compilar e executar os testes automatizados headless
+g++ -std=c++14 -g -O0 -Wall -Wextra -Wpedantic -Isrc -Itests \
+  src/core/*.cpp src/gameplay/*.cpp src/assets/ObjLoader.cpp src/assets/ImageLoader.cpp tests/*.cpp \
+  -o build/fur_away_tests
+
+./build/fur_away_tests
+```
+
 ### Renomeação manual opcional do diretório raiz
 
 O `Makefile` e os caminhos internos utilizam exclusivamente caminhos relativos (`src/...`, `tests/...`, `assets/...`). Caso o diretório raiz do workspace ainda esteja nomeado `PawAndDisorder` no disco, ele pode ser renomeado manualmente para `FurAway` após fechar o IDE e encerrar qualquer processo em execução na pasta — sem necessidade de alterar o `Makefile` ou o código-fonte.

@@ -1870,6 +1870,9 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
     const bool hitFlash = dog.recovering && (std::sin(dog.penaltyTimer * 28.0f) > 0.0f);
     const bool boostTint = (dog.mischiefActive || dog.escaping);
     const bool isPoodle = (dog.breed == DogBreed::Poodle);
+    const bool isCorgi = (dog.breed == DogBreed::Corgi);
+    const bool isBeagle = (dog.breed == DogBreed::Beagle);
+    const bool isPointyEarBreed = isCorgi || (dog.breed == DogBreed::Husky);
 
     const float bodyR = hitFlash ? 0.96f : clamp(dog.primaryColor.x + (boostTint ? 0.05f : 0.0f), 0.0f, 1.0f);
     const float bodyG = hitFlash ? 0.36f : clamp(dog.primaryColor.y + (boostTint ? 0.04f : 0.0f), 0.0f, 1.0f);
@@ -1926,6 +1929,24 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 glTranslatef(0.0f, 0.31f - bodyDropY, -0.34f - 0.03f * slideT);
                 glutSolidSphere(0.125, 10, 8);
             glPopMatrix();
+        } else {
+            // Peitoral claro caracteristico de Corgi, Husky e Beagle
+            glColor3f(puffR, puffG, puffB);
+            glPushMatrix();
+                glTranslatef(0.0f, 0.30f - bodyDropY, -0.25f - 0.03f * slideT);
+                glScalef(0.88f, 0.96f, 0.80f);
+                glutSolidSphere(0.150, 10, 8);
+            glPopMatrix();
+
+            if (isBeagle) {
+                // Sela dorsal escura do Beagle
+                glColor3f(trimR, trimG, trimB);
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.37f - bodyDropY, 0.11f);
+                    glScalef(0.95f, 0.56f, 1.24f);
+                    glutSolidSphere(0.155, 10, 8);
+                glPopMatrix();
+            }
         }
 
         // 2. Coleira (cor varia conforme estado ativo de gameplay)
@@ -1998,27 +2019,46 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 glutSolidSphere(0.025, 8, 6);
             glPopMatrix();
 
-            // Orelhas caidas arredondadas: esvoacam para tras com o vento durante o deslize!
+            // Orelhas diferenciadas por raca: erguidas (Corgi/Husky) ou caidas (Poodle/Beagle)
             const float earExtra = (18.0f * slideT) + (dog.grounded ? 0.0f : 15.0f);
             const float earWindPitch = -42.0f * slideT + 5.5f * slideT * std::sin(dog.slideElapsed * 28.0f);
-            glColor3f(trimR, trimG, trimB);
-            for (int side = -1; side <= 1; side += 2) {
-                const float s = static_cast<float>(side);
-                glPushMatrix();
-                    glTranslatef(s * 0.140f, 0.015f, 0.015f);
-                    glRotatef(earWindPitch, 1.0f, 0.0f, 0.0f);
-                    glRotatef(-s * (14.0f + earExtra + earBounce), 0.0f, 0.0f, 1.0f);
+            if (isPointyEarBreed) {
+                const float earHeight = isCorgi ? 0.145f : 0.125f;
+                for (int side = -1; side <= 1; side += 2) {
+                    const float s = static_cast<float>(side);
                     glPushMatrix();
-                        glTranslatef(0.0f, -0.055f, 0.0f);
-                        glScalef(0.75f, 1.15f, 0.90f);
-                        glutSolidSphere(0.075, 10, 8);
+                        glTranslatef(s * 0.088f, 0.105f, 0.015f);
+                        glRotatef(-s * (14.0f + earBounce * 0.4f), 0.0f, 0.0f, 1.0f);
+                        glRotatef(-90.0f + earWindPitch * 0.30f, 1.0f, 0.0f, 0.0f);
+                        glColor3f(bodyR * 0.92f, bodyG * 0.92f, bodyB * 0.92f);
+                        glutSolidCone(0.056, earHeight, 8, 2);
+                        glColor3f(puffR, puffG, puffB);
+                        glPushMatrix();
+                            glTranslatef(0.0f, 0.018f, 0.012f);
+                            glutSolidCone(0.032, earHeight * 0.72f, 6, 2);
+                        glPopMatrix();
                     glPopMatrix();
+                }
+            } else {
+                glColor3f(trimR, trimG, trimB);
+                for (int side = -1; side <= 1; side += 2) {
+                    const float s = static_cast<float>(side);
                     glPushMatrix();
-                        glTranslatef(0.0f, -0.145f, 0.01f);
-                        glScalef(0.80f, 1.05f, 0.92f);
-                        glutSolidSphere(isPoodle ? 0.072 : 0.058, 10, 8);
+                        glTranslatef(s * 0.140f, 0.015f, 0.015f);
+                        glRotatef(earWindPitch, 1.0f, 0.0f, 0.0f);
+                        glRotatef(-s * (14.0f + earExtra + earBounce), 0.0f, 0.0f, 1.0f);
+                        glPushMatrix();
+                            glTranslatef(0.0f, -0.055f, 0.0f);
+                            glScalef(0.75f, isBeagle ? 1.30f : 1.15f, 0.92f);
+                            glutSolidSphere(0.075, 10, 8);
+                        glPopMatrix();
+                        glPushMatrix();
+                            glTranslatef(0.0f, isBeagle ? -0.165f : -0.145f, 0.01f);
+                            glScalef(0.80f, 1.05f, 0.92f);
+                            glutSolidSphere(isPoodle ? 0.072 : 0.062, 10, 8);
+                        glPopMatrix();
                     glPopMatrix();
-                glPopMatrix();
+                }
             }
         glPopMatrix();
 
@@ -2205,6 +2245,95 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     glMatrixMode(GL_MODELVIEW);
 
     glPopAttrib();
+
+    // Segunda vitrine 3D: Avatar da Tutora selecionado (reutiliza drawOwnerProxy)
+    int ovX = 0;
+    int ovY = 0;
+    int ovW = 0;
+    int ovH = 0;
+    HUD::ownerSelectPreviewRect(viewportWidth_, viewportHeight_, ovX, ovY, ovW, ovH);
+
+    const int ox = clamp(ovX + 2, 0, viewportWidth_);
+    const int oy = clamp(ovY + 2, 0, viewportHeight_);
+    const int oMaxW = viewportWidth_ - ox;
+    const int oMaxH = viewportHeight_ - oy;
+    const int ow = clamp(ovW - 4, 0, oMaxW);
+    const int oh = clamp(ovH - 4, 0, oMaxH);
+    if (ow <= 8 || oh <= 8) {
+        return;
+    }
+
+    glPushAttrib(
+        GL_VIEWPORT_BIT | GL_SCISSOR_BIT | GL_ENABLE_BIT |
+        GL_DEPTH_BUFFER_BIT | GL_LIGHTING_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT
+    );
+
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(ox, oy, ow, oh);
+    glViewport(ox, oy, ow, oh);
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    glDisable(GL_FOG);
+    glShadeModel(game.renderOptions().smoothShading ? GL_SMOOTH : GL_FLAT);
+
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluPerspective(38.0, static_cast<double>(ow) / static_cast<double>(oh), 0.1, 20.0);
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    gluLookAt(
+        1.32, 1.24, -2.42,
+        0.00, 0.86,  0.00,
+        0.00, 1.00,  0.00
+    );
+
+    setupLighting(game.renderOptions());
+
+    glPushMatrix();
+        glColor3f(0.28f, 0.44f, 0.42f);
+        glTranslatef(0.0f, -0.03f, 0.0f);
+        glScalef(1.0f, 0.08f, 1.0f);
+        glutSolidSphere(0.68, 18, 8);
+    glPopMatrix();
+
+    OwnerRenderState previewOwner = game.ownerRenderState();
+    previewOwner.position = Vec3(0.0f, 0.0f, 0.0f);
+    previewOwner.supportShadowY = 0.0f;
+    previewOwner.slopeDegrees = 0.0f;
+    previewOwner.verticalVelocity = 0.0f;
+    previewOwner.leanDegrees = 0.0f;
+    previewOwner.animPhase = 0.0f;
+    previewOwner.grounded = true;
+    previewOwner.sliding = false;
+    previewOwner.slideBlend = 0.0f;
+    previewOwner.slideElapsed = 0.0f;
+    previewOwner.recovering = false;
+    previewOwner.recoverTimer = 0.0f;
+    previewOwner.vulnerable = false;
+    previewOwner.vulnerabilityTimer = 0.0f;
+    previewOwner.recoveryFeedbackTimer = 0.0f;
+    previewOwner.approaching = false;
+    previewOwner.capturing = false;
+    previewOwner.celebrating = false;
+    previewOwner.pickupAnimActive = false;
+    previewOwner.defeatAnimActive = false;
+    previewOwner.dizzyActive = false;
+    previewOwner.boostedJump = false;
+    previewOwner.landingImpactTimer = 0.0f;
+
+    drawOwnerProxy(previewOwner);
+
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+
+    glPopAttrib();
 }
 
 void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
@@ -2292,9 +2421,27 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
         : 0.0f;
 
     const bool recoverFlash = owner.recovering && (std::sin(owner.recoverTimer * 24.0f) > 0.0f);
-    const float sweaterR = recoverFlash ? 0.98f : (owner.approaching ? 0.96f : 0.90f);
-    const float sweaterG = recoverFlash ? 0.72f : (owner.approaching ? 0.34f : 0.46f);
-    const float sweaterB = recoverFlash ? 0.26f : (owner.approaching ? 0.30f : 0.38f);
+    const float sweaterR = recoverFlash
+        ? 0.98f
+        : (owner.approaching ? clamp(owner.topColor.x + 0.12f, 0.0f, 1.0f) : owner.topColor.x);
+    const float sweaterG = recoverFlash
+        ? 0.72f
+        : (owner.approaching ? clamp(owner.topColor.y * 0.85f, 0.0f, 1.0f) : owner.topColor.y);
+    const float sweaterB = recoverFlash
+        ? 0.26f
+        : (owner.approaching ? clamp(owner.topColor.z * 0.85f, 0.0f, 1.0f) : owner.topColor.z);
+    const float pantsR = owner.pantsColor.x;
+    const float pantsG = owner.pantsColor.y;
+    const float pantsB = owner.pantsColor.z;
+    const float shoeR = owner.shoeColor.x;
+    const float shoeG = owner.shoeColor.y;
+    const float shoeB = owner.shoeColor.z;
+    const float skinR = owner.skinColor.x;
+    const float skinG = owner.skinColor.y;
+    const float skinB = owner.skinColor.z;
+    const float hairR = owner.hairColor.x;
+    const float hairG = owner.hairColor.y;
+    const float hairB = owner.hairColor.z;
 
     const float crouchDrop = (owner.pickupAnimActive || (owner.defeatAnimActive && !owner.defeatSeated))
         ? owner.pickupCrouchY
@@ -2316,7 +2463,7 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
         glRotatef(slideYaw, 0.0f, 1.0f, 0.0f);
 
         // Quadril / cintura em jeans para manter emenda continua entre tronco reclinado e pernas
-        glColor3f(0.22f, 0.35f, 0.58f);
+        glColor3f(pantsR, pantsG, pantsB);
         glPushMatrix();
             glTranslatef(0.0f, hipY + 0.02f, 0.0f);
             glScalef(1.0f, 0.72f, 0.78f);
@@ -2371,8 +2518,8 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 glRotatef(hipPitch, 1.0f, 0.0f, 0.0f);
                 glScalef(1.0f, legHeightScale, 1.0f);
 
-                // Coxa (jeans azul)
-                glColor3f(0.24f, 0.38f, 0.62f);
+                // Coxa
+                glColor3f(pantsR, pantsG, pantsB);
                 glPushMatrix();
                     glTranslatef(0.0f, -0.18f, 0.0f);
                     drawBox(0.165f, 0.36f, 0.185f);
@@ -2384,14 +2531,14 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                     glutSolidSphere(0.082, 8, 6);
                     glRotatef(-kneeBend, 1.0f, 0.0f, 0.0f);
 
-                    glColor3f(0.22f, 0.36f, 0.60f);
+                    glColor3f(pantsR * 0.94f, pantsG * 0.94f, pantsB * 0.94f);
                     glPushMatrix();
                         glTranslatef(0.0f, -0.17f, 0.0f);
                         drawBox(0.155f, 0.34f, 0.175f);
                     glPopMatrix();
 
-                    // Tenis claro
-                    glColor3f(0.95f, 0.94f, 0.90f);
+                    // Tenis
+                    glColor3f(shoeR, shoeG, shoeB);
                     glPushMatrix();
                         glTranslatef(0.0f, -0.36f, -0.04f);
                         drawBox(0.17f, 0.12f, 0.26f);
@@ -2483,7 +2630,7 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                             drawBox(0.122f, 0.23f, 0.132f);
                         glPopMatrix();
 
-                        glColor3f(0.96f, 0.80f, 0.68f);
+                        glColor3f(skinR, skinG, skinB);
                         glPushMatrix();
                             glTranslatef(0.0f, -0.26f, 0.0f);
                             glutSolidSphere(0.065, 8, 6);
@@ -2492,8 +2639,8 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 glPopMatrix();
             }
 
-            // 4. Cabeca e coque: contrapitch no deslize ou balanco tonto/desanimado no Game Over
-            glColor3f(0.96f, 0.80f, 0.68f);
+            // 4. Cabeca e penteado do avatar: contrapitch no deslize ou balanco tonto no Game Over
+            glColor3f(skinR, skinG, skinB);
             glPushMatrix();
                 glTranslatef(0.0f, 1.56f, 0.0f);
                 if (owner.defeatAnimActive) {
@@ -2505,15 +2652,59 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 }
                 glutSolidSphere(0.18, 12, 10);
 
-                glColor3f(0.30f, 0.18f, 0.12f);
-                glPushMatrix();
-                    glTranslatef(0.0f, 0.05f, 0.03f);
-                    glutSolidSphere(0.175, 10, 8);
-                glPopMatrix();
-                glPushMatrix();
-                    glTranslatef(0.0f, 0.08f + 0.014f * slideT * std::sin(owner.slideElapsed * 22.0f), 0.19f);
-                    glutSolidSphere(0.095, 8, 6);
-                glPopMatrix();
+                glColor3f(hairR, hairG, hairB);
+                if (owner.hairStyle == OwnerHairStyle::CurlyAfro) {
+                    glPushMatrix();
+                        glTranslatef(0.0f, 0.08f, 0.03f);
+                        glScalef(1.16f, 1.05f, 1.12f);
+                        glutSolidSphere(0.20, 12, 10);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glTranslatef(-0.14f, 0.03f, 0.04f);
+                        glutSolidSphere(0.11, 8, 6);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glTranslatef(0.14f, 0.03f, 0.04f);
+                        glutSolidSphere(0.11, 8, 6);
+                    glPopMatrix();
+                } else if (owner.hairStyle == OwnerHairStyle::ShortBob) {
+                    glPushMatrix();
+                        glTranslatef(0.0f, 0.05f, 0.03f);
+                        glScalef(1.06f, 1.00f, 1.05f);
+                        glutSolidSphere(0.185, 10, 8);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glTranslatef(-0.14f, -0.04f, 0.04f);
+                        glScalef(0.65f, 1.15f, 0.90f);
+                        glutSolidSphere(0.085, 8, 6);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glTranslatef(0.14f, -0.04f, 0.04f);
+                        glScalef(0.65f, 1.15f, 0.90f);
+                        glutSolidSphere(0.085, 8, 6);
+                    glPopMatrix();
+                } else if (owner.hairStyle == OwnerHairStyle::Ponytail) {
+                    glPushMatrix();
+                        glTranslatef(0.0f, 0.05f, 0.03f);
+                        glutSolidSphere(0.175, 10, 8);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glTranslatef(0.0f, 0.04f, 0.18f);
+                        glRotatef(22.0f + 10.0f * std::sin(owner.animPhase), 1.0f, 0.0f, 0.0f);
+                        glScalef(0.75f, 1.65f, 0.75f);
+                        glutSolidSphere(0.085, 8, 6);
+                    glPopMatrix();
+                } else {
+                    // OwnerHairStyle::HighBun
+                    glPushMatrix();
+                        glTranslatef(0.0f, 0.05f, 0.03f);
+                        glutSolidSphere(0.175, 10, 8);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glTranslatef(0.0f, 0.08f + 0.014f * slideT * std::sin(owner.slideElapsed * 22.0f), 0.19f);
+                        glutSolidSphere(0.095, 8, 6);
+                    glPopMatrix();
+                }
             glPopMatrix();
         glPopMatrix();
     glPopMatrix();

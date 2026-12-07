@@ -51,10 +51,13 @@ paw::DogAppearance makeFixtureAppearance(
 PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     const paw::DogCatalog catalog = paw::DogCatalog::createDefault();
 
-    PAW_EXPECT_EQ(catalog.totalCount(), static_cast<std::size_t>(1));
-    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(1));
+    PAW_EXPECT_EQ(catalog.totalCount(), static_cast<std::size_t>(4));
+    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(4));
     PAW_EXPECT_EQ(catalog.defaultBreed(), paw::DogBreed::Poodle);
     PAW_EXPECT_TRUE(catalog.isRegistered(paw::DogBreed::Poodle));
+    PAW_EXPECT_TRUE(catalog.isRegistered(paw::DogBreed::Corgi));
+    PAW_EXPECT_TRUE(catalog.isRegistered(paw::DogBreed::Husky));
+    PAW_EXPECT_TRUE(catalog.isRegistered(paw::DogBreed::Beagle));
     PAW_EXPECT_TRUE(catalog.isSelectable(paw::DogBreed::Poodle));
     PAW_EXPECT_EQ(catalog.selectableIndexOf(paw::DogBreed::Poodle), 0);
 
@@ -63,7 +66,9 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_TRUE(byBreed != nullptr);
     PAW_EXPECT_TRUE(byId != nullptr);
     PAW_EXPECT_TRUE(byBreed == byId);
-    PAW_EXPECT_EQ(byBreed->displayName, std::string("Poodle"));
+    PAW_EXPECT_EQ(byBreed->displayName, std::string("Bolinha"));
+    PAW_EXPECT_EQ(byBreed->breedName, std::string("Poodle"));
+    PAW_EXPECT_EQ(byBreed->fullLabel(), std::string("Bolinha (Poodle)"));
     PAW_EXPECT_FALSE(byBreed->description.empty());
     PAW_EXPECT_TRUE(byBreed->available);
     PAW_EXPECT_EQ(byBreed->modelPath, std::string("assets/models/poodle.obj"));
@@ -72,8 +77,14 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_NEAR(byBreed->modelScale.z, 1.0f, 1e-5f);
 
     const std::vector<const paw::DogAppearance*> entries = catalog.selectableEntries();
-    PAW_EXPECT_EQ(entries.size(), static_cast<std::size_t>(1));
+    PAW_EXPECT_EQ(entries.size(), static_cast<std::size_t>(4));
     PAW_EXPECT_EQ(entries[0]->breed, paw::DogBreed::Poodle);
+    PAW_EXPECT_EQ(entries[1]->breed, paw::DogBreed::Corgi);
+    PAW_EXPECT_EQ(entries[2]->breed, paw::DogBreed::Husky);
+    PAW_EXPECT_EQ(entries[3]->breed, paw::DogBreed::Beagle);
+    PAW_EXPECT_TRUE(entries[0]->displayName != entries[1]->displayName);
+    PAW_EXPECT_TRUE(entries[1]->displayName != entries[2]->displayName);
+    PAW_EXPECT_TRUE(entries[2]->displayName != entries[3]->displayName);
 }
 
 // ============================================================================
@@ -93,12 +104,14 @@ PAW_TEST(Phase32_CatalogInvalidIdFallbackAndSingleOptionCycling) {
     const paw::DogAppearance& resolved = catalog.resolveOrDefault(kInvalidBreedId);
     PAW_EXPECT_EQ(resolved.breed, paw::DogBreed::Poodle);
     PAW_EXPECT_EQ(resolved.id, std::string("poodle"));
+    PAW_EXPECT_EQ(catalog.cycleSelectable(kInvalidBreedId, 1), paw::DogBreed::Poodle);
 
     // Navegacao em catalogo com apenas 1 opcao permanece estavel e valida
-    PAW_EXPECT_EQ(catalog.cycleSelectable(paw::DogBreed::Poodle, 1), paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(catalog.cycleSelectable(paw::DogBreed::Poodle, -1), paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(catalog.cycleSelectable(paw::DogBreed::Poodle, 7), paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(catalog.cycleSelectable(kInvalidBreedId, 1), paw::DogBreed::Poodle);
+    paw::DogCatalog singleCatalog;
+    PAW_EXPECT_TRUE(singleCatalog.registerDog(paw::DogCatalog::makePoodleAppearance()));
+    PAW_EXPECT_EQ(singleCatalog.cycleSelectable(paw::DogBreed::Poodle, 1), paw::DogBreed::Poodle);
+    PAW_EXPECT_EQ(singleCatalog.cycleSelectable(paw::DogBreed::Poodle, -1), paw::DogBreed::Poodle);
+    PAW_EXPECT_EQ(singleCatalog.cycleSelectable(paw::DogBreed::Poodle, 7), paw::DogBreed::Poodle);
 
     // Catalogo vazio tambem oferece fallback seguro sem erro
     const paw::DogCatalog emptyCatalog;
@@ -144,8 +157,8 @@ PAW_TEST(Phase32_CatalogMultiOptionNavigationFixtureAndUnavailableGuard) {
     emptyId.id = "";
     PAW_EXPECT_FALSE(catalog.registerDog(emptyId));
 
-    PAW_EXPECT_EQ(catalog.totalCount(), static_cast<std::size_t>(4));
-    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(3));
+    PAW_EXPECT_EQ(catalog.totalCount(), static_cast<std::size_t>(7));
+    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(6));
 
     // Raca indisponivel existe no registro, mas NAO pode ser listada nem selecionada
     PAW_EXPECT_TRUE(catalog.isRegistered(kFixtureBreedUnavailable));
@@ -154,13 +167,16 @@ PAW_TEST(Phase32_CatalogMultiOptionNavigationFixtureAndUnavailableGuard) {
     PAW_EXPECT_EQ(catalog.resolveOrDefault(kFixtureBreedUnavailable).breed, paw::DogBreed::Poodle);
 
     const std::vector<const paw::DogAppearance*> selectable = catalog.selectableEntries();
-    PAW_EXPECT_EQ(selectable.size(), static_cast<std::size_t>(3));
+    PAW_EXPECT_EQ(selectable.size(), static_cast<std::size_t>(6));
     PAW_EXPECT_EQ(selectable[0]->breed, paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(selectable[1]->breed, kFixtureBreedA);
-    PAW_EXPECT_EQ(selectable[2]->breed, kFixtureBreedC);
+    PAW_EXPECT_EQ(selectable[1]->breed, paw::DogBreed::Corgi);
+    PAW_EXPECT_EQ(selectable[2]->breed, paw::DogBreed::Husky);
+    PAW_EXPECT_EQ(selectable[3]->breed, paw::DogBreed::Beagle);
+    PAW_EXPECT_EQ(selectable[4]->breed, kFixtureBreedA);
+    PAW_EXPECT_EQ(selectable[5]->breed, kFixtureBreedC);
 
     // Navegacao ciclica para frente e para tras pula automaticamente a raca indisponivel
-    paw::DogBreed cur = paw::DogBreed::Poodle;
+    paw::DogBreed cur = paw::DogBreed::Beagle;
     cur = catalog.cycleSelectable(cur, 1);
     PAW_EXPECT_EQ(cur, kFixtureBreedA);
     cur = catalog.cycleSelectable(cur, 1);
@@ -173,12 +189,12 @@ PAW_TEST(Phase32_CatalogMultiOptionNavigationFixtureAndUnavailableGuard) {
     cur = catalog.cycleSelectable(cur, -1);
     PAW_EXPECT_EQ(cur, kFixtureBreedA);
     cur = catalog.cycleSelectable(cur, -1);
-    PAW_EXPECT_EQ(cur, paw::DogBreed::Poodle);
+    PAW_EXPECT_EQ(cur, paw::DogBreed::Beagle);
 
     // Habilitar disponibilidade dinamicamente permite selecao imediata
     PAW_EXPECT_TRUE(catalog.setAvailable(kFixtureBreedUnavailable, true));
     PAW_EXPECT_TRUE(catalog.isSelectable(kFixtureBreedUnavailable));
-    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(4));
+    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(7));
 }
 
 // ============================================================================
@@ -192,8 +208,9 @@ PAW_TEST(Phase32_SelectionFlowEscapeConfirmCancelAndReset) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Menu);
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
     PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Poodle"));
-    PAW_EXPECT_EQ(game.dogCatalog().selectableCount(), static_cast<std::size_t>(1));
+    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Bolinha"));
+    PAW_EXPECT_EQ(game.selectedDogAppearance().breedName, std::string("Poodle"));
+    PAW_EXPECT_EQ(game.dogCatalog().selectableCount(), static_cast<std::size_t>(4));
 
     // Registra fixtures somente nesta instancia de teste para exercitar selecao multipla
     const paw::DogAppearance fixtureA = makeFixtureAppearance(
@@ -233,8 +250,8 @@ PAW_TEST(Phase32_SelectionFlowEscapeConfirmCancelAndReset) {
     PAW_EXPECT_FALSE(game.selectDogBreed(kInvalidBreedId));
     PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Poodle);
 
-    // Alterna usando navegacao da tela DogSelect
-    game.menuMoveSelection(1);
+    // Alterna usando navegacao da tela DogSelect ate chegar a kFixtureBreedA
+    game.menuMoveSelection(4);
     PAW_EXPECT_EQ(game.selectedDogBreed(), kFixtureBreedA);
     game.confirmDogSelection();
 
@@ -252,8 +269,8 @@ PAW_TEST(Phase32_SelectionFlowEscapeConfirmCancelAndReset) {
     const paw::DebugHudSnapshot snap = game.hudSnapshot();
     PAW_EXPECT_EQ(snap.selectedDogBreed, kFixtureBreedA);
     PAW_EXPECT_EQ(std::string(snap.selectedDogName), std::string("Fixture Alpha"));
-    PAW_EXPECT_EQ(snap.selectableDogCount, 2);
-    PAW_EXPECT_EQ(snap.selectedDogIndex, 1);
+    PAW_EXPECT_EQ(snap.selectableDogCount, 5);
+    PAW_EXPECT_EQ(snap.selectedDogIndex, 4);
 
     // Reiniciar partida preserva raca selecionada e zera acumuladores
     game.mutableWorldForTest().clearAllGameplayEntities();
@@ -294,7 +311,7 @@ PAW_TEST(Phase32_SelectionFlowRescueModeSwitchAndNoStateLeakage) {
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::DogSelect);
     PAW_EXPECT_EQ(game.gameMode(), paw::GameMode::Rescue);
 
-    game.cycleSelectedDog(1);
+    game.cycleSelectedDog(4);
     PAW_EXPECT_EQ(game.selectedDogBreed(), kFixtureBreedA);
     game.confirmDogSelection();
 
@@ -325,7 +342,7 @@ PAW_TEST(Phase32_SelectionFlowRescueModeSwitchAndNoStateLeakage) {
     PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
     game.confirmModeSelection();
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::DogSelect);
-    game.cycleSelectedDog(-1); // volta para Poodle
+    game.cycleSelectedDog(-4); // volta para Poodle
     PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Poodle);
     game.confirmDogSelection();
 
@@ -556,4 +573,100 @@ PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
     PAW_EXPECT_FALSE(game.setMenuSelectedOption(1));
     PAW_EXPECT_FALSE(game.setModeSelectedOption(0));
+}
+
+PAW_TEST(Phase33_Menu2DNavigationVerticalPlayAndHorizontalSecondary) {
+    paw::Game game("");
+    game.init(33091u);
+
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Menu);
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
+
+    // Em JOGAR (0), esquerda/direita nao saem de JOGAR
+    game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
+    game.menuMoveHorizontal(-1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
+
+    // Seta para baixo desce para as opcoes inferiores (1 = Instrucoes); repetir baixo nao alterna lateralmente
+    game.menuMoveVertical(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
+    game.menuMoveVertical(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
+
+    // Direita/esquerda ciclam apenas entre Instrucoes (1), Recordes (2) e Sair (3)
+    game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 2);
+    game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+    game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
+    game.menuMoveHorizontal(-1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+
+    // Seta para cima volta exclusivamente para JOGAR (0) e baixo retorna para a ultima secundaria (3)
+    game.menuMoveVertical(-1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
+    game.menuMoveVertical(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+
+    // Em ModeSelect (cards lado a lado), esquerda/direita alternam entre 0 e 1
+    game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
+    game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.modeSelectedOption(), 1);
+    game.menuMoveHorizontal(-1);
+    PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
+}
+
+PAW_TEST(Phase32_OwnerAvatarCatalogDualSelectionAndReset) {
+    const paw::OwnerCatalog catalog = paw::OwnerCatalog::createDefault();
+    PAW_EXPECT_EQ(catalog.totalCount(), static_cast<std::size_t>(4));
+    PAW_EXPECT_EQ(catalog.selectableCount(), static_cast<std::size_t>(4));
+    PAW_EXPECT_EQ(catalog.defaultAvatar(), paw::OwnerAvatar::Clara);
+    PAW_EXPECT_EQ(catalog.resolveOrDefault(static_cast<paw::OwnerAvatar>(999)).avatar, paw::OwnerAvatar::Clara);
+
+    paw::Game game("");
+    game.init(33099u);
+
+    game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    game.confirmModeSelection();
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::DogSelect);
+    PAW_EXPECT_EQ(game.characterSelectFocus(), 0);
+
+    // Foco 0: seleciona Thor (Husky)
+    game.menuMoveHorizontal(2);
+    PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Husky);
+    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Thor"));
+    PAW_EXPECT_EQ(game.selectedDogAppearance().breedName, std::string("Husky"));
+
+    // Alterna foco para Tutora (1) com seta vertical e seleciona Lia
+    game.menuMoveVertical(1);
+    PAW_EXPECT_EQ(game.characterSelectFocus(), 1);
+    game.menuMoveHorizontal(-1);
+    PAW_EXPECT_EQ(game.selectedOwnerAvatar(), paw::OwnerAvatar::Lia);
+    PAW_EXPECT_EQ(game.selectedOwnerAppearance().displayName, std::string("Lia"));
+
+    game.confirmDogSelection();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+
+    const paw::OwnerRenderState ownerVis = game.ownerRenderState();
+    PAW_EXPECT_EQ(ownerVis.avatar, paw::OwnerAvatar::Lia);
+    PAW_EXPECT_EQ(ownerVis.hairStyle, paw::OwnerHairStyle::CurlyAfro);
+
+    const paw::DebugHudSnapshot snap = game.hudSnapshot();
+    PAW_EXPECT_EQ(std::string(snap.selectedDogName), std::string("Thor"));
+    PAW_EXPECT_EQ(std::string(snap.selectedDogBreedName), std::string("Husky"));
+    PAW_EXPECT_EQ(std::string(snap.selectedOwnerName), std::string("Lia"));
+    PAW_EXPECT_EQ(snap.selectableDogCount, 4);
+    PAW_EXPECT_EQ(snap.selectableOwnerCount, 4);
+
+    // Reset e retorno ao menu preservam tanto o cachorro quanto o avatar da tutora
+    game.reset();
+    PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Husky);
+    PAW_EXPECT_EQ(game.selectedOwnerAvatar(), paw::OwnerAvatar::Lia);
+    game.returnToMenu();
+    PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Husky);
+    PAW_EXPECT_EQ(game.selectedOwnerAvatar(), paw::OwnerAvatar::Lia);
 }

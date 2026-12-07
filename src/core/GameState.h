@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "core/DogCatalog.h"
+#include "core/OwnerCatalog.h"
 #include "math/MathTypes.h"
 
 namespace paw {
@@ -250,6 +251,14 @@ struct DogRenderState {
 };
 
 struct OwnerRenderState {
+    OwnerAvatar avatar;
+    OwnerHairStyle hairStyle;
+    Vec3 skinColor;
+    Vec3 hairColor;
+    Vec3 topColor;
+    Vec3 pantsColor;
+    Vec3 shoeColor;
+
     Vec3 position;
     float supportShadowY;
     float slopeDegrees;
@@ -290,7 +299,14 @@ struct OwnerRenderState {
     float landingImpactTimer;
 
     OwnerRenderState()
-        : position(0.0f, 0.0f, 0.0f),
+        : avatar(OwnerAvatar::Clara),
+          hairStyle(OwnerHairStyle::HighBun),
+          skinColor(0.96f, 0.80f, 0.68f),
+          hairColor(0.30f, 0.18f, 0.12f),
+          topColor(0.90f, 0.46f, 0.38f),
+          pantsColor(0.24f, 0.38f, 0.62f),
+          shoeColor(0.95f, 0.94f, 0.90f),
+          position(0.0f, 0.0f, 0.0f),
           supportShadowY(0.0f),
           slopeDegrees(0.0f),
           verticalVelocity(0.0f),
@@ -348,8 +364,18 @@ struct DebugHudSnapshot {
     int selectedDogIndex;       // Indice 0-based nas racas selecionaveis
     int selectableDogCount;
     char selectedDogName[48];
+    char selectedDogBreedName[32];
     char selectedDogDescription[128];
     char selectedDogModelPath[96];
+
+    // Metadados do avatar da tutora selecionado no catalogo (estritamente cosmetico)
+    OwnerAvatar selectedOwnerAvatar;
+    int selectedOwnerIndex;
+    int selectableOwnerCount;
+    char selectedOwnerName[48];
+    char selectedOwnerStyle[48];
+    char selectedOwnerDescription[128];
+    int characterSelectFocus;   // 0 = Cachorro, 1 = Tutora
 
     RenderDebugOptions renderOptions;
     CameraMode cameraMode;
@@ -481,6 +507,10 @@ struct DebugHudSnapshot {
           selectedDogBreed(DogBreed::Poodle),
           selectedDogIndex(0),
           selectableDogCount(1),
+          selectedOwnerAvatar(OwnerAvatar::Clara),
+          selectedOwnerIndex(0),
+          selectableOwnerCount(4),
+          characterSelectFocus(0),
           renderOptions(),
           cameraMode(CameraMode::ThirdPerson),
           fps(0.0f),
@@ -577,8 +607,12 @@ struct DebugHudSnapshot {
           totalCollisions(0),
           ownerOutsideActiveWorld(false) {
         selectedDogName[0] = '\0';
+        selectedDogBreedName[0] = '\0';
         selectedDogDescription[0] = '\0';
         selectedDogModelPath[0] = '\0';
+        selectedOwnerName[0] = '\0';
+        selectedOwnerStyle[0] = '\0';
+        selectedOwnerDescription[0] = '\0';
         rescueFeedbackMessage[0] = '\0';
     }
 };
