@@ -25,6 +25,7 @@ public:
 private:
     void applyProjection(const Camera& camera) const;
     void applyCamera(const Camera& camera) const;
+    void applyIntroCutsceneCamera(const Game& game) const;
     void applyGameOverCutsceneCamera(const Game& game) const;
     void setupLighting(const RenderDebugOptions& options) const;
     void setupFog(const RenderDebugOptions& options) const;
@@ -61,6 +62,8 @@ private:
     void drawDogProxy(const DogRenderState& dog) const;
     void drawDogSelectPreview3D(const Game& game) const;
     void drawOwnerProxy(const OwnerRenderState& owner) const;
+    void drawIntroLeash(const Vec3& handPos, const Vec3& collarPos, const Vec3& collarColor) const;
+    void drawIntroStimulus(const IntroStimulusRenderState& stimulus) const;
     void drawContactShadow(float x, float z, float radiusX, float radiusZ, float surfaceY = 0.0f) const;
     void drawGroundRing(float x, float z, float radius, float r, float g, float b, float a, float surfaceY = 0.0f) const;
     void drawSlideDustEffect(float x, float surfaceY, float z, float slideBlend, float slideElapsed, float scale) const;

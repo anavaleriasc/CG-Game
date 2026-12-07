@@ -334,6 +334,246 @@ void applyRescueDefeatEscapeToDog(
     st.tailPhase = baseTailPhase + animTime * 24.0f;
 }
 
+Vec3 rotateVecXDeg(const Vec3& v, float degrees) {
+    const float rad = degrees * (kPi / 180.0f);
+    const float c = std::cos(rad);
+    const float s = std::sin(rad);
+    return Vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+}
+
+Vec3 rotateVecZDeg(const Vec3& v, float degrees) {
+    const float rad = degrees * (kPi / 180.0f);
+    const float c = std::cos(rad);
+    const float s = std::sin(rad);
+    return Vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+}
+
+Vec3 computeOwnerRightHandWorld(const OwnerRenderState& st) {
+    // Espelha exatamente a hierarquia de glTranslatef/glRotatef em Renderer::drawOwnerProxy (side = +1)
+    Vec3 p(0.0f, -0.26f, 0.0f);
+    p = rotateVecXDeg(p, st.introRightElbowFlex);
+    p.y -= 0.24f;
+    p = rotateVecXDeg(p, st.introRightArmPitch);
+    p = rotateVecZDeg(p, st.introRightArmSpread);
+    p = p + Vec3(0.31f, 1.32f - 0.78f, 0.0f);
+    p = rotateVecXDeg(p, st.introBendDegrees);
+    const float bobY = 0.05f * std::fabs(std::sin(st.animPhase));
+    p.y += 0.78f + bobY;
+    return st.position + p;
+}
+
+void applyIntroCutsceneToDog(
+    GameMode mode,
+    const Vec3& targetDogPos,
+    float animTime,
+    DogRenderState& st
+) {
+    const float introOriginZ = (mode == GameMode::Escape) ? 6.0f : 0.0f;
+    const float t = clamp(animTime, 0.0f, config::kIntroCutsceneDuration);
+    const float t1 = config::kIntroPhase1WalkEnd;
+    const float t2a = 1.42f;
+    const float t2b = config::kIntroPhase2BreakEnd;
+    const float t3 = config::kIntroCutsceneDuration;
+    const float endZ2b = (mode == GameMode::Escape) ? (introOriginZ - 1.60f) : (introOriginZ - 3.50f);
+
+    st.supportShadowY = 0.0f;
+    st.slopeDegrees = 0.0f;
+    st.verticalVelocity = 0.0f;
+    st.leanDegrees = 0.0f;
+    st.ducking = false;
+    st.slideBlend = 0.0f;
+    st.slideElapsed = 0.0f;
+    st.recovering = false;
+    st.penaltyTimer = 0.0f;
+    st.vulnerable = false;
+    st.vulnerabilityTimer = 0.0f;
+    st.recoveryFeedbackTimer = 0.0f;
+    st.mischiefActive = false;
+    st.attracted = false;
+    st.attractedTimer = 0.0f;
+    st.escaping = false;
+    st.caught = false;
+    st.heldByOwner = false;
+    st.heldYawDegrees = 0.0f;
+    st.heldRollDegrees = 0.0f;
+    st.dizzyActive = false;
+    st.dizzyPhase = 0.0f;
+    st.stunnedRollDegrees = 0.0f;
+    st.boostedJump = false;
+    st.timeSinceLaunch = 0.0f;
+    st.landingImpactTimer = 0.0f;
+    st.introPitchDegrees = 0.0f;
+    st.leashVisible = false;
+
+    if (t < t1) {
+        const float u = clamp(t / t1, 0.0f, 1.0f);
+        st.position = Vec3(
+            lerp(0.85f, 0.70f, u),
+            0.0f,
+            lerp(introOriginZ + 3.05f, introOriginZ + 1.65f, u)
+        );
+        st.grounded = true;
+        st.animPhase = t * 8.0f;
+        st.tailPhase = t * 10.0f;
+        st.leashVisible = true;
+    } else if (t < t2a) {
+        const float dt = t - t1;
+        const float u = smoothstepCutscene(dt / (t2a - t1));
+        const float hopY = 0.26f * std::sin(u * kPi);
+        st.position = Vec3(
+            lerp(0.70f, 0.25f, u),
+            hopY,
+            lerp(introOriginZ + 1.65f, introOriginZ + 0.35f, u)
+        );
+        st.grounded = (hopY < 0.03f);
+        st.introPitchDegrees = -14.0f * std::sin(u * kPi);
+        st.animPhase = 8.0f + dt * 14.0f;
+        st.tailPhase = 10.0f + dt * 18.0f;
+        st.leashVisible = true;
+    } else if (t < t2b) {
+        const float dt = t - t2a;
+        const float u = smoothstepCutscene(dt / (t2b - t2a));
+        const float leapY = 0.42f * std::sin(u * kPi);
+        st.position = Vec3(
+            lerp(0.25f, 0.05f, u),
+            leapY,
+            lerp(introOriginZ + 0.35f, endZ2b, u)
+        );
+        st.grounded = (leapY < 0.03f);
+        st.escaping = true;
+        st.introPitchDegrees = -10.0f * std::sin(u * kPi);
+        st.animPhase = 13.88f + dt * 18.0f;
+        st.tailPhase = 17.56f + dt * 24.0f;
+        st.leashVisible = false;
+    } else {
+        const float dt = t - t2b;
+        const float u = smoothstepCutscene(dt / (t3 - t2b));
+        st.position = lerp(Vec3(0.05f, 0.0f, endZ2b), targetDogPos, u);
+        st.grounded = true;
+        st.escaping = (mode == GameMode::Rescue);
+        st.introPitchDegrees = 0.0f;
+        st.animPhase = 22.52f + dt * 18.0f;
+        st.tailPhase = 29.08f + dt * 18.0f;
+        st.leashVisible = false;
+    }
+
+    st.leashCollarWorld = Vec3(
+        st.position.x,
+        st.position.y + 0.40f * st.modelScale.y,
+        st.position.z - 0.34f * st.modelScale.z
+    );
+}
+
+void applyIntroCutsceneToOwner(
+    GameMode mode,
+    const Vec3& targetOwnerPos,
+    float animTime,
+    OwnerRenderState& st
+) {
+    const float introOriginZ = (mode == GameMode::Escape) ? 6.0f : 0.0f;
+    const float t = clamp(animTime, 0.0f, config::kIntroCutsceneDuration);
+    const float t1 = config::kIntroPhase1WalkEnd;
+    const float t2a = 1.42f;
+    const float t2b = config::kIntroPhase2BreakEnd;
+    const float t3 = config::kIntroCutsceneDuration;
+
+    st.supportShadowY = 0.0f;
+    st.slopeDegrees = 0.0f;
+    st.verticalVelocity = 0.0f;
+    st.leanDegrees = 0.0f;
+    st.grounded = true;
+    st.sliding = false;
+    st.slideBlend = 0.0f;
+    st.slideElapsed = 0.0f;
+    st.recovering = false;
+    st.recoverTimer = 0.0f;
+    st.vulnerable = false;
+    st.vulnerabilityTimer = 0.0f;
+    st.recoveryFeedbackTimer = 0.0f;
+    st.approaching = false;
+    st.capturing = false;
+    st.celebrating = false;
+    st.pickupAnimActive = false;
+    st.defeatAnimActive = false;
+    st.dizzyActive = false;
+    st.boostedJump = false;
+    st.timeSinceLaunch = 0.0f;
+    st.landingImpactTimer = 0.0f;
+    st.introWalkAnimActive = false;
+    st.leashVisible = false;
+
+    if (t < t1) {
+        const float u = clamp(t / t1, 0.0f, 1.0f);
+        st.position = Vec3(
+            lerp(0.45f, 0.35f, u),
+            0.0f,
+            lerp(introOriginZ + 4.20f, introOriginZ + 2.80f, u)
+        );
+        st.animPhase = t * 5.2f;
+        st.introWalkAnimActive = true;
+        st.introBendDegrees = -3.0f;
+        st.introRightArmPitch = 34.0f + 4.0f * std::sin(t * 5.2f);
+        st.introRightArmSpread = 6.0f;
+        st.introRightElbowFlex = 24.0f;
+        st.introLeftArmPitch = -14.0f * std::sin(t * 5.2f);
+        st.introLeftArmSpread = 4.0f;
+        st.introLeftElbowFlex = 14.0f;
+        st.introHeadYaw = -10.0f;
+        st.introHeadPitch = 6.0f;
+        st.leashVisible = true;
+    } else if (t < t2a) {
+        const float dt = t - t1;
+        const float u = smoothstepCutscene(dt / (t2a - t1));
+        st.position = Vec3(
+            lerp(0.35f, 0.28f, u),
+            0.0f,
+            lerp(introOriginZ + 2.80f, introOriginZ + 2.40f, u)
+        );
+        st.animPhase = 5.2f + dt * 6.0f;
+        st.introWalkAnimActive = true;
+        st.introBendDegrees = lerp(-3.0f, 16.0f, u);
+        st.introRightArmPitch = lerp(34.0f, 76.0f, u);
+        st.introRightArmSpread = lerp(6.0f, -4.0f, u);
+        st.introRightElbowFlex = lerp(24.0f, 8.0f, u);
+        st.introLeftArmPitch = lerp(0.0f, 48.0f, u);
+        st.introLeftArmSpread = lerp(4.0f, -22.0f, u);
+        st.introLeftElbowFlex = 20.0f;
+        st.introHeadYaw = lerp(-10.0f, 0.0f, u);
+        st.introHeadPitch = lerp(6.0f, -4.0f, u);
+        st.leashVisible = true;
+    } else if (t < t2b) {
+        const float dt = t - t2a;
+        const float u = smoothstepCutscene(dt / (t2b - t2a));
+        st.position = Vec3(
+            lerp(0.28f, 0.15f, u),
+            0.0f,
+            lerp(introOriginZ + 2.40f, introOriginZ + 2.65f, u)
+        );
+        st.animPhase = 7.72f + dt * 4.0f;
+        st.introWalkAnimActive = true;
+        st.introBendDegrees = lerp(20.0f, -12.0f, u);
+        st.introRightArmPitch = lerp(112.0f, 52.0f, u);
+        st.introRightArmSpread = lerp(22.0f, 8.0f, u);
+        st.introRightElbowFlex = lerp(16.0f, 22.0f, u);
+        st.introLeftArmPitch = lerp(104.0f, 38.0f, u);
+        st.introLeftArmSpread = lerp(-24.0f, -8.0f, u);
+        st.introLeftElbowFlex = lerp(16.0f, 22.0f, u);
+        st.introHeadYaw = 0.0f;
+        st.introHeadPitch = lerp(-8.0f, 4.0f, u);
+        st.leashVisible = false;
+    } else {
+        const float dt = t - t2b;
+        const float u = smoothstepCutscene(dt / (t3 - t2b));
+        st.position = lerp(Vec3(0.15f, 0.0f, introOriginZ + 2.65f), targetOwnerPos, u);
+        st.animPhase = 9.64f + dt * 12.5f;
+        st.introWalkAnimActive = false;
+        st.approaching = (mode == GameMode::Escape);
+        st.leashVisible = false;
+    }
+
+    st.leashHandWorld = computeOwnerRightHandWorld(st);
+}
+
 } // namespace
 
 Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath)
@@ -373,6 +613,7 @@ Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath
       totalCollisions_(0),
       biscuitAnimTime_(0.0f),
       gameOverAnimTime_(0.0f),
+      introAnimTime_(0.0f),
       smoothedFps_(60.0f),
       rescueFeedbackTimer_(0.0f),
       rescueFeedbackMessage_() {}
@@ -423,6 +664,37 @@ void Game::startGameWithSeed(GameMode mode, std::uint32_t seed) {
     characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     state_ = GameState::Playing;
+}
+
+void Game::startGameWithIntro() {
+    startGameWithSeedAndIntro(gameMode_, worldSeed_);
+}
+
+void Game::startGameWithIntro(GameMode mode) {
+    startGameWithSeedAndIntro(mode, worldSeed_);
+}
+
+void Game::startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed) {
+    saveDirtyRecords();
+    gameMode_ = mode;
+    modeSelectedOption_ = (mode == GameMode::Rescue) ? 1 : 0;
+    worldSeed_ = seed;
+    menuScreen_ = MenuScreen::Main;
+    selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
+    resetMatchEntities(worldSeed_);
+    introAnimTime_ = 0.0f;
+    state_ = GameState::IntroCutscene;
+}
+
+void Game::skipIntroCutscene() {
+    if (state_ != GameState::IntroCutscene) {
+        return;
+    }
+    introAnimTime_ = config::kIntroCutsceneDuration;
+    state_ = GameState::Playing;
+    timestep_.resetAccumulator();
 }
 
 void Game::reset() {
@@ -562,13 +834,17 @@ void Game::confirmModeSelection() {
     menuScreen_ = MenuScreen::DogSelect;
 }
 
-void Game::confirmDogSelection() {
+void Game::confirmDogSelection(bool playIntro) {
     if (state_ != GameState::Menu || menuScreen_ != MenuScreen::DogSelect) {
         return;
     }
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
     selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
-    startGame(gameMode_);
+    if (playIntro) {
+        startGameWithIntro(gameMode_);
+    } else {
+        startGame(gameMode_);
+    }
 }
 
 void Game::menuGoBack() {
@@ -656,13 +932,23 @@ int Game::advanceFrame(float rawFrameDt) {
         smoothedFps_ = lerp(smoothedFps_, instantFps, 0.12f);
     }
 
-    // Em Menu, Paused, GameOver e Victory nenhum passo de simulacao de gameplay avanca.
-    // Durante as cutscenes de fim de partida (GameOver em qualquer modo ou Victory no Modo Resgate),
-    // avanca exclusivamente o relogio visual da animacao, mantendo pontuacao/tempo/posicoes congelados.
+    // Em Menu, IntroCutscene, Paused, GameOver e Victory nenhum passo de simulacao de gameplay avanca.
+    // Durante a cutscene de abertura (IntroCutscene) ou de fim de partida, avanca apenas o relogio visual.
     if (state_ != GameState::Playing) {
         timestep_.resetAccumulator();
-        if (isEndCutsceneActive() &&
-            isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
+        if (state_ == GameState::IntroCutscene) {
+            if (isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
+                const float clampedDt = clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
+                introAnimTime_ += clampedDt;
+                biscuitAnimTime_ += clampedDt;
+            }
+            if (introAnimTime_ >= config::kIntroCutsceneDuration) {
+                introAnimTime_ = config::kIntroCutsceneDuration;
+                state_ = GameState::Playing;
+                timestep_.resetAccumulator();
+            }
+        } else if (isEndCutsceneActive() &&
+                   isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
             const float clampedDt = clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
             gameOverAnimTime_ += clampedDt;
         }
@@ -1270,6 +1556,43 @@ float Game::progressiveBaseSpeed() const {
     return lerp(config::kPlayerInitialSpeed, config::kPlayerMaxBaseSpeed, difficultyFactor());
 }
 
+IntroStimulusRenderState Game::introStimulusRenderState() const {
+    IntroStimulusRenderState st;
+    if (state_ != GameState::IntroCutscene || introAnimTime_ < 0.65f || introAnimTime_ > 2.45f) {
+        return st;
+    }
+
+    const float introOriginZ = (gameMode_ == GameMode::Escape) ? 6.0f : 0.0f;
+    st.visible = true;
+    st.wingPhase = introAnimTime_ * 26.0f;
+
+    if (introAnimTime_ < 1.15f) {
+        const float segDur = 0.50f;
+        const float u = clamp((introAnimTime_ - 0.65f) / segDur, 0.0f, 1.0f);
+        st.position = Vec3(
+            lerp(-2.20f, 0.40f, u),
+            lerp(1.55f, 1.25f, u) + 0.08f * std::sin(u * kPi * 2.0f),
+            lerp(introOriginZ + 0.60f, introOriginZ - 0.35f, u)
+        );
+        const float vx = (0.40f - (-2.20f)) / segDur;
+        const float vz = (-0.35f - 0.60f) / segDur;
+        st.yawDegrees = std::atan2(-vx, -vz) * (180.0f / kPi);
+    } else {
+        const float segDur = 1.30f;
+        const float u = clamp((introAnimTime_ - 1.15f) / segDur, 0.0f, 1.0f);
+        const float zProgress = 0.55f * u + 0.45f * u * u;
+        st.position = Vec3(
+            lerp(0.40f, -0.45f, u) + 0.45f * std::sin(u * kPi * 2.0f),
+            lerp(1.25f, 1.85f, u) + 0.14f * std::sin(u * kPi * 3.0f),
+            lerp(introOriginZ - 0.35f, introOriginZ - 14.50f, zProgress)
+        );
+        const float vx = ((-0.45f - 0.40f) + 0.45f * 2.0f * kPi * std::cos(u * kPi * 2.0f)) / segDur;
+        const float vz = ((-14.50f - (-0.35f)) * (0.55f + 0.90f * u)) / segDur;
+        st.yawDegrees = std::atan2(-vx, -vz) * (180.0f / kPi);
+    }
+    return st;
+}
+
 DogRenderState Game::dogRenderState() const {
     const DogAppearance& appearance = selectedDogAppearance();
     DogRenderState st;
@@ -1303,7 +1626,9 @@ DogRenderState Game::dogRenderState() const {
         st.timeSinceLaunch = player_.timeSinceLaunch();
         st.landingImpactTimer = player_.landingImpactTimer();
 
-        if (state_ == GameState::GameOver) {
+        if (state_ == GameState::IntroCutscene) {
+            applyIntroCutsceneToDog(gameMode_, player_.position(), introAnimTime_, st);
+        } else if (state_ == GameState::GameOver) {
             const bool collided =
                 (gameOverReason_ == GameOverReason::MajorCollision ||
                  gameOverReason_ == GameOverReason::RepeatedMinorCollision);
@@ -1335,7 +1660,9 @@ DogRenderState Game::dogRenderState() const {
         st.caught = (dogAI_.state() == DogState::Caught);
         st.boostedJump = dogAI_.isBoostedJumping();
 
-        if (state_ == GameState::Victory) {
+        if (state_ == GameState::IntroCutscene) {
+            applyIntroCutsceneToDog(gameMode_, dogAI_.position(), introAnimTime_, st);
+        } else if (state_ == GameState::Victory) {
             applyPickupCutsceneToDog(
                 dogAI_.position(),
                 dogAI_.supportHeight(),
@@ -1385,7 +1712,9 @@ OwnerRenderState Game::ownerRenderState() const {
         st.capturing = (owner_.state() == OwnerState::Capture);
         st.boostedJump = owner_.isBoostedJumping();
 
-        if (state_ == GameState::GameOver) {
+        if (state_ == GameState::IntroCutscene) {
+            applyIntroCutsceneToOwner(gameMode_, owner_.position(), introAnimTime_, st);
+        } else if (state_ == GameState::GameOver) {
             const bool collided =
                 (gameOverReason_ == GameOverReason::MajorCollision ||
                  gameOverReason_ == GameOverReason::RepeatedMinorCollision);
@@ -1421,7 +1750,9 @@ OwnerRenderState Game::ownerRenderState() const {
         st.timeSinceLaunch = player_.timeSinceLaunch();
         st.landingImpactTimer = player_.landingImpactTimer();
 
-        if (state_ == GameState::Victory) {
+        if (state_ == GameState::IntroCutscene) {
+            applyIntroCutsceneToOwner(gameMode_, player_.position(), introAnimTime_, st);
+        } else if (state_ == GameState::Victory) {
             applyPickupCutsceneToOwner(
                 dogAI_.position(),
                 dogAI_.supportHeight(),
@@ -1467,6 +1798,8 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.isNewRecord = isNewRecord_;
     snap.gameOverAnimTime = gameOverAnimTime_;
     snap.gameOverCaptureCutsceneActive = isEndCutsceneActive();
+    snap.introAnimTime = introAnimTime_;
+    snap.introCutsceneActive = isIntroCutsceneActive();
     snap.menuScreen = menuScreen_;
     snap.showMenuInstructions = (menuScreen_ == MenuScreen::Instructions);
     snap.menuSelectedOption = menuSelectedOption_;
@@ -1661,6 +1994,7 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     totalCollisions_ = 0;
     biscuitAnimTime_ = 0.0f;
     gameOverAnimTime_ = 0.0f;
+    introAnimTime_ = 0.0f;
     rescueFeedbackTimer_ = 0.0f;
     rescueFeedbackMessage_.clear();
 

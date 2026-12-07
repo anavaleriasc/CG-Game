@@ -35,6 +35,10 @@ public:
     void startGame(GameMode mode);
     void startGameWithSeed(std::uint32_t seed);
     void startGameWithSeed(GameMode mode, std::uint32_t seed);
+    void startGameWithIntro();
+    void startGameWithIntro(GameMode mode);
+    void startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed);
+    void skipIntroCutscene();
     void reset();
     void resetWithSeed(std::uint32_t seed);
     void returnToMenu();
@@ -49,7 +53,7 @@ public:
     bool setModeSelectedOption(int option);
     void openMenuScreen(MenuScreen screen);
     void confirmModeSelection();
-    void confirmDogSelection();
+    void confirmDogSelection(bool playIntro = false);
     void menuGoBack();
     void toggleMenuInstructions();
     void closeSubMenu();
@@ -151,6 +155,9 @@ public:
     int totalCollisions() const { return totalCollisions_; }
     float biscuitAnimTime() const { return biscuitAnimTime_; }
     float gameOverAnimTime() const { return gameOverAnimTime_; }
+    float introAnimTime() const { return introAnimTime_; }
+    bool isIntroCutsceneActive() const { return state_ == GameState::IntroCutscene; }
+    IntroStimulusRenderState introStimulusRenderState() const;
     bool isCapturePickupCutsceneActive() const {
         return (state_ == GameState::GameOver && gameMode_ == GameMode::Escape) ||
                (state_ == GameState::Victory && gameMode_ == GameMode::Rescue);
@@ -223,6 +230,7 @@ private:
     int totalCollisions_;
     float biscuitAnimTime_;
     float gameOverAnimTime_;
+    float introAnimTime_;
     float smoothedFps_;
     float rescueFeedbackTimer_;
     std::string rescueFeedbackMessage_;

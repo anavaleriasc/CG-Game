@@ -1,5 +1,5 @@
 # =============================================================================
-# Fur Away — Makefile (UFPI — Computacao Grafica 2026.2)
+# Pega Toto! — Makefile (UFPI — Computacao Grafica 2026.2)
 # Toolchain verificado na Fase 0: MinGW.org GCC 6.3.0-1 (x86 32-bit, C++14)
 # Build tool: C:\MinGW\bin\mingw32-make.exe (GNU Make 3.82.90)
 # =============================================================================

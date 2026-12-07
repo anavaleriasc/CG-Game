@@ -66,9 +66,9 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_TRUE(byBreed != nullptr);
     PAW_EXPECT_TRUE(byId != nullptr);
     PAW_EXPECT_TRUE(byBreed == byId);
-    PAW_EXPECT_EQ(byBreed->displayName, std::string("Bolinha"));
+    PAW_EXPECT_EQ(byBreed->displayName, std::string("Toto"));
     PAW_EXPECT_EQ(byBreed->breedName, std::string("Poodle"));
-    PAW_EXPECT_EQ(byBreed->fullLabel(), std::string("Bolinha (Poodle)"));
+    PAW_EXPECT_EQ(byBreed->fullLabel(), std::string("Toto (Poodle)"));
     PAW_EXPECT_FALSE(byBreed->description.empty());
     PAW_EXPECT_TRUE(byBreed->available);
     PAW_EXPECT_EQ(byBreed->modelPath, std::string("assets/models/poodle.obj"));
@@ -208,7 +208,7 @@ PAW_TEST(Phase32_SelectionFlowEscapeConfirmCancelAndReset) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Menu);
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
     PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Bolinha"));
+    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Toto"));
     PAW_EXPECT_EQ(game.selectedDogAppearance().breedName, std::string("Poodle"));
     PAW_EXPECT_EQ(game.dogCatalog().selectableCount(), static_cast<std::size_t>(4));
 

@@ -45,7 +45,7 @@ struct DogAppearance {
     DogAppearance()
         : breed(DogBreed::Poodle),
           id("poodle"),
-          displayName("Bolinha"),
+          displayName("Toto"),
           breedName("Poodle"),
           description("Pelagem fofa e encaracolada, agil e brincalhao."),
           available(true),
