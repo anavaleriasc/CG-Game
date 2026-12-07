@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/GameState.h"
+#include "gameplay/WalkableSurface.h"
 #include "gameplay/World.h"
 #include "math/MathTypes.h"
 
@@ -13,6 +14,7 @@ struct ObstacleCollisionEvent {
     std::uint64_t obstacleId;
     ObstacleType type;
     CollisionSeverity severity;
+    ContactType contactType;
     AABB obstacleBounds;
     float timeOfImpact;
 
@@ -20,6 +22,7 @@ struct ObstacleCollisionEvent {
         : obstacleId(0),
           type(ObstacleType::LowJumpable),
           severity(CollisionSeverity::Minor),
+          contactType(ContactType::ConventionalObstacle),
           obstacleBounds(),
           timeOfImpact(0.0f) {}
 };
@@ -30,13 +33,27 @@ struct CollisionFrameResult {
     int activeOverlapCount;
     int biscuitsCollected;
     bool ceilingBlocked;
+    bool hitUnderside;
+    float undersideCeilingY;
+    bool hitLateralBounce;
+    int lateralBounceLane;
+    int lateralBounceDirection;
+    float lateralBounceWallX;
+    ContactType lastContactType;
 
     CollisionFrameResult()
         : enteredObstacles(),
           exitedObstacleIds(),
           activeOverlapCount(0),
           biscuitsCollected(0),
-          ceilingBlocked(false) {}
+          ceilingBlocked(false),
+          hitUnderside(false),
+          undersideCeilingY(0.0f),
+          hitLateralBounce(false),
+          lateralBounceLane(0),
+          lateralBounceDirection(0),
+          lateralBounceWallX(0.0f),
+          lastContactType(ContactType::None) {}
 
     void clear() {
         enteredObstacles.clear();
@@ -44,7 +61,35 @@ struct CollisionFrameResult {
         activeOverlapCount = 0;
         biscuitsCollected = 0;
         ceilingBlocked = false;
+        hitUnderside = false;
+        undersideCeilingY = 0.0f;
+        hitLateralBounce = false;
+        lateralBounceLane = 0;
+        lateralBounceDirection = 0;
+        lateralBounceWallX = 0.0f;
+        lastContactType = ContactType::None;
     }
+};
+
+enum class TrampolineEntitySlot {
+    Player,
+    OwnerAI,
+    DogAI
+};
+
+struct TrampolineLaunchEvent {
+    bool launched;
+    std::uint64_t trampolineId;
+    float launchSurfaceY;
+    float boostVelocity;
+    Vec3 padCenter;
+
+    TrampolineLaunchEvent()
+        : launched(false),
+          trampolineId(0),
+          launchSurfaceY(0.0f),
+          boostVelocity(0.0f),
+          padCenter(0.0f, 0.0f, 0.0f) {}
 };
 
 // Testes geometricos puros em 3D (X, Y, Z) independentes de OpenGL
@@ -83,6 +128,20 @@ public:
         const World& world
     ) const;
 
+    // Avalia contato fisico valido com a superficie ativa de trampolins (corrida, aterrissagem
+    // ou descida), com trava independente por entidade e bloqueio atraves de obstaculos solidos.
+    static bool evaluateTrampolineContact(
+        const Vec3& prevPos,
+        const Vec3& currPos,
+        float verticalVelocity,
+        float halfWidth,
+        float halfLength,
+        float entityHeight,
+        TrampolineEntitySlot slot,
+        World& world,
+        TrampolineLaunchEvent& outEvent
+    );
+
     // Avalia todas as colisoes do passo fixo: entrada/saida de obstaculos (evitando
     // penalidades duplicadas no mesmo obstaculo), coleta unica de biscoitos e teto.
     void evaluatePlayerStep(
@@ -92,7 +151,8 @@ public:
         World& world,
         CollisionFrameResult& outResult,
         CharacterType character = CharacterType::Dog,
-        float duckHeight = config::kPlayerDuckHeight
+        float duckHeight = config::kPlayerDuckHeight,
+        const SurfaceContact& verticalContact = SurfaceContact()
     );
 
     const std::vector<std::uint64_t>& activeObstacleIds() const { return activeObstacleIds_; }

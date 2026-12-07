@@ -8,18 +8,24 @@ Camera::Camera()
       position_(0.0f, config::kCamThirdPersonOffsetY, config::kCamThirdPersonOffsetZ),
       target_(0.0f, config::kCamThirdPersonLookY, -config::kCamThirdPersonLookAheadZ),
       up_(0.0f, 1.0f, 0.0f),
+      smoothedSupportY_(0.0f),
+      pursuitTension_(0.0f),
+      boostedAirFactor_(0.0f),
       fovY_(config::kCameraFovY),
       aspect_(static_cast<float>(config::kWindowWidth) / static_cast<float>(config::kWindowHeight)),
       nearPlane_(config::kCameraNearPlane),
       farPlane_(config::kCameraFarPlane),
       initialized_(false) {}
 
-void Camera::reset(const Vec3& playerPos) {
-    snapToTarget(playerPos);
+void Camera::reset(const Vec3& playerPos, float supportHeight) {
+    snapToTarget(playerPos, supportHeight);
 }
 
-void Camera::snapToTarget(const Vec3& playerPos) {
-    computeDesiredPose(playerPos, position_, target_);
+void Camera::snapToTarget(const Vec3& playerPos, float supportHeight) {
+    smoothedSupportY_ = isFiniteFloat(supportHeight) ? clamp(supportHeight, 0.0f, 12.0f) : 0.0f;
+    pursuitTension_ = 0.0f;
+    boostedAirFactor_ = 0.0f;
+    computeDesiredPose(playerPos, smoothedSupportY_, position_, target_);
     initialized_ = true;
 }
 
@@ -47,10 +53,30 @@ CameraMode Camera::cycleMode() {
     return mode_;
 }
 
-void Camera::update(float dt, const Vec3& playerPos) {
+void Camera::update(
+    float dt,
+    const Vec3& playerPos,
+    float supportHeight,
+    float pursuitTensionTarget,
+    bool boostedJump
+) {
+    const float safeSupportY = isFiniteFloat(supportHeight) ? clamp(supportHeight, 0.0f, 12.0f) : 0.0f;
+    const float safePursuit = isFiniteFloat(pursuitTensionTarget) ? clamp(pursuitTensionTarget, 0.0f, 1.0f) : 0.0f;
+    const float targetBoostFactor = boostedJump ? 1.0f : 0.0f;
+    if (!initialized_) {
+        smoothedSupportY_ = safeSupportY;
+        pursuitTension_ = safePursuit;
+        boostedAirFactor_ = targetBoostFactor;
+    } else {
+        smoothedSupportY_ = expDamp(smoothedSupportY_, safeSupportY, config::kCameraSupportDampY, dt);
+        pursuitTension_ = expDamp(pursuitTension_, safePursuit, config::kCameraPursuitDamp, dt);
+        const float boostRate = boostedJump ? config::kCamBoostedAirDampUp : config::kCamBoostedAirDampDown;
+        boostedAirFactor_ = expDamp(boostedAirFactor_, targetBoostFactor, boostRate, dt);
+    }
+
     Vec3 desiredPos;
     Vec3 desiredTarget;
-    computeDesiredPose(playerPos, desiredPos, desiredTarget);
+    computeDesiredPose(playerPos, smoothedSupportY_, desiredPos, desiredTarget);
 
     if (!initialized_) {
         position_ = desiredPos;
@@ -76,34 +102,46 @@ void Camera::setAspect(float aspect) {
 
 void Camera::computeDesiredPose(
     const Vec3& playerPos,
+    float smoothedSupportY,
     Vec3& outPosition,
     Vec3& outTarget
 ) const {
     const bool isRescue = (gameMode_ == GameMode::Rescue);
+    // Separa a altura de sustentacao (rampa/plataforma) do deslocamento do salto.
+    // Em saltos impulsionados por trampolim, acompanha suavemente ate ~5.5m e afasta ligeiramente
+    // para exibir o muro a frente e a regiao de aterrissagem sem mudanca brusca de FOV (Secao 21).
+    const float jumpDeltaY = clamp(playerPos.y - smoothedSupportY, -1.5f, 5.5f);
+    const float boostYBonus = boostedAirFactor_ * config::kCamBoostedOffsetY;
+    const float boostZBonus = boostedAirFactor_ * config::kCamBoostedOffsetZ;
+    const float boostLookBonus = boostedAirFactor_ * config::kCamBoostedLookYBonus;
 
     switch (mode_) {
         case CameraMode::SideChase: {
+            const float elevY = smoothedSupportY * config::kCamSideSupportYScale +
+                                jumpDeltaY * lerp(0.18f, 0.42f, boostedAirFactor_);
             outPosition = Vec3(
-                config::kCamSideOffsetX,
-                config::kCamSideOffsetY,
+                config::kCamSideOffsetX + boostedAirFactor_ * 1.4f,
+                config::kCamSideOffsetY + elevY + boostYBonus * 0.4f,
                 playerPos.z + config::kCamSideOffsetZ
             );
             outTarget = Vec3(
                 playerPos.x * 0.25f,
-                config::kCamSideLookY,
+                config::kCamSideLookY + smoothedSupportY * 0.85f + jumpDeltaY * lerp(0.12f, 0.34f, boostedAirFactor_),
                 playerPos.z + (isRescue ? config::kCamRescueSideLookOffsetZ : config::kCamSideLookOffsetZ)
             );
             break;
         }
         case CameraMode::HighOverview: {
+            const float elevY = smoothedSupportY * config::kCamHighSupportYScale +
+                                jumpDeltaY * 0.22f * boostedAirFactor_;
             outPosition = Vec3(
                 playerPos.x * 0.25f + config::kCamHighOffsetX,
-                config::kCamHighOffsetY,
-                playerPos.z + config::kCamHighOffsetZ
+                config::kCamHighOffsetY + elevY + boostYBonus * 0.5f,
+                playerPos.z + config::kCamHighOffsetZ + boostZBonus * 0.5f
             );
             outTarget = Vec3(
                 playerPos.x * 0.15f,
-                config::kCamHighLookY,
+                config::kCamHighLookY + smoothedSupportY * 0.60f + boostLookBonus * 0.5f,
                 playerPos.z - (isRescue ? config::kCamRescueHighLookAheadZ : config::kCamHighLookAheadZ)
             );
             break;
@@ -111,32 +149,38 @@ void Camera::computeDesiredPose(
         case CameraMode::ThirdPerson:
         default: {
             if (isRescue) {
-                // Perfil de camera do Modo Resgate: atras e acima da tutora,
-                // destacando-a e mantendo o cachorro e os obstaculos visiveis a frente.
                 const float followX = playerPos.x * config::kCamRescueFollowXScale;
-                const float followY = playerPos.y * config::kCamRescueFollowYScale;
+                const float jumpYScale = lerp(config::kCamRescueFollowYScale, 0.46f, boostedAirFactor_);
+                const float targetYScale = lerp(config::kCamRescueTargetYScale, 0.32f, boostedAirFactor_);
+                const float followY = smoothedSupportY * config::kCamRescueSupportYScale +
+                                      jumpDeltaY * jumpYScale;
                 outPosition = Vec3(
                     followX + config::kCamRescueOffsetX,
-                    config::kCamRescueOffsetY + followY,
-                    playerPos.z + config::kCamRescueOffsetZ
+                    config::kCamRescueOffsetY + followY + boostYBonus,
+                    playerPos.z + config::kCamRescueOffsetZ + boostZBonus
                 );
                 outTarget = Vec3(
                     playerPos.x * config::kCamRescueTargetXScale,
-                    config::kCamRescueLookY + playerPos.y * config::kCamRescueTargetYScale,
+                    config::kCamRescueLookY + smoothedSupportY * 0.90f + jumpDeltaY * targetYScale + boostLookBonus,
                     playerPos.z - config::kCamRescueLookAheadZ
                 );
             } else {
-                // Perfil original do Modo Fuga (preservado integralmente)
+                // Perfil do Modo Fuga preservado no chao (smoothedSupportY = 0, pursuitTension = 0, boostedAirFactor = 0)
                 const float followX = playerPos.x * config::kCamThirdPersonFollowXScale;
-                const float followY = playerPos.y * config::kCamThirdPersonFollowYScale;
+                const float jumpYScale = lerp(config::kCamThirdPersonFollowYScale, 0.46f, boostedAirFactor_);
+                const float targetYScale = lerp(config::kCamThirdPersonTargetYScale, 0.32f, boostedAirFactor_);
+                const float followY = smoothedSupportY * config::kCamThirdPersonSupportYScale +
+                                      jumpDeltaY * jumpYScale;
                 outPosition = Vec3(
                     followX + config::kCamThirdPersonOffsetX,
-                    config::kCamThirdPersonOffsetY + followY,
-                    playerPos.z + config::kCamThirdPersonOffsetZ
+                    config::kCamThirdPersonOffsetY + followY +
+                        pursuitTension_ * config::kCamEscapePursuitOffsetY + boostYBonus,
+                    playerPos.z + config::kCamThirdPersonOffsetZ +
+                        pursuitTension_ * config::kCamEscapePursuitOffsetZ + boostZBonus
                 );
                 outTarget = Vec3(
                     playerPos.x * config::kCamThirdPersonTargetXScale,
-                    config::kCamThirdPersonLookY + playerPos.y * config::kCamThirdPersonTargetYScale,
+                    config::kCamThirdPersonLookY + smoothedSupportY * 0.90f + jumpDeltaY * targetYScale + boostLookBonus,
                     playerPos.z - config::kCamThirdPersonLookAheadZ
                 );
             }

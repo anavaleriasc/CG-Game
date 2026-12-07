@@ -1,10 +1,15 @@
 #pragma once
 
+#include <cstdint>
+
 #include "core/GameConfig.h"
 #include "core/GameState.h"
+#include "gameplay/WalkableSurface.h"
 #include "math/MathTypes.h"
 
 namespace paw {
+
+class World;
 
 class Player {
 public:
@@ -19,6 +24,7 @@ public:
     bool moveRight();
     bool requestLane(int newTargetLane);
     bool jump();
+    bool applyTrampolineLaunch(std::uint64_t trampolineId, float launchSurfaceY, float boostVelocity);
     bool startDuck();
     bool triggerFastFall();
     bool activateMischiefMode();
@@ -37,12 +43,22 @@ public:
     bool applyMinorCollision();
     void addEnergy(float amount);
 
-    // Atualiza fisica, temporizadores e deslocamento em passo fixo.
-    // ceilingBlocked indica se ha geometria suspensa impedindo retorno a altura normal.
+    // Atualiza fisica, temporizadores e deslocamento em passo fixo (somente chao Y = 0; legado).
     void update(float dt, float progressiveBaseSpeed, bool ceilingBlocked);
+
+    // Atualiza fisica completa com sustentacao em rampas e plataformas elevadas (Fase 3.3).
+    void update(float dt, float progressiveBaseSpeed, bool ceilingBlocked, const World& world);
+
+    // Corrige velocidade/altura em caso de colisao ascendente contra a face inferior de uma estrutura
+    void applyUndersideBump(float ceilingY);
+
+    // Rebote lateral ao raspar/colidir lateralmente contra obstaculo ou veiculo alto:
+    // empurra o personagem para fora da parede solida e retorna suavemente para a faixa segura de origem.
+    void applyLateralBounce(int safeLane, int bounceDirection, float wallX);
 
     // Utilitario de teste/depuracao para posicionar diretamente em testes unitarios
     void setPositionForTest(const Vec3& pos);
+    void setGroundedSupportForTest(const Vec3& pos, std::uint64_t surfaceId, SurfaceType surfaceType);
 
     // Consultas somente leitura
     CharacterType characterType() const { return characterType_; }
@@ -56,7 +72,15 @@ public:
     int targetLane() const { return targetLane_; }
     bool isGrounded() const { return grounded_; }
     bool isJumping() const { return jumping_; }
+    bool isBoostedJumping() const { return !grounded_ && jumpOrigin_ == JumpOrigin::Trampoline; }
     bool isFastFalling() const { return fastFalling_; }
+    JumpOrigin jumpOrigin() const { return jumpOrigin_; }
+    float launchHeight() const { return launchHeight_; }
+    float predictedApexY() const;
+    float appliedBoostImpulse() const { return appliedBoostImpulse_; }
+    float timeSinceLaunch() const { return timeSinceLaunch_; }
+    std::uint64_t lastTrampolineId() const { return lastTrampolineId_; }
+    float landingImpactTimer() const { return landingImpactTimer_; }
     bool isDucking() const { return ducking_; }
     bool isCeilingBlocked() const { return ceilingBlocked_; }
     bool isRecovering() const { return recovering_; }
@@ -79,6 +103,18 @@ public:
     float leanDegrees() const { return leanDegrees_; }
     float animPhase() const { return animPhase_; }
     float tailPhase() const { return tailPhase_; }
+    float slideBlend() const { return slideBlend_; }
+    float slideElapsed() const { return slideElapsed_; }
+
+    // Estado vertical de sustentacao (Fase 3.3)
+    const SurfaceContact& surfaceContact() const { return surfaceContact_; }
+    std::uint64_t supportSurfaceId() const { return surfaceContact_.surfaceId; }
+    std::uint64_t previousSurfaceId() const { return surfaceContact_.previousSurfaceId; }
+    SurfaceType supportSurfaceType() const { return surfaceContact_.surfaceType; }
+    float supportHeight() const { return surfaceContact_.supportHeight; }
+    float supportSlopeRadians() const { return surfaceContact_.slopeAngleRadians; }
+    float supportSlopeDegrees() const { return surfaceContact_.slopeAngleRadians * kRadToDeg; }
+    ContactType lastVerticalContact() const { return surfaceContact_.contactType; }
 
     AABB bounds() const;
     AABB standingBounds() const;
@@ -88,6 +124,7 @@ private:
     void beginLaneTransition(int newTargetLane);
     void updateLaneMovement(float dt);
     void updateVerticalPhysics(float dt);
+    void updateVerticalPhysicsWithWorld(float dt, const World& world);
     void updateTimers(float dt, bool ceilingBlocked);
     void updateLongitudinalSpeed(float progressiveBaseSpeed);
 
@@ -112,9 +149,17 @@ private:
     bool grounded_;
     bool jumping_;
     bool fastFalling_;
+    JumpOrigin jumpOrigin_;
+    float launchHeight_;
+    float appliedBoostImpulse_;
+    float timeSinceLaunch_;
+    std::uint64_t lastTrampolineId_;
+    float landingImpactTimer_;
 
     bool ducking_;
     float duckTimer_;
+    float slideBlend_;
+    float slideElapsed_;
     bool ceilingBlocked_;
 
     bool recovering_;
@@ -133,6 +178,7 @@ private:
 
     float animPhase_;
     float tailPhase_;
+    SurfaceContact surfaceContact_;
 };
 
 } // namespace paw

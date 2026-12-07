@@ -12,7 +12,7 @@ namespace config {
 // ============================================================================
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
-constexpr const char* kWindowTitle = "Fur Away - Fase 3.2 (Modo Fuga & Modo Resgate)";
+constexpr const char* kWindowTitle = "Fur Away - Fase 3.4 (Trampolins, Muros & Saltos Impulsionados)";
 
 // ============================================================================
 // Faixas e dimensoes da pista (X lateral, Y altura, -Z avanco)
@@ -51,6 +51,87 @@ constexpr int kObstacleRowsPerSegment = 2;    // Fileiras a cada 9.0m (inclusive
 constexpr float kObstacleRowSpacing = kSegmentLength / static_cast<float>(kObstacleRowsPerSegment);
 constexpr int kMaxObstaclesPerSegment = 8;
 constexpr int kMaxBiscuitsPerSegment = 16;
+constexpr int kMaxSurfacesPerSegment = 8;
+constexpr int kMaxTrampolinesPerSegment = 4;
+
+// ============================================================================
+// Estruturas verticais, rampas e plataformas elevadas (Fase 3.3)
+// Dimensoes estilizadas para largura de faixa 2.20m e salto maximo ~1.86m
+// ============================================================================
+// Caminhao estacionado (PARKED_TRUCK): inacessivel por salto direto do chao (2.25m > 1.86m)
+constexpr float kTruckWidth = 1.92f;
+constexpr float kTruckLength = 8.20f;
+constexpr float kTruckHeight = 2.25f;
+
+// Van estacionada (PARKED_VAN): plataforma intermediaria (1.52m < 1.86m)
+constexpr float kVanWidth = 1.86f;
+constexpr float kVanLength = 5.50f;
+constexpr float kVanHeight = 1.52f;
+
+// Reboque / plataforma de carga (LOADING_TRAILER): estrutura baixa acessivel por salto
+constexpr float kTrailerWidth = 1.84f;
+constexpr float kTrailerLength = 5.00f;
+constexpr float kTrailerHeight = 0.78f;
+
+// Plataforma de obra (CONSTRUCTION_PLATFORM): deck intermediario de madeira/caixas
+constexpr float kConstructionWidth = 1.84f;
+constexpr float kConstructionLength = 5.40f;
+constexpr float kConstructionHeight = 1.35f;
+
+// Rampas de acesso (ACCESS_RAMP): inclinacao suave (<= 30 graus) e continuidade exata
+constexpr float kRampWidth = 1.90f;
+constexpr float kRampTruckLength = 6.00f;        // atan(2.25 / 6.00) = 20.56 deg
+constexpr float kRampVanLength = 5.00f;          // atan(1.52 / 5.00) = 16.91 deg
+constexpr float kRampConstructionLength = 5.00f; // atan(1.35 / 5.00) = 15.11 deg
+constexpr float kRampTrailerLength = 4.50f;      // atan(0.78 / 4.50) = 9.83 deg
+constexpr float kRampDeckThickness = 0.18f;
+
+// Tolerancias fisicas de sustentacao, aterrissagem e transicao rampa->plataforma
+constexpr float kPlatformSurfaceGraceHeight = 0.16f; // Margem superior do teto nao penalizavel como parede frontal
+constexpr float kPlatformStepUpTolerance = 0.20f;    // Absorve emenda continua rampa->plataforma sem salto artificial
+constexpr float kGroundedSnapDownTolerance = 0.16f;  // Estabilidade em transicoes planas sem sugar para o chao
+constexpr float kLandingTopMargin = 0.14f;           // Margem vertical superior para aterrissagem valida
+constexpr float kLandingSnapMargin = 0.05f;          // Margem inferior de contato no passo discreto
+constexpr float kRampSideStepMax = 0.36f;            // Acima disso abaixo da rampa = colisao contra corpo solido da rampa
+constexpr float kSurfaceSupportFootprintFactor = 0.42f; // Exige apoio real da base fisica (evita flutuar na borda)
+
+// Altura padrao de biscoitos/petiscos acima de qualquer superficie transitavel
+constexpr float kElevatedBiscuitOffsetY = 0.42f;
+
+// Espacamentos base entre plataformas consecutivas (validados dinamicamente pela fisica de salto)
+constexpr float kConsecutiveTruckGap = 3.00f;
+constexpr float kConsecutiveVanGap = 2.60f;
+constexpr float kMultiHeightStepGap = 2.40f;
+
+// ============================================================================
+// Trampolins, Muros Altos e Saltos Impulsionados (Fase 3.4)
+// Validados para g = -28.0 m/s^2 e salto convencional v0 = 10.2 m/s (pico ~1.77m discreto / 1.86m continuo)
+// ============================================================================
+constexpr float kTrampolineWidth = 1.90f;               // Compativel com faixa de 2.20m
+constexpr float kTrampolineLength = 1.80f;              // Comprimento da superficie elastica ativa
+constexpr float kTrampolinePadHeight = 0.24f;           // Altura da superficie ativa acima da base
+constexpr float kTrampolineFrameHeight = 0.12f;         // Altura da base/pes estruturais
+constexpr float kTrampolineBoostVelocity = 15.80f;      // ~1.55x o salto normal -> pico ~4.57m discreto (y0=0.24m), voo ~1.12s
+constexpr float kTrampolineOwnerBoostVelocity = 15.80f; // Mesmo g=-28: garante mesma janela fisica para a Tutora
+constexpr float kTrampolineActivationTopMargin = 0.20f; // Tolerancia superior para contato de corrida/aterrissagem
+constexpr float kTrampolineActivationBottomMargin = 0.14f;
+constexpr float kTrampolineBounceAnimDuration = 0.36f;  // Duracao da animacao de compressao e retorno (s)
+
+// Muro alto (HIGH_WALL): supera o salto normal (~1.77m) e exige salto impulsionado ou desvio
+constexpr float kHighWallWidth = 1.92f;
+constexpr float kHighWallHeight = 2.60f;                // > 1.86m (salto normal) e << 4.57m (salto impulsionado)
+constexpr float kHighWallThickness = 0.52f;             // Espessura solida coerente com tijolos
+constexpr float kHighWallClearanceMargin = 0.12f;       // Margem minima de seguranca acima do topo do muro
+constexpr float kTrampolineLandingBuffer = 1.40f;       // Espaco livre minimo apos a zona de aterrissagem
+constexpr int kMinSegmentsBetweenHighWalls = 3;         // Espacamento minimo (3 segmentos = 54m) entre muros altos
+
+// Feedback visual de aterrissagem e acompanhamento da camera em saltos impulsionados
+constexpr float kLandingImpactAnimDuration = 0.30f;
+constexpr float kCamBoostedAirDampUp = 3.6f;
+constexpr float kCamBoostedAirDampDown = 2.6f;
+constexpr float kCamBoostedOffsetY = 0.85f;
+constexpr float kCamBoostedOffsetZ = 1.85f;
+constexpr float kCamBoostedLookYBonus = 0.55f;
 
 // ============================================================================
 // Velocidades, movimentacao e progressao — Modo Fuga (Player = Cachorro)
@@ -135,6 +216,7 @@ struct CharacterProfile {
     float maxLeanDegrees;
     float gravity;
     float jumpInitialVelocity;
+    float trampolineBoostVelocity;
     float fastFallGravityScale;
     float duckDuration;
     bool supportsMischiefMode;
@@ -152,6 +234,7 @@ inline CharacterProfile makeDogProfile() {
     p.maxLeanDegrees = kPlayerMaxLeanDegrees;
     p.gravity = kGravity;
     p.jumpInitialVelocity = kJumpInitialVelocity;
+    p.trampolineBoostVelocity = kTrampolineBoostVelocity;
     p.fastFallGravityScale = kFastFallGravityScale;
     p.duckDuration = kDuckDuration;
     p.supportsMischiefMode = true;
@@ -170,6 +253,7 @@ inline CharacterProfile makeOwnerPlayerProfile() {
     p.maxLeanDegrees = kOwnerPlayerMaxLeanDegrees;
     p.gravity = kOwnerPlayerGravity;
     p.jumpInitialVelocity = kOwnerPlayerJumpVelocity;
+    p.trampolineBoostVelocity = kTrampolineOwnerBoostVelocity;
     p.fastFallGravityScale = kFastFallGravityScale;
     p.duckDuration = kOwnerPlayerSlideDuration;
     p.supportsMischiefMode = false;
@@ -220,8 +304,10 @@ constexpr float kOwnerComfortSpeedFactor = 0.995f;    // Fator sobre baseSpeed e
 constexpr float kOwnerCatchupSlope = 0.18f;           // Bonus linear (m/s por metro acima de 10.5m)
 constexpr float kOwnerMaxCatchupBonusSpeed = 4.2f;    // Bonus maximo de recuperacao de distancia
 
-constexpr float kOwnerApproachSpeedBonus = 1.2f;      // Impulso aditivo sobre baseSpeed em APPROACH
-constexpr float kOwnerMaxApproachClosingSpeed = 4.3f; // Limita aproximacao para 1a colisao leve nao ser captura inevitavel
+constexpr float kOwnerApproachSpeedBonus = 1.2f;      // Impulso aditivo sobre baseSpeed em APPROACH (lunge final)
+constexpr float kOwnerMaxApproachClosingSpeed = 6.2f; // Taxa maxima fisica de aproximacao apos colisao leve
+constexpr float kOwnerApproachTargetDistance = 2.65f; // Distancia visivel logo atras do cachorro na camera 3a pessoa (> kCaptureDistance)
+constexpr float kOwnerApproachLungeDistance = 1.95f;  // Abaixo disso durante tropeco, tutora parte para captura direta
 constexpr float kOwnerAvoidSpeedFactor = 0.93f;       // Perda realista de momento ao desviar lateralmente
 constexpr float kOwnerRecoverSpeedScale = 0.50f;      // Desaceleracao temporaria apos colidir
 constexpr float kOwnerRecoverDuration = 1.15f;        // Duracao de RECOVER (s)
@@ -294,8 +380,21 @@ constexpr float kCameraNearPlane = 0.2f;
 constexpr float kCameraFarPlane = 165.0f;
 constexpr float kCameraPosDampX = 7.5f;
 constexpr float kCameraPosDampY = 4.5f;   // Suavizacao vertical para evitar oscilacoes em saltos
+constexpr float kCameraSupportDampY = 5.5f; // Suavizacao dedicada para subida/descida de rampas e plataformas
+constexpr float kCameraPursuitDamp = 4.2f;  // Suavizacao do recuo de enquadramento quando a tutora se aproxima
 constexpr float kCameraPosDampZ = 18.0f;
 constexpr float kCameraTargetDamp = 10.0f;
+
+// Recuo suave da camera no Modo Fuga durante vulnerabilidade/aproximacao para exibir a tutora
+// logo atras do cachorro na base da tela sem obstruir o protagonista nem os obstaculos a frente
+constexpr float kCamEscapePursuitOffsetY = 0.80f;
+constexpr float kCamEscapePursuitOffsetZ = 1.25f;
+
+// Acompanhamento vertical por sustentacao (evita camera atravessar caminhoes a 2.25m)
+constexpr float kCamThirdPersonSupportYScale = 0.94f;
+constexpr float kCamRescueSupportYScale = 0.94f;
+constexpr float kCamSideSupportYScale = 0.72f;
+constexpr float kCamHighSupportYScale = 0.55f;
 
 // Camera principal do Modo Fuga (aprovada na Fase 2 — destaca o cachorro)
 constexpr float kCamThirdPersonOffsetX = 0.0f;

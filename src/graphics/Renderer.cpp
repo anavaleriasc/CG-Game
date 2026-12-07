@@ -50,6 +50,10 @@ const ColorRGB kCarPalette[4] = {
 Renderer::Renderer()
     : viewportWidth_(config::kWindowWidth),
       viewportHeight_(config::kWindowHeight),
+      mouseWindowX_(0),
+      mouseWindowY_(0),
+      mousePosValid_(false),
+      assets_(),
       hud_() {}
 
 void Renderer::init() {
@@ -74,6 +78,13 @@ void Renderer::init() {
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, globalAmbient);
 
     glShadeModel(GL_SMOOTH);
+
+    // Carrega modelos OBJ das casas e textura de paleta (com fallback seguro caso ausentes)
+    assets_.init();
+}
+
+void Renderer::shutdown() {
+    assets_.shutdown();
 }
 
 void Renderer::reshape(int width, int height) {
@@ -83,6 +94,25 @@ void Renderer::reshape(int width, int height) {
     viewportWidth_ = width;
     viewportHeight_ = height;
     glViewport(0, 0, viewportWidth_, viewportHeight_);
+}
+
+void Renderer::setMouseCursor(int windowX, int windowY) {
+    mouseWindowX_ = windowX;
+    mouseWindowY_ = windowY;
+    mousePosValid_ = true;
+}
+
+void Renderer::clearMouseCursor() {
+    mousePosValid_ = false;
+}
+
+HudHitAction Renderer::hitTestHud(const Game& game, int windowX, int windowY) const {
+    if (viewportWidth_ <= 0 || viewportHeight_ <= 0) {
+        return HudHitAction::None;
+    }
+    const float hudX = static_cast<float>(windowX);
+    const float hudY = static_cast<float>(viewportHeight_ - windowY);
+    return HUD::hitTest(game.hudSnapshot(), viewportWidth_, viewportHeight_, hudX, hudY);
 }
 
 void Renderer::render(const Game& game) const {
@@ -98,7 +128,11 @@ void Renderer::render(const Game& game) const {
     glShadeModel(options.smoothShading ? GL_SMOOTH : GL_FLAT);
 
     applyProjection(game.camera());
-    applyCamera(game.camera());
+    if (game.isEndCutsceneActive()) {
+        applyGameOverCutsceneCamera(game);
+    } else {
+        applyCamera(game.camera());
+    }
     setupLighting(options);
     setupFog(options);
 
@@ -111,7 +145,17 @@ void Renderer::render(const Game& game) const {
     }
 
     // HUD 2D independente da camera 3D
-    hud_.render(game.hudSnapshot(), viewportWidth_, viewportHeight_);
+    const DebugHudSnapshot snapshot = game.hudSnapshot();
+    const HudHitAction hoveredAction = mousePosValid_
+        ? HUD::hitTest(
+            snapshot,
+            viewportWidth_,
+            viewportHeight_,
+            static_cast<float>(mouseWindowX_),
+            static_cast<float>(viewportHeight_ - mouseWindowY_)
+        )
+        : HudHitAction::None;
+    hud_.render(snapshot, viewportWidth_, viewportHeight_, hoveredAction);
 
     // Vitrine 3D na tela de selecao de cachorro (reutiliza o mesmo drawDogProxy)
     if (game.state() == GameState::Menu && game.menuScreen() == MenuScreen::DogSelect) {
@@ -141,6 +185,89 @@ void Renderer::applyCamera(const Camera& camera) const {
     gluLookAt(
         static_cast<double>(eye.x), static_cast<double>(eye.y), static_cast<double>(eye.z),
         static_cast<double>(center.x), static_cast<double>(center.y), static_cast<double>(center.z),
+        static_cast<double>(up.x), static_cast<double>(up.y), static_cast<double>(up.z)
+    );
+}
+
+void Renderer::applyGameOverCutsceneCamera(const Game& game) const {
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+
+    const Camera& cam = game.camera();
+    const float t = game.gameOverAnimTime();
+    const float rawBlend = clamp(t / 0.95f, 0.0f, 1.0f);
+    const float camBlend = rawBlend * rawBlend * (3.0f - 2.0f * rawBlend);
+
+    Vec3 cutEye;
+    Vec3 charFocus;
+
+    if (game.isRescueGameOverCutsceneActive()) {
+        const Vec3 ownerPos = game.player().position();
+        const float baseY = game.player().supportHeight();
+        const float sideSign = (ownerPos.x > 0.5f) ? -1.0f : 1.0f;
+
+        if (game.gameOverReason() == GameOverReason::DogEscaped) {
+            // Enquadra a tutora ofegante/frustrada em 3/4 com a rua a frente visivel (cachorro fugindo)
+            cutEye = Vec3(
+                ownerPos.x + sideSign * 2.15f,
+                baseY + 1.60f,
+                ownerPos.z + 2.45f
+            );
+            charFocus = Vec3(
+                ownerPos.x,
+                baseY + 1.04f,
+                ownerPos.z - 0.45f
+            );
+        } else {
+            // Enquadra a tutora caindo/sentada com estrelas de tontura atras (+Z) do obstaculo batido
+            cutEye = Vec3(
+                ownerPos.x + sideSign * 2.25f,
+                baseY + 1.38f,
+                ownerPos.z + 2.75f
+            );
+            charFocus = Vec3(
+                ownerPos.x,
+                baseY + 0.74f,
+                ownerPos.z + 0.68f
+            );
+        }
+    } else {
+        const Vec3 dogPos = (game.gameMode() == GameMode::Rescue)
+            ? game.dogAI().position()
+            : game.player().position();
+        const float baseY = (game.gameMode() == GameMode::Rescue)
+            ? game.dogAI().supportHeight()
+            : game.player().supportHeight();
+        // Fica no lado aberto da pista e atras (+Z) do obstaculo batido para jamais atravessar veiculos
+        const float sideSign = (dogPos.x > 0.5f) ? -1.0f : 1.0f;
+
+        cutEye = Vec3(
+            dogPos.x + sideSign * 2.45f,
+            baseY + 1.62f,
+            dogPos.z + 2.25f
+        );
+        charFocus = Vec3(
+            dogPos.x,
+            baseY + 0.98f,
+            dogPos.z + 0.28f
+        );
+    }
+
+    // Quando o card FIM DE JOGO aparece na esquerda (t >= 1.55s), desloca levemente o foco
+    // para que a tutora segurando o cachorro fique perfeitamente enquadrada na metade direita
+    const float rawPan = clamp((t - 1.55f) / 0.45f, 0.0f, 1.0f);
+    const float panBlend = rawPan * rawPan * (3.0f - 2.0f * rawPan);
+    const Vec3 forward = (charFocus - cutEye).normalized();
+    const Vec3 right = cross(forward, Vec3(0.0f, 1.0f, 0.0f)).normalized();
+    const Vec3 cutTarget = charFocus - right * (0.72f * panBlend);
+
+    const Vec3 eye = lerp(cam.position(), cutEye, camBlend);
+    const Vec3 target = lerp(cam.target(), cutTarget, camBlend);
+    const Vec3& up = cam.up();
+
+    gluLookAt(
+        static_cast<double>(eye.x), static_cast<double>(eye.y), static_cast<double>(eye.z),
+        static_cast<double>(target.x), static_cast<double>(target.y), static_cast<double>(target.z),
         static_cast<double>(up.x), static_cast<double>(up.y), static_cast<double>(up.z)
     );
 }
@@ -195,11 +322,11 @@ void Renderer::setupFog(const RenderDebugOptions& options) const {
 void Renderer::drawWorld(const World& world, float biscuitAnimTime) const {
     const int count = world.segmentCount();
     for (int i = 0; i < count; ++i) {
-        drawSegment(world.segmentAtOrder(i), biscuitAnimTime);
+        drawSegment(world, world.segmentAtOrder(i), biscuitAnimTime);
     }
 }
 
-void Renderer::drawSegment(const Segment& segment, float biscuitAnimTime) const {
+void Renderer::drawSegment(const World& world, const Segment& segment, float biscuitAnimTime) const {
     const float roadHalfW = config::kRoadWidth * 0.5f;
     const float sidewalkOuterX = roadHalfW + config::kSidewalkWidth;
     const float grassOuterX = sidewalkOuterX + config::kGrassWidth;
@@ -281,31 +408,62 @@ void Renderer::drawSegment(const Segment& segment, float biscuitAnimTime) const 
         drawStreetLamp(lampX, segMidZ, false);
     }
 
-    // 10. Obstaculos da pista
+    // 10. Obstaculos da pista (incluindo veiculos/plataformas transitaveis)
     for (std::size_t i = 0; i < segment.obstacles.size(); ++i) {
         drawObstacle(segment.obstacles[i]);
     }
 
-    // 11. Biscoitos colecionaveis nao coletados
+    // 10b. Rampas de acesso inclinadas (superficies transitaveis inclinadas)
+    for (std::size_t i = 0; i < segment.surfaces.size(); ++i) {
+        const WalkableSurface& surface = segment.surfaces[i];
+        if (surface.active && surface.type == SurfaceType::Ramp) {
+            drawRampSurface(surface);
+        }
+    }
+
+    // 10c. Trampolins interativos (chao ou plataformas elevadas)
+    for (std::size_t i = 0; i < segment.trampolines.size(); ++i) {
+        if (segment.trampolines[i].active) {
+            drawTrampoline(segment.trampolines[i]);
+        }
+    }
+
+    // 11. Biscoitos colecionaveis nao coletados (com sombra projetada na superficie abaixo)
     for (std::size_t i = 0; i < segment.biscuits.size(); ++i) {
         if (!segment.biscuits[i].collected) {
-            drawBiscuit(segment.biscuits[i], biscuitAnimTime);
+            const Biscuit& b = segment.biscuits[i];
+            const float shadowY = SurfaceSystem::queryShadowHeightUnder(
+                world,
+                b.position.x,
+                b.position.z,
+                config::kBiscuitHalfSize,
+                config::kBiscuitHalfSize,
+                b.position.y
+            );
+            drawBiscuit(b, biscuitAnimTime, shadowY);
         }
     }
 }
 
 void Renderer::drawObstacle(const Obstacle& obstacle) const {
     switch (obstacle.visualStyle) {
-        case ObstacleVisualStyle::Cone:            drawConeObstacle(obstacle); break;
-        case ObstacleVisualStyle::SmallCrate:      drawSmallCrateObstacle(obstacle); break;
-        case ObstacleVisualStyle::LowFence:        drawLowFenceObstacle(obstacle); break;
-        case ObstacleVisualStyle::ParkedCar:       drawParkedCarObstacle(obstacle); break;
-        case ObstacleVisualStyle::LargeTrashBin:   drawLargeTrashBinObstacle(obstacle); break;
-        case ObstacleVisualStyle::HighBarrier:     drawHighBarrierObstacle(obstacle); break;
-        case ObstacleVisualStyle::OverheadBarrier: drawOverheadBarrierObstacle(obstacle); break;
-        case ObstacleVisualStyle::GardenBench:     drawGardenBenchObstacle(obstacle); break;
-        case ObstacleVisualStyle::DogGatePassage:  drawDogGatePassageObstacle(obstacle); break;
-        default:                                   drawConeObstacle(obstacle); break;
+        case ObstacleVisualStyle::Cone:                 drawConeObstacle(obstacle); break;
+        case ObstacleVisualStyle::SmallCrate:           drawSmallCrateObstacle(obstacle); break;
+        case ObstacleVisualStyle::LowFence:             drawLowFenceObstacle(obstacle); break;
+        case ObstacleVisualStyle::ParkedCar:            drawParkedCarObstacle(obstacle); break;
+        case ObstacleVisualStyle::LargeTrashBin:        drawLargeTrashBinObstacle(obstacle); break;
+        case ObstacleVisualStyle::HighBarrier:          drawHighBarrierObstacle(obstacle); break;
+        case ObstacleVisualStyle::OverheadBarrier:      drawOverheadBarrierObstacle(obstacle); break;
+        case ObstacleVisualStyle::GardenBench:          drawGardenBenchObstacle(obstacle); break;
+        case ObstacleVisualStyle::DogGatePassage:       drawDogGatePassageObstacle(obstacle); break;
+        case ObstacleVisualStyle::ParkedTruck:          drawParkedTruckObstacle(obstacle); break;
+        case ObstacleVisualStyle::ParkedVan:            drawParkedVanObstacle(obstacle); break;
+        case ObstacleVisualStyle::LoadingTrailer:       drawLoadingTrailerObstacle(obstacle); break;
+        case ObstacleVisualStyle::ConstructionPlatform: drawConstructionPlatformObstacle(obstacle); break;
+        case ObstacleVisualStyle::BrickWall:
+        case ObstacleVisualStyle::HighWoodFence:
+        case ObstacleVisualStyle::ConstructionHoarding: drawHighWallObstacle(obstacle); break;
+        default:                                        drawConeObstacle(obstacle); break;
     }
 }
 
@@ -397,6 +555,26 @@ void Renderer::drawLowFenceObstacle(const Obstacle& obs) const {
 
 void Renderer::drawParkedCarObstacle(const Obstacle& obs) const {
     drawContactShadow(obs.position.x, obs.position.z, 0.95f, 1.72f);
+
+    if (assets_.hasCarModels()) {
+        const int variant = static_cast<int>(obs.id % static_cast<std::uint64_t>(assets_.carModelCount()));
+        const VehicleModelAsset* asset = assets_.carModel(variant);
+        if (asset != nullptr && asset->localWidth > 0.01f && asset->localHeight > 0.01f && asset->localLength > 0.01f) {
+            const float targetW = 1.74f;
+            const float targetH = 1.56f;
+            const float targetD = 3.35f;
+            glPushMatrix();
+                glTranslatef(obs.position.x, 0.0f, obs.position.z);
+                glScalef(targetW / asset->localWidth, targetH / asset->localHeight, targetD / asset->localLength);
+                if (asset->yawOffsetDeg != 0.0f) {
+                    glRotatef(asset->yawOffsetDeg, 0.0f, 1.0f, 0.0f);
+                }
+                assets_.drawCarModel(variant);
+            glPopMatrix();
+            return;
+        }
+    }
+
     const ColorRGB& body = kCarPalette[obs.id % 4u];
 
     glPushMatrix();
@@ -642,12 +820,775 @@ void Renderer::drawDogGatePassageObstacle(const Obstacle& obs) const {
     glPopMatrix();
 }
 
-void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime) const {
+void Renderer::drawHighWallObstacle(const Obstacle& obs) const {
+    const float w = obs.bounds.max.x - obs.bounds.min.x;
+    const float h = obs.bounds.max.y - obs.bounds.min.y;
+    const float d = obs.bounds.max.z - obs.bounds.min.z;
+    const float halfW = w * 0.5f;
+    const float halfD = d * 0.5f;
+
+    drawContactShadow(obs.position.x, obs.position.z, halfW + 0.14f, halfD + 0.18f);
+
+    glPushMatrix();
+        glTranslatef(obs.position.x, 0.0f, obs.position.z);
+
+        if (obs.visualStyle == ObstacleVisualStyle::HighWoodFence) {
+            // Variante futura preparada: cerca alta de madeira
+            glColor3f(0.42f, 0.27f, 0.15f);
+            glPushMatrix();
+                glTranslatef(0.0f, 0.14f, 0.0f);
+                drawBox(w, 0.28f, d);
+            glPopMatrix();
+
+            const int planks = 6;
+            const float plankW = (w - 0.12f) / static_cast<float>(planks);
+            for (int p = 0; p < planks; ++p) {
+                const float px = -halfW + 0.06f + plankW * (static_cast<float>(p) + 0.5f);
+                const float shade = ((p % 2) == 0) ? 1.0f : 0.90f;
+                glColor3f(0.68f * shade, 0.44f * shade, 0.24f * shade);
+                glPushMatrix();
+                    glTranslatef(px, h * 0.5f, 0.0f);
+                    drawBox(plankW * 0.88f, h, d * 0.72f);
+                glPopMatrix();
+            }
+            glColor3f(0.46f, 0.30f, 0.16f);
+            for (int b = 0; b < 3; ++b) {
+                const float by = 0.55f + static_cast<float>(b) * 0.78f;
+                glPushMatrix();
+                    glTranslatef(0.0f, by, 0.0f);
+                    drawBox(w + 0.02f, 0.14f, d * 0.96f);
+                glPopMatrix();
+            }
+            glPopMatrix();
+            return;
+        }
+
+        // Muro de tijolos (BrickWall) — altura visual 100% coerente com AABB (2.60m)
+        const float baseH = 0.22f;
+        const float capH = 0.18f;
+        const float bodyH = (h > baseH + capH + 0.2f) ? (h - baseH - capH) : (h * 0.75f);
+
+        // 1. Base de concreto clara
+        glColor3f(0.64f, 0.65f, 0.68f);
+        glPushMatrix();
+            glTranslatef(0.0f, baseH * 0.5f, 0.0f);
+            drawBox(w + 0.04f, baseH, d + 0.04f);
+        glPopMatrix();
+
+        // 2. Miolo de argamassa creme (revela rejuntes entre os tijolos)
+        glColor3f(0.84f, 0.79f, 0.72f);
+        glPushMatrix();
+            glTranslatef(0.0f, baseH + bodyH * 0.5f, 0.0f);
+            drawBox(w * 0.98f, bodyH, d * 0.92f);
+        glPopMatrix();
+
+        // 3. Fiadas alternadas de tijolos terracota (estetica cozy sem texturas externas)
+        const int courses = 8;
+        const float courseH = bodyH / static_cast<float>(courses);
+        const float brickH = courseH * 0.82f;
+        for (int row = 0; row < courses; ++row) {
+            const float cy = baseH + courseH * (static_cast<float>(row) + 0.5f);
+            const bool odd = ((row % 2) == 1);
+            const int cols = odd ? 4 : 3;
+            const float brickW = (w - 0.08f) / static_cast<float>(cols);
+            for (int col = 0; col < cols; ++col) {
+                const float bx = -halfW + 0.04f + brickW * (static_cast<float>(col) + 0.5f);
+                const float tint = (((row + col) % 3) == 0) ? 1.02f : ((((row + col) % 3) == 1) ? 0.92f : 0.84f);
+                glColor3f(0.78f * tint, 0.34f * tint, 0.24f * tint);
+                glPushMatrix();
+                    glTranslatef(bx, cy, 0.0f);
+                    drawBox(brickW * 0.92f, brickH, d);
+                glPopMatrix();
+            }
+        }
+
+        // 4. Pilaretes laterais e pingadeira de pedra no topo (2.60m exatos)
+        glColor3f(0.76f, 0.74f, 0.70f);
+        glPushMatrix();
+            glTranslatef(-halfW + 0.07f, baseH + bodyH * 0.5f, 0.0f);
+            drawBox(0.14f, bodyH, d + 0.04f);
+        glPopMatrix();
+        glPushMatrix();
+            glTranslatef(halfW - 0.07f, baseH + bodyH * 0.5f, 0.0f);
+            drawBox(0.14f, bodyH, d + 0.04f);
+        glPopMatrix();
+
+        // Pingadeira superior com detalhe de contraste para leitura clara da altura maxima
+        glColor3f(0.86f, 0.84f, 0.78f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - capH * 0.5f, 0.0f);
+            drawBox(w + 0.08f, capH, d + 0.08f);
+        glPopMatrix();
+
+        // Faixa amarela/coral discreta no topo frontal destacando altura intransponivel sem trampolim
+        glColor3f(0.96f, 0.74f, 0.22f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - capH - 0.05f, halfD + 0.02f);
+            drawBox(w - 0.24f, 0.07f, 0.03f);
+        glPopMatrix();
+    glPopMatrix();
+}
+
+void Renderer::drawTrampoline(const Trampoline& trampoline) const {
+    const float rx = trampoline.width * 0.5f;
+    const float rz = trampoline.length * 0.5f;
+    const float baseY = trampoline.baseY;
+    const float padH = trampoline.padHeight;
+
+    drawContactShadow(trampoline.position.x, trampoline.position.z, rx + 0.08f, rz + 0.08f, baseY);
+
+    // Animacao de compressao e retorno elastico sincronizada com o passo fixo (pausa limpa)
+    float matOffsetY = 0.0f;
+    float rimScale = 1.0f;
+    if (trampoline.bounceAnimTimer > 0.0f && trampoline.bounceAnimDuration > kEpsilon) {
+        const float u = 1.0f - clamp(trampoline.bounceAnimTimer / trampoline.bounceAnimDuration, 0.0f, 1.0f);
+        const float damp = std::exp(-3.4f * u);
+        matOffsetY = -0.12f * std::sin(u * 2.5f * kPi) * damp;
+        rimScale = 1.0f + 0.05f * std::sin(u * 2.5f * kPi) * damp;
+    }
+
+    glPushMatrix();
+        glTranslatef(trampoline.position.x, baseY, trampoline.position.z);
+
+        // 1. Quatro pes metalicos de sustentacao com sapatas cinza
+        glColor3f(0.42f, 0.46f, 0.52f);
+        const int legCount = 4;
+        for (int i = 0; i < legCount; ++i) {
+            const float a = (static_cast<float>(i) + 0.5f) * (2.0f * kPi / static_cast<float>(legCount));
+            const float lx = std::cos(a) * rx * 0.88f;
+            const float lz = std::sin(a) * rz * 0.88f;
+            glPushMatrix();
+                glTranslatef(lx, padH * 0.45f, lz);
+                drawBox(0.11f, padH * 0.90f, 0.11f);
+            glPopMatrix();
+
+            glColor3f(0.24f, 0.27f, 0.32f);
+            glPushMatrix();
+                glTranslatef(lx, 0.03f, lz);
+                drawBox(0.16f, 0.06f, 0.16f);
+            glPopMatrix();
+            glColor3f(0.42f, 0.46f, 0.52f);
+        }
+
+        // 2. Estrutura circular metalica e 12 molas estilizadas ao redor da borda
+        const int slices = 16;
+        glColor3f(0.62f, 0.66f, 0.72f);
+        for (int i = 0; i < 12; ++i) {
+            const float a = static_cast<float>(i) * (2.0f * kPi / 12.0f);
+            const float mx = std::cos(a) * rx * 0.80f;
+            const float mz = std::sin(a) * rz * 0.80f;
+            glPushMatrix();
+                glTranslatef(mx, padH - 0.03f + matOffsetY * 0.45f, mz);
+                glRotatef(-a * kRadToDeg, 0.0f, 1.0f, 0.0f);
+                drawBox(0.16f, 0.045f, 0.055f);
+            glPopMatrix();
+        }
+
+        // 3. Borda acolchoada colorida (azul-turquesa vibrante) alinhada com activePadBounds
+        const float rimTopY = padH + matOffsetY * 0.35f;
+        const float rimBottomY = padH - 0.08f + matOffsetY * 0.35f;
+        const float outerScale = rimScale;
+        const float innerRatio = 0.76f;
+
+        glColor3f(0.14f, 0.68f, 0.90f);
+        glBegin(GL_QUAD_STRIP);
+        for (int i = 0; i <= slices; ++i) {
+            const float a = -2.0f * kPi * static_cast<float>(i) / static_cast<float>(slices);
+            const float ca = std::cos(a);
+            const float sa = std::sin(a);
+            glNormal3f(0.0f, 1.0f, 0.0f);
+            glVertex3f(ca * rx * outerScale, rimTopY, sa * rz * outerScale);
+            glVertex3f(ca * rx * innerRatio, rimTopY, sa * rz * innerRatio);
+        }
+        glEnd();
+
+        // Lateral externa da borda acolchoada (para volume 3D solido)
+        glColor3f(0.10f, 0.52f, 0.74f);
+        glBegin(GL_QUAD_STRIP);
+        for (int i = 0; i <= slices; ++i) {
+            const float a = -2.0f * kPi * static_cast<float>(i) / static_cast<float>(slices);
+            const float ca = std::cos(a);
+            const float sa = std::sin(a);
+            glNormal3f(ca, 0.15f, sa);
+            glVertex3f(ca * rx * outerScale, rimTopY, sa * rz * outerScale);
+            glVertex3f(ca * rx * outerScale, rimBottomY, sa * rz * outerScale);
+        }
+        glEnd();
+
+        // 4. Superficie elastica central escura (comprime no centro durante a animacao!)
+        const float matY = padH - 0.008f + matOffsetY;
+        const float centerDipY = matY + matOffsetY * 0.45f;
+        glColor3f(0.16f, 0.19f, 0.24f);
+        glBegin(GL_TRIANGLE_FAN);
+            glNormal3f(0.0f, 1.0f, 0.0f);
+            glVertex3f(0.0f, centerDipY, 0.0f);
+            for (int i = 0; i <= slices; ++i) {
+                const float a = -2.0f * kPi * static_cast<float>(i) / static_cast<float>(slices);
+                glVertex3f(std::cos(a) * rx * (innerRatio + 0.02f), matY, std::sin(a) * rz * (innerRatio + 0.02f));
+            }
+        glEnd();
+
+        // 5. Marcacoes contrastantes amarelo-douradas (anel alvo + seta de lancamento apontando -Z)
+        glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_LIGHTING);
+        glColor3f(1.0f, 0.86f, 0.22f);
+        const float markY = centerDipY + 0.016f;
+        glBegin(GL_TRIANGLES);
+            glVertex3f(0.0f, markY, -rz * 0.48f);
+            glVertex3f(-rx * 0.32f, markY, rz * 0.08f);
+            glVertex3f(rx * 0.32f, markY, rz * 0.08f);
+        glEnd();
+        glBegin(GL_QUADS);
+            glVertex3f(-rx * 0.13f, markY, rz * 0.05f);
+            glVertex3f(rx * 0.13f, markY, rz * 0.05f);
+            glVertex3f(rx * 0.13f, markY, rz * 0.42f);
+            glVertex3f(-rx * 0.13f, markY, rz * 0.42f);
+        glEnd();
+        glPopAttrib();
+    glPopMatrix();
+}
+
+void Renderer::drawParkedTruckObstacle(const Obstacle& obs) const {
+    const float w = obs.bounds.max.x - obs.bounds.min.x;
+    const float h = obs.bounds.max.y - obs.bounds.min.y;
+    const float d = obs.bounds.max.z - obs.bounds.min.z;
+    const float halfW = w * 0.5f;
+    const float halfD = d * 0.5f;
+
+    drawContactShadow(obs.position.x, obs.position.z, halfW + 0.10f, halfD + 0.14f);
+
+    if (assets_.hasTruckModels()) {
+        const int variant = static_cast<int>(obs.id % static_cast<std::uint64_t>(assets_.truckModelCount()));
+        const VehicleModelAsset* asset = assets_.truckModel(variant);
+        if (asset != nullptr && asset->localWidth > 0.01f && asset->localHeight > 0.01f && asset->localLength > 0.01f) {
+            glPushMatrix();
+                glTranslatef(obs.position.x, 0.0f, obs.position.z);
+                glPushMatrix();
+                    glScalef(w / asset->localWidth, h / asset->localHeight, d / asset->localLength);
+                    if (asset->yawOffsetDeg != 0.0f) {
+                        glRotatef(asset->yawOffsetDeg, 0.0f, 1.0f, 0.0f);
+                    }
+                    assets_.drawTruckModel(variant);
+                glPopMatrix();
+                // Faixas sutis de leitura do teto transitavel alinhadas a y = h (FlatPlatform)
+                glColor3f(0.98f, 0.82f, 0.24f);
+                for (int side = -1; side <= 1; side += 2) {
+                    drawGroundQuad(
+                        static_cast<float>(side) * (halfW - 0.14f) - 0.05f,
+                        static_cast<float>(side) * (halfW - 0.14f) + 0.05f,
+                        h + 0.012f,
+                        -halfD + 0.35f,
+                        halfD - 0.20f
+                    );
+                }
+            glPopMatrix();
+            return;
+        }
+    }
+
+    static const ColorRGB kTruckBodyPalette[3] = {
+        {0.26f, 0.54f, 0.78f}, // Azul entregas cozy
+        {0.88f, 0.52f, 0.26f}, // Laranja padaria/mudanca
+        {0.34f, 0.66f, 0.54f}  // Verde menta bairro
+    };
+    const ColorRGB& accent = kTruckBodyPalette[obs.id % 3u];
+
+    glPushMatrix();
+        glTranslatef(obs.position.x, 0.0f, obs.position.z);
+
+        // 6 rodas (eixo dianteiro + duplo traseiro)
+        glColor3f(0.14f, 0.15f, 0.18f);
+        const float wheelZ[3] = {-halfD + 1.15f, halfD - 2.35f, halfD - 1.15f};
+        for (int i = 0; i < 3; ++i) {
+            for (int side = -1; side <= 1; side += 2) {
+                glPushMatrix();
+                    glTranslatef(static_cast<float>(side) * (halfW - 0.14f), 0.34f, wheelZ[i]);
+                    drawBox(0.28f, 0.68f, 0.68f);
+                glPopMatrix();
+            }
+        }
+
+        // Chassi escuro inferior
+        glColor3f(0.22f, 0.24f, 0.28f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.44f, 0.0f);
+            drawBox(w - 0.20f, 0.26f, d - 0.18f);
+        glPopMatrix();
+
+        // Bau principal de carga (ocupa traseira e se estende ate a cabine com teto nivelado em h)
+        const float cabLen = 1.65f;
+        const float boxLen = d - cabLen;
+        const float boxCenterZ = cabLen * 0.5f;
+        const float bodyBottomY = 0.56f;
+        const float roofPlateH = 0.08f;
+        const float bodyH = (h - roofPlateH) - bodyBottomY;
+
+        glColor3f(0.95f, 0.93f, 0.88f);
+        glPushMatrix();
+            glTranslatef(0.0f, bodyBottomY + bodyH * 0.5f, boxCenterZ);
+            drawBox(w - 0.04f, bodyH, boxLen - 0.04f);
+        glPopMatrix();
+
+        // Faixa lateral colorida do bau
+        glColor3f(accent.r, accent.g, accent.b);
+        glPushMatrix();
+            glTranslatef(0.0f, bodyBottomY + bodyH * 0.45f, boxCenterZ);
+            drawBox(w, 0.42f, boxLen - 0.02f);
+        glPopMatrix();
+
+        // Cabine dianteira (-Z) com teto alinhado exatamente a altura transitavel h
+        const float cabCenterZ = -halfD + cabLen * 0.5f;
+        glColor3f(accent.r, accent.g, accent.b);
+        glPushMatrix();
+            glTranslatef(0.0f, bodyBottomY + bodyH * 0.5f, cabCenterZ);
+            drawBox(w - 0.08f, bodyH, cabLen - 0.06f);
+        glPopMatrix();
+
+        // Para-brisa dianteiro (-Z) e farois
+        glColor3f(0.68f, 0.86f, 0.96f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - 0.56f, -halfD + 0.02f);
+            drawBox(w - 0.34f, 0.62f, 0.06f);
+        glPopMatrix();
+
+        glColor3f(1.0f, 0.95f, 0.65f);
+        for (int side = -1; side <= 1; side += 2) {
+            glPushMatrix();
+                glTranslatef(static_cast<float>(side) * (halfW - 0.32f), 0.78f, -halfD + 0.02f);
+                drawBox(0.30f, 0.18f, 0.06f);
+            glPopMatrix();
+        }
+
+        // Porta traseira (+Z), para-choque e lanternas (face visivel ao aproximar sem rampa)
+        glColor3f(0.84f, 0.82f, 0.78f);
+        glPushMatrix();
+            glTranslatef(0.0f, bodyBottomY + bodyH * 0.52f, halfD - 0.01f);
+            drawBox(w - 0.24f, bodyH - 0.18f, 0.04f);
+        glPopMatrix();
+
+        glColor3f(0.95f, 0.22f, 0.18f);
+        for (int side = -1; side <= 1; side += 2) {
+            glPushMatrix();
+                glTranslatef(static_cast<float>(side) * (halfW - 0.28f), 0.72f, halfD + 0.01f);
+                drawBox(0.32f, 0.18f, 0.05f);
+            glPopMatrix();
+        }
+
+        // Faixa refletiva traseira de alerta (sinaliza parede frontal fatal)
+        glColor3f(0.96f, 0.76f, 0.18f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.52f, halfD + 0.01f);
+            drawBox(w - 0.18f, 0.12f, 0.06f);
+        glPopMatrix();
+
+        // Teto transitavel em alto contraste alinhado exatamente a y = h (FlatPlatform)
+        glColor3f(0.76f, 0.84f, 0.90f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - roofPlateH * 0.5f, 0.0f);
+            drawBox(w, roofPlateH, d);
+        glPopMatrix();
+
+        // Faixas laterais amarelas e pista central clara no topo (leitura clara de teto transitavel)
+        glColor3f(0.98f, 0.82f, 0.24f);
+        for (int side = -1; side <= 1; side += 2) {
+            drawGroundQuad(
+                static_cast<float>(side) * (halfW - 0.14f) - 0.06f,
+                static_cast<float>(side) * (halfW - 0.14f) + 0.06f,
+                h + 0.010f,
+                -halfD + 0.10f,
+                halfD - 0.10f
+            );
+        }
+        glColor3f(0.94f, 0.96f, 0.98f);
+        drawGroundQuad(-0.12f, 0.12f, h + 0.010f, -halfD + 0.30f, halfD - 0.30f);
+    glPopMatrix();
+}
+
+void Renderer::drawParkedVanObstacle(const Obstacle& obs) const {
+    const float w = obs.bounds.max.x - obs.bounds.min.x;
+    const float h = obs.bounds.max.y - obs.bounds.min.y;
+    const float d = obs.bounds.max.z - obs.bounds.min.z;
+    const float halfW = w * 0.5f;
+    const float halfD = d * 0.5f;
+
+    drawContactShadow(obs.position.x, obs.position.z, halfW + 0.08f, halfD + 0.12f);
+
+    if (assets_.hasVanModels()) {
+        const int variant = static_cast<int>(obs.id % static_cast<std::uint64_t>(assets_.vanModelCount()));
+        const VehicleModelAsset* asset = assets_.vanModel(variant);
+        if (asset != nullptr && asset->localWidth > 0.01f && asset->localHeight > 0.01f && asset->localLength > 0.01f) {
+            glPushMatrix();
+                glTranslatef(obs.position.x, 0.0f, obs.position.z);
+                glPushMatrix();
+                    glScalef(w / asset->localWidth, h / asset->localHeight, d / asset->localLength);
+                    if (asset->yawOffsetDeg != 0.0f) {
+                        glRotatef(asset->yawOffsetDeg, 0.0f, 1.0f, 0.0f);
+                    }
+                    assets_.drawVanModel(variant);
+                glPopMatrix();
+                // Guias sutis no teto indicando plataforma transitavel em y = h
+                glColor3f(0.96f, 0.78f, 0.24f);
+                for (int side = -1; side <= 1; side += 2) {
+                    drawGroundQuad(
+                        static_cast<float>(side) * (halfW - 0.16f) - 0.04f,
+                        static_cast<float>(side) * (halfW - 0.16f) + 0.04f,
+                        h + 0.012f,
+                        -halfD + 0.65f,
+                        halfD - 0.65f
+                    );
+                }
+            glPopMatrix();
+            return;
+        }
+    }
+
+    static const ColorRGB kVanPalette[3] = {
+        {0.24f, 0.68f, 0.72f}, // Turquesa retro
+        {0.92f, 0.44f, 0.38f}, // Coral pastel
+        {0.46f, 0.62f, 0.88f}  // Azul lavanda
+    };
+    const ColorRGB& body = kVanPalette[obs.id % 3u];
+
+    glPushMatrix();
+        glTranslatef(obs.position.x, 0.0f, obs.position.z);
+
+        // 4 rodas
+        glColor3f(0.14f, 0.15f, 0.18f);
+        const float wheelZ[2] = {-halfD + 0.98f, halfD - 0.98f};
+        for (int i = 0; i < 2; ++i) {
+            for (int side = -1; side <= 1; side += 2) {
+                glPushMatrix();
+                    glTranslatef(static_cast<float>(side) * (halfW - 0.12f), 0.28f, wheelZ[i]);
+                    drawBox(0.24f, 0.56f, 0.56f);
+                glPopMatrix();
+            }
+        }
+
+        // Metade inferior colorida da van
+        const float lowerBottomY = 0.28f;
+        const float lowerH = 0.62f;
+        glColor3f(body.r, body.g, body.b);
+        glPushMatrix();
+            glTranslatef(0.0f, lowerBottomY + lowerH * 0.5f, 0.0f);
+            drawBox(w - 0.04f, lowerH, d - 0.06f);
+        glPopMatrix();
+
+        // Metade superior creme ate o deck do teto
+        const float roofPlateH = 0.07f;
+        const float upperBottomY = lowerBottomY + lowerH;
+        const float upperH = (h - roofPlateH) - upperBottomY;
+        glColor3f(0.96f, 0.94f, 0.88f);
+        glPushMatrix();
+            glTranslatef(0.0f, upperBottomY + upperH * 0.5f, 0.0f);
+            drawBox(w - 0.10f, upperH, d - 0.12f);
+        glPopMatrix();
+
+        // Janelas laterais, dianteira e traseira
+        glColor3f(0.64f, 0.84f, 0.95f);
+        glPushMatrix();
+            glTranslatef(0.0f, upperBottomY + upperH * 0.52f, 0.0f);
+            drawBox(w - 0.06f, upperH * 0.62f, d - 0.64f);
+        glPopMatrix();
+        glPushMatrix();
+            glTranslatef(0.0f, upperBottomY + upperH * 0.52f, -halfD + 0.04f);
+            drawBox(w - 0.36f, upperH * 0.62f, 0.06f);
+        glPopMatrix();
+        glPushMatrix();
+            glTranslatef(0.0f, upperBottomY + upperH * 0.52f, halfD - 0.04f);
+            drawBox(w - 0.38f, upperH * 0.56f, 0.06f);
+        glPopMatrix();
+
+        // Lanternas traseiras (+Z) e farois (-Z)
+        glColor3f(0.95f, 0.22f, 0.18f);
+        for (int side = -1; side <= 1; side += 2) {
+            glPushMatrix();
+                glTranslatef(static_cast<float>(side) * (halfW - 0.26f), 0.58f, halfD - 0.01f);
+                drawBox(0.28f, 0.16f, 0.05f);
+            glPopMatrix();
+        }
+        glColor3f(1.0f, 0.95f, 0.65f);
+        for (int side = -1; side <= 1; side += 2) {
+            glPushMatrix();
+                glTranslatef(static_cast<float>(side) * (halfW - 0.26f), 0.58f, -halfD + 0.01f);
+                drawBox(0.28f, 0.16f, 0.05f);
+            glPopMatrix();
+        }
+
+        // Teto plano transitavel exatamente em y = h
+        glColor3f(0.84f, 0.90f, 0.92f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - roofPlateH * 0.5f, 0.0f);
+            drawBox(w, roofPlateH, d);
+        glPopMatrix();
+
+        // Detalhe de bagageiro plano (faixas laterais contrastantes)
+        glColor3f(0.96f, 0.78f, 0.24f);
+        for (int side = -1; side <= 1; side += 2) {
+            drawGroundQuad(
+                static_cast<float>(side) * (halfW - 0.13f) - 0.05f,
+                static_cast<float>(side) * (halfW - 0.13f) + 0.05f,
+                h + 0.010f,
+                -halfD + 0.12f,
+                halfD - 0.12f
+            );
+        }
+    glPopMatrix();
+}
+
+void Renderer::drawLoadingTrailerObstacle(const Obstacle& obs) const {
+    const float w = obs.bounds.max.x - obs.bounds.min.x;
+    const float h = obs.bounds.max.y - obs.bounds.min.y;
+    const float d = obs.bounds.max.z - obs.bounds.min.z;
+    const float halfW = w * 0.5f;
+    const float halfD = d * 0.5f;
+
+    drawContactShadow(obs.position.x, obs.position.z, halfW + 0.08f, halfD + 0.10f);
+
+    glPushMatrix();
+        glTranslatef(obs.position.x, 0.0f, obs.position.z);
+
+        // 4 rodas compactas de reboque utilitario
+        glColor3f(0.14f, 0.15f, 0.18f);
+        const float wheelZ[2] = {-0.75f, 0.75f};
+        for (int i = 0; i < 2; ++i) {
+            for (int side = -1; side <= 1; side += 2) {
+                glPushMatrix();
+                    glTranslatef(static_cast<float>(side) * (halfW - 0.14f), 0.26f, wheelZ[i]);
+                    drawBox(0.24f, 0.52f, 0.52f);
+                glPopMatrix();
+            }
+        }
+
+        // Estrutura metalica azul-ardosia de sustentacao
+        glColor3f(0.28f, 0.34f, 0.42f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.42f, 0.0f);
+            drawBox(w - 0.18f, 0.36f, d - 0.16f);
+        glPopMatrix();
+
+        // Pe de apoio dianteiro (-Z) e traseiro (+Z)
+        glColor3f(0.22f, 0.25f, 0.30f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.22f, -halfD + 0.30f);
+            drawBox(0.24f, 0.44f, 0.24f);
+        glPopMatrix();
+        glPushMatrix();
+            glTranslatef(0.0f, 0.22f, halfD - 0.30f);
+            drawBox(0.24f, 0.44f, 0.24f);
+        glPopMatrix();
+
+        // Deck superior de madeira clara exatamente em y = h (plataforma baixa saltavel!)
+        const float deckH = 0.16f;
+        glColor3f(0.84f, 0.64f, 0.36f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - deckH * 0.5f, 0.0f);
+            drawBox(w, deckH, d);
+        glPopMatrix();
+
+        // Faixas de borda amarela/preta no reboque e marcacao superior
+        glColor3f(0.98f, 0.80f, 0.20f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - deckH * 0.5f, halfD + 0.01f);
+            drawBox(w - 0.10f, 0.10f, 0.04f);
+        glPopMatrix();
+        for (int side = -1; side <= 1; side += 2) {
+            drawGroundQuad(
+                static_cast<float>(side) * (halfW - 0.11f) - 0.05f,
+                static_cast<float>(side) * (halfW - 0.11f) + 0.05f,
+                h + 0.010f,
+                -halfD + 0.08f,
+                halfD - 0.08f
+            );
+        }
+    glPopMatrix();
+}
+
+void Renderer::drawConstructionPlatformObstacle(const Obstacle& obs) const {
+    const float w = obs.bounds.max.x - obs.bounds.min.x;
+    const float h = obs.bounds.max.y - obs.bounds.min.y;
+    const float d = obs.bounds.max.z - obs.bounds.min.z;
+    const float halfW = w * 0.5f;
+    const float halfD = d * 0.5f;
+    const float deckH = 0.18f;
+    const float legH = h - deckH;
+
+    drawContactShadow(obs.position.x, obs.position.z, halfW + 0.08f, halfD + 0.10f);
+
+    glPushMatrix();
+        glTranslatef(obs.position.x, 0.0f, obs.position.z);
+
+        // 6 pilares metalicos de andaime/obra
+        glColor3f(0.32f, 0.36f, 0.42f);
+        const float legZ[3] = {-halfD + 0.24f, 0.0f, halfD - 0.24f};
+        for (int i = 0; i < 3; ++i) {
+            for (int side = -1; side <= 1; side += 2) {
+                glPushMatrix();
+                    glTranslatef(static_cast<float>(side) * (halfW - 0.16f), legH * 0.5f, legZ[i]);
+                    drawBox(0.16f, legH, 0.16f);
+                glPopMatrix();
+            }
+        }
+
+        // Painel interno estrutural (caixotes/escoras sinalizando volume solido abaixo do deck)
+        glColor3f(0.62f, 0.44f, 0.24f);
+        glPushMatrix();
+            glTranslatef(0.0f, legH * 0.5f, 0.0f);
+            drawBox(w - 0.36f, legH * 0.86f, d - 0.46f);
+        glPopMatrix();
+
+        // Vigas de alerta laranja-amarelo nas laterais e na frente (+Z)
+        glColor3f(0.96f, 0.62f, 0.16f);
+        glPushMatrix();
+            glTranslatef(0.0f, legH * 0.52f, halfD - 0.06f);
+            drawBox(w - 0.12f, 0.24f, 0.10f);
+        glPopMatrix();
+
+        // Deck superior de pranchas de madeira exatamente em y = h
+        glColor3f(0.86f, 0.66f, 0.38f);
+        glPushMatrix();
+            glTranslatef(0.0f, h - deckH * 0.5f, 0.0f);
+            drawBox(w, deckH, d);
+        glPopMatrix();
+
+        // Faixas contrastantes de guia sobre o deck
+        glColor3f(0.98f, 0.84f, 0.24f);
+        for (int side = -1; side <= 1; side += 2) {
+            drawGroundQuad(
+                static_cast<float>(side) * (halfW - 0.12f) - 0.06f,
+                static_cast<float>(side) * (halfW - 0.12f) + 0.06f,
+                h + 0.010f,
+                -halfD + 0.10f,
+                halfD - 0.10f
+            );
+        }
+    glPopMatrix();
+}
+
+void Renderer::drawRampSurface(const WalkableSurface& ramp) const {
+    const float x0 = ramp.minX;
+    const float x1 = ramp.maxX;
+    const float zF = ramp.zFront;
+    const float zB = ramp.zBack;
+    const float yB = ramp.startHeight;
+    const float yF = ramp.endHeight;
+    const float cx = 0.5f * (x0 + x1);
+    const float cz = 0.5f * (zF + zB);
+    const float w = x1 - x0;
+    const float len = zB - zF;
+
+    drawContactShadow(cx, cz, w * 0.52f, len * 0.52f, 0.0f);
+
+    // 1. Piso superior inclinado da rampa (orientacao CCW coerente com GL_CULL_FACE)
+    glColor3f(0.86f, 0.64f, 0.30f);
+    glBegin(GL_QUADS);
+        glNormal3f(ramp.normal.x, ramp.normal.y, ramp.normal.z);
+        glVertex3f(x0, yB, zB);
+        glVertex3f(x1, yB, zB);
+        glVertex3f(x1, yF, zF);
+        glVertex3f(x0, yF, zF);
+    glEnd();
+
+    // 2. Paredes laterais solidas (cunha) e fechamento frontal (-Z)
+    glColor3f(0.42f, 0.46f, 0.52f);
+    if (yB <= 0.005f) {
+        glBegin(GL_TRIANGLES);
+            // Lateral direita (+X)
+            glNormal3f(1.0f, 0.0f, 0.0f);
+            glVertex3f(x1, 0.0f, zB);
+            glVertex3f(x1, 0.0f, zF);
+            glVertex3f(x1, yF, zF);
+
+            // Lateral esquerda (-X)
+            glNormal3f(-1.0f, 0.0f, 0.0f);
+            glVertex3f(x0, 0.0f, zF);
+            glVertex3f(x0, 0.0f, zB);
+            glVertex3f(x0, yF, zF);
+        glEnd();
+    } else {
+        glBegin(GL_QUADS);
+            // Lateral direita (+X)
+            glNormal3f(1.0f, 0.0f, 0.0f);
+            glVertex3f(x1, 0.0f, zB);
+            glVertex3f(x1, 0.0f, zF);
+            glVertex3f(x1, yF, zF);
+            glVertex3f(x1, yB, zB);
+
+            // Lateral esquerda (-X)
+            glNormal3f(-1.0f, 0.0f, 0.0f);
+            glVertex3f(x0, 0.0f, zF);
+            glVertex3f(x0, 0.0f, zB);
+            glVertex3f(x0, yB, zB);
+            glVertex3f(x0, yF, zF);
+
+            // Parede traseira (+Z)
+            glNormal3f(0.0f, 0.0f, 1.0f);
+            glVertex3f(x0, 0.0f, zB);
+            glVertex3f(x1, 0.0f, zB);
+            glVertex3f(x1, yB, zB);
+            glVertex3f(x0, yB, zB);
+        glEnd();
+    }
+
+    // Fechamento frontal vertical em zFront (-Z)
+    if (yF > 0.005f) {
+        glColor3f(0.32f, 0.36f, 0.42f);
+        glBegin(GL_QUADS);
+            glNormal3f(0.0f, 0.0f, -1.0f);
+            glVertex3f(x1, 0.0f, zF);
+            glVertex3f(x0, 0.0f, zF);
+            glVertex3f(x0, yF, zF);
+            glVertex3f(x1, yF, zF);
+        glEnd();
+    }
+
+    // 3. Faixas laterais amarelas de seguranca e setas direcionais (^) sobre o deck da rampa
+    const float nOffY = ramp.normal.y * 0.016f;
+    const float nOffZ = ramp.normal.z * 0.016f;
+    const float stripW = 0.14f;
+
+    glColor3f(0.98f, 0.82f, 0.18f);
+    glBegin(GL_QUADS);
+        glNormal3f(ramp.normal.x, ramp.normal.y, ramp.normal.z);
+        // Faixa esquerda
+        glVertex3f(x0 + 0.02f, yB + nOffY, zB + nOffZ);
+        glVertex3f(x0 + 0.02f + stripW, yB + nOffY, zB + nOffZ);
+        glVertex3f(x0 + 0.02f + stripW, yF + nOffY, zF + nOffZ);
+        glVertex3f(x0 + 0.02f, yF + nOffY, zF + nOffZ);
+
+        // Faixa direita
+        glVertex3f(x1 - 0.02f - stripW, yB + nOffY, zB + nOffZ);
+        glVertex3f(x1 - 0.02f, yB + nOffY, zB + nOffZ);
+        glVertex3f(x1 - 0.02f, yF + nOffY, zF + nOffZ);
+        glVertex3f(x1 - 0.02f - stripW, yF + nOffY, zF + nOffZ);
+    glEnd();
+
+    // 3 setas direcionais claras apontando no sentido de subida (-Z)
+    glColor3f(0.98f, 0.96f, 0.84f);
+    for (int i = 0; i < 3; ++i) {
+        const float tBase = 0.16f + static_cast<float>(i) * 0.28f;
+        const float tTip = tBase + 0.16f;
+        const float zBase = zB - len * tBase;
+        const float zTip = zB - len * tTip;
+        const float yBase = yB + (yF - yB) * tBase + nOffY * 1.25f;
+        const float yTip = yB + (yF - yB) * tTip + nOffY * 1.25f;
+
+        glBegin(GL_TRIANGLES);
+            glNormal3f(ramp.normal.x, ramp.normal.y, ramp.normal.z);
+            glVertex3f(cx - 0.34f, yBase, zBase + nOffZ * 1.25f);
+            glVertex3f(cx + 0.34f, yBase, zBase + nOffZ * 1.25f);
+            glVertex3f(cx, yTip, zTip + nOffZ * 1.25f);
+        glEnd();
+    }
+}
+
+void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY) const {
     const float phase = static_cast<float>(biscuit.id % 17u) * 0.6f;
     const float bobY = 0.06f * std::sin(animTime * 3.8f + phase);
     const float rotY = std::fmod(animTime * 110.0f + phase * 45.0f, 360.0f);
 
-    drawContactShadow(biscuit.position.x, biscuit.position.z, 0.22f, 0.22f);
+    const float heightAboveShadow = (biscuit.position.y > shadowY) ? (biscuit.position.y - shadowY) : 0.0f;
+    const float shadowScale = clamp(1.0f - heightAboveShadow * 0.18f, 0.45f, 1.0f);
+    drawContactShadow(biscuit.position.x, biscuit.position.z, 0.22f * shadowScale, 0.22f * shadowScale, shadowY);
 
     glPushMatrix();
         glTranslatef(biscuit.position.x, biscuit.position.y + bobY, biscuit.position.z);
@@ -676,6 +1617,28 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime) const {
 }
 
 void Renderer::drawHouse(const HouseProp& house, float baseX, float baseZ, bool facingRight) const {
+    // Usa os modelos 3D OBJ texturizados do pack residencial quando carregados com sucesso
+    if (assets_.hasHouseModels()) {
+        const HouseModelAsset* asset = assets_.houseModel(house.modelVariant);
+        if (asset != nullptr) {
+            const float sidewalkOuterX = config::kRoadWidth * 0.5f + config::kSidewalkWidth;
+            const float frontYardSetback = 2.35f; // Recuo limpo atras da cerca (0.35m) e arvores
+            const float sideSign = facingRight ? -1.0f : 1.0f;
+            const float centerX = sideSign * (sidewalkOuterX + frontYardSetback + asset->scaledDepth * 0.5f);
+            // No pack OBJ, a fachada frontal aponta para +Z; rotacionamos para encarar a rua (+X ou -X)
+            const float yawDeg = facingRight ? 90.0f : -90.0f;
+
+            glPushMatrix();
+                glTranslatef(centerX, 0.02f, baseZ);
+                glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
+                glScalef(asset->recommendedScale, asset->recommendedScale, asset->recommendedScale);
+                assets_.drawHouseModel(house.modelVariant);
+            glPopMatrix();
+            return;
+        }
+    }
+
+    // Fallback geometrico provisorio caso o arquivo .obj nao esteja disponivel
     const ColorRGB& wall = kHouseWallPalette[house.wallColorIndex % 5];
     const ColorRGB& roof = kHouseRoofPalette[house.roofColorIndex % 4];
     const float doorFaceSign = facingRight ? 1.0f : -1.0f;
@@ -724,6 +1687,22 @@ void Renderer::drawHouse(const HouseProp& house, float baseX, float baseZ, bool 
 }
 
 void Renderer::drawTree(const TreeProp& tree, float baseX, float baseZ) const {
+    if (assets_.hasTreeModels()) {
+        const TreeModelAsset* asset = assets_.treeModel(tree.modelVariant);
+        if (asset != nullptr) {
+            // Variacao sutil de altura (~0.85x..1.12x) baseada no trunkHeight deterministico
+            const float heightVar = clamp(0.65f + tree.trunkHeight * 0.22f, 0.85f, 1.12f);
+            const float scale = asset->recommendedScale * heightVar;
+            glPushMatrix();
+                glTranslatef(baseX, 0.02f, baseZ);
+                glRotatef(tree.yawDeg, 0.0f, 1.0f, 0.0f);
+                glScalef(scale, scale, scale);
+                assets_.drawTreeModel(tree.modelVariant);
+            glPopMatrix();
+            return;
+        }
+    }
+
     const ColorRGB& foliage = kFoliagePalette[tree.foliageColorIndex % 3];
 
     glPushMatrix();
@@ -805,51 +1784,88 @@ void Renderer::drawStreetLamp(float x, float z, bool armPointsRight) const {
 void Renderer::drawDogProxy(const DogRenderState& dog) const {
     const Vec3& pos = dog.position;
 
-    // Sombra de contato reduz com a altura do salto
-    const float shadowScale = clamp(1.0f - pos.y * 0.24f, 0.42f, 1.0f);
-    drawContactShadow(pos.x, pos.z, 0.36f * shadowScale, 0.56f * shadowScale);
+    const float rawSlide = dog.heldByOwner ? 0.0f : clamp(dog.slideBlend, 0.0f, 1.0f);
+    const float slideT = rawSlide * rawSlide * (3.0f - 2.0f * rawSlide);
 
-    // Indicadores visuais no solo por estado (nao alteram AABB logica)
-    if (dog.caught) {
-        drawGroundRing(pos.x, pos.z, 0.86f, 0.28f, 0.96f, 0.56f, 0.82f);
+    // Sombra de contato projetada na superficie imediatamente abaixo e escalada pela altura relativa
+    const float heightAboveSupport = (pos.y > dog.supportShadowY) ? (pos.y - dog.supportShadowY) : 0.0f;
+    const float shadowScale = clamp(1.0f - heightAboveSupport * 0.24f, 0.42f, 1.0f);
+    drawContactShadow(
+        pos.x,
+        pos.z,
+        0.36f * shadowScale * (1.0f + 0.14f * slideT),
+        0.56f * shadowScale * (1.0f + 0.34f * slideT),
+        dog.supportShadowY
+    );
+
+    if (dog.grounded && slideT > 0.15f) {
+        drawSlideDustEffect(pos.x, dog.supportShadowY, pos.z, slideT, dog.slideElapsed, 0.72f);
+    }
+    if (dog.boostedJump && dog.timeSinceLaunch < 0.48f) {
+        drawBoostLaunchEffect(pos.x, pos.y, pos.z, dog.timeSinceLaunch, 0.85f);
+    }
+    if (dog.grounded && dog.landingImpactTimer > 0.0f) {
+        drawLandingDustRing(pos.x, dog.supportShadowY, pos.z, dog.landingImpactTimer, 0.65f);
+    }
+
+    // Indicadores visuais na superficie de apoio por estado (nao alteram AABB logica)
+    if (dog.heldByOwner) {
+        // Sem anel de alerta no chao enquanto aninhado no colo da tutora
+    } else if (dog.caught) {
+        drawGroundRing(pos.x, pos.z, 0.86f, 0.28f, 0.96f, 0.56f, 0.82f, dog.supportShadowY);
     } else if (dog.attracted) {
         const float pulse = 0.50f + 0.35f * std::sin(dog.attractedTimer * 12.0f);
-        drawGroundRing(pos.x, pos.z, 0.82f, 1.0f, 0.84f, 0.22f, pulse);
+        drawGroundRing(pos.x, pos.z, 0.82f, 1.0f, 0.84f, 0.22f, pulse, dog.supportShadowY);
     } else if (dog.escaping) {
-        drawGroundRing(pos.x, pos.z, 0.80f, 0.22f, 0.90f, 0.96f, 0.62f);
+        drawGroundRing(pos.x, pos.z, 0.80f, 0.22f, 0.90f, 0.96f, 0.62f, dog.supportShadowY);
     } else if (dog.vulnerable) {
         const float pulse = 0.45f + 0.35f * std::sin(dog.vulnerabilityTimer * 10.0f);
-        drawGroundRing(pos.x, pos.z, 0.78f, 0.98f, 0.48f, 0.16f, pulse);
+        drawGroundRing(pos.x, pos.z, 0.78f, 0.98f, 0.48f, 0.16f, pulse, dog.supportShadowY);
     } else if (dog.recoveryFeedbackTimer > 0.0f) {
-        drawGroundRing(pos.x, pos.z, 0.78f, 0.25f, 0.92f, 0.55f, 0.55f);
+        drawGroundRing(pos.x, pos.z, 0.78f, 0.25f, 0.92f, 0.55f, 0.55f, dog.supportShadowY);
     }
 
     const float gallop = std::sin(dog.animPhase);
-    const float bobY = (dog.grounded && !dog.ducking && !dog.caught) ? (0.032f * std::fabs(gallop)) : 0.0f;
-    const float legSwing = dog.caught ? 0.0f : (dog.grounded ? (28.0f * gallop) : 34.0f);
-    const float earBounce = 11.0f * std::sin(dog.animPhase + 0.7f);
-    const float tailAmp = (dog.mischiefActive || dog.attracted || dog.caught)
-        ? 42.0f
+    const float bobY = (dog.grounded && !dog.caught && !dog.heldByOwner)
+        ? (0.032f * std::fabs(gallop) * (1.0f - slideT) +
+           0.007f * slideT * std::sin(dog.slideElapsed * 36.0f))
+        : 0.0f;
+    const float legSwing = dog.heldByOwner
+        ? (18.0f * gallop)
+        : (dog.caught ? 0.0f : (dog.grounded ? (28.0f * gallop) : 34.0f));
+    const float earBounce = 11.0f * std::sin(dog.animPhase + 0.7f) * (1.0f - 0.65f * slideT);
+    const float tailAmp = (dog.mischiefActive || dog.attracted || dog.caught || dog.heldByOwner || dog.boostedJump)
+        ? 46.0f
         : (dog.escaping ? 34.0f : (dog.vulnerable ? 14.0f : 22.0f));
     const float tailWag = tailAmp * std::sin(dog.tailPhase);
 
     float pitchDegrees = 0.0f;
-    if (!dog.grounded) {
-        pitchDegrees = clamp(dog.verticalVelocity * 2.2f, -18.0f, 22.0f);
-    } else if (dog.recovering) {
-        pitchDegrees = -10.0f * std::sin(dog.penaltyTimer * 16.0f);
-    } else if (dog.escaping) {
-        pitchDegrees = -5.0f;
-    } else if (dog.caught) {
-        pitchDegrees = 10.0f; // postura feliz sentado/capturado
+    if (dog.heldByOwner) {
+        pitchDegrees = 4.0f; // postura aninhada no colo
+    } else if (!dog.grounded) {
+        pitchDegrees = dog.boostedJump
+            ? clamp(dog.verticalVelocity * 2.0f, -24.0f, 30.0f)
+            : clamp(dog.verticalVelocity * 2.2f, -18.0f, 22.0f);
+    } else {
+        pitchDegrees = clamp(dog.slopeDegrees, -26.0f, 26.0f);
+        if (dog.recovering) {
+            pitchDegrees += -10.0f * std::sin(dog.penaltyTimer * 16.0f);
+        } else if (dog.escaping) {
+            pitchDegrees += -5.0f;
+        } else if (dog.caught) {
+            pitchDegrees += 10.0f; // postura feliz sentado/capturado
+        }
     }
 
     const float stumbleRoll = dog.recovering
         ? (11.0f * std::sin(dog.penaltyTimer * 24.0f))
         : 0.0f;
 
-    const float scaleY = dog.ducking ? 0.50f : 1.0f;
-    const float scaleZ = dog.ducking ? 1.10f : 1.0f;
+    // Alongamento natural no deslize de barriga ("sploot") sem achamento excessivo da silhueta fofa
+    const float scaleX = lerp(1.0f, 1.07f, slideT);
+    const float scaleY = lerp(1.0f, 0.84f, slideT);
+    const float scaleZ = lerp(1.0f, 1.14f, slideT);
+    const float bodyDropY = 0.14f * slideT;
 
     const bool hitFlash = dog.recovering && (std::sin(dog.penaltyTimer * 28.0f) > 0.0f);
     const bool boostTint = (dog.mischiefActive || dog.escaping);
@@ -869,33 +1885,36 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
 
     glPushMatrix();
         glTranslatef(pos.x, pos.y + bobY, pos.z);
-        glRotatef(dog.leanDegrees + stumbleRoll, 0.0f, 0.0f, 1.0f);
+        if (dog.heldByOwner) {
+            glRotatef(dog.heldYawDegrees, 0.0f, 1.0f, 0.0f);
+            glRotatef(dog.heldRollDegrees, 0.0f, 0.0f, 1.0f);
+        }
+        glRotatef(dog.leanDegrees + stumbleRoll + dog.stunnedRollDegrees, 0.0f, 0.0f, 1.0f);
         glRotatef(pitchDegrees, 1.0f, 0.0f, 0.0f);
         glRotatef(dog.modelRotationDeg.y, 0.0f, 1.0f, 0.0f);
         glRotatef(dog.modelRotationDeg.x, 1.0f, 0.0f, 0.0f);
         glRotatef(dog.modelRotationDeg.z, 0.0f, 0.0f, 1.0f);
-        glScalef(dog.modelScale.x, dog.modelScale.y * scaleY, dog.modelScale.z * scaleZ);
+        glScalef(dog.modelScale.x * scaleX, dog.modelScale.y * scaleY, dog.modelScale.z * scaleZ);
 
-        // 1. Corpo com volumes arredondados (proxy provisorio de pelagem fofa para Poodle;
-        //    substituivel por malha .obj carregada via AssetManager na Fase 4)
+        // 1. Corpo com volumes arredondados (abaixa rente ao chao no deslize mantendo pelagem fofa)
         glColor3f(bodyR, bodyG, bodyB);
         // Peito fofo frontal
         glPushMatrix();
-            glTranslatef(0.0f, 0.34f, -0.18f);
+            glTranslatef(0.0f, 0.34f - bodyDropY, -0.18f - 0.03f * slideT);
             glScalef(1.06f, 0.98f, 1.10f);
             glutSolidSphere(0.195, 12, 10);
         glPopMatrix();
 
         // Tronco arredondado central
         glPushMatrix();
-            glTranslatef(0.0f, 0.31f, 0.07f);
+            glTranslatef(0.0f, 0.31f - bodyDropY, 0.07f);
             glScalef(0.92f, 0.88f, 1.42f);
             glutSolidSphere(0.175, 12, 10);
         glPopMatrix();
 
         // Quadril arredondado
         glPushMatrix();
-            glTranslatef(0.0f, 0.32f, 0.28f);
+            glTranslatef(0.0f, 0.32f - bodyDropY, 0.28f + 0.03f * slideT);
             glScalef(0.96f, 0.92f, 1.00f);
             glutSolidSphere(0.165, 10, 8);
         glPopMatrix();
@@ -904,7 +1923,7 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             // Tufo de pelagem no peito (silhueta caracteristica do Poodle)
             glColor3f(puffR, puffG, puffB);
             glPushMatrix();
-                glTranslatef(0.0f, 0.31f, -0.34f);
+                glTranslatef(0.0f, 0.31f - bodyDropY, -0.34f - 0.03f * slideT);
                 glutSolidSphere(0.125, 10, 8);
             glPopMatrix();
         }
@@ -922,8 +1941,8 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             glColor3f(dog.collarColor.x, dog.collarColor.y, dog.collarColor.z);
         }
         glPushMatrix();
-            glTranslatef(0.0f, 0.40f, -0.34f);
-            glRotatef(22.0f, 1.0f, 0.0f, 0.0f);
+            glTranslatef(0.0f, 0.40f - bodyDropY * 1.15f, -0.34f - 0.05f * slideT);
+            glRotatef(22.0f + 16.0f * slideT, 1.0f, 0.0f, 0.0f);
             glScalef(1.12f, 0.92f, 0.65f);
             glutSolidSphere(0.145, 10, 8);
         glPopMatrix();
@@ -931,20 +1950,21 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
         // Pingente dourado da coleira
         glColor3f(0.98f, 0.82f, 0.24f);
         glPushMatrix();
-            glTranslatef(0.0f, 0.27f, -0.43f);
+            glTranslatef(0.0f, 0.27f - bodyDropY * 1.10f, -0.43f - 0.05f * slideT);
             glutSolidSphere(0.040, 8, 6);
         glPopMatrix();
 
-        // 3. Cabeca arredondada, topete (pompom), focinho, olhos e orelhas fofas
+        // 3. Cabeca arredondada (abaixa e estica o pescoco para frente no deslize mantendo o olhar na pista)
         glPushMatrix();
-            glTranslatef(0.0f, 0.48f, -0.43f);
+            glTranslatef(0.0f, 0.48f - 0.24f * slideT, -0.43f - 0.08f * slideT);
+            glRotatef(11.0f * slideT, 1.0f, 0.0f, 0.0f);
 
             // Cranio
             glColor3f(bodyR, bodyG, bodyB);
             glutSolidSphere(0.148, 12, 10);
 
             if (isPoodle) {
-                // Topete encaracolado caracteristico do Poodle (mantido dentro da AABB ~0.65m)
+                // Topete encaracolado caracteristico do Poodle (mantido dentro da AABB)
                 glColor3f(puffR, puffG, puffB);
                 glPushMatrix();
                     glTranslatef(0.0f, 0.105f, -0.005f);
@@ -978,13 +1998,15 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 glutSolidSphere(0.025, 8, 6);
             glPopMatrix();
 
-            // Orelhas caidas arredondadas (com volume duplo fofo para Poodle)
-            const float earExtra = dog.ducking ? 20.0f : (dog.grounded ? 0.0f : 15.0f);
+            // Orelhas caidas arredondadas: esvoacam para tras com o vento durante o deslize!
+            const float earExtra = (18.0f * slideT) + (dog.grounded ? 0.0f : 15.0f);
+            const float earWindPitch = -42.0f * slideT + 5.5f * slideT * std::sin(dog.slideElapsed * 28.0f);
             glColor3f(trimR, trimG, trimB);
             for (int side = -1; side <= 1; side += 2) {
                 const float s = static_cast<float>(side);
                 glPushMatrix();
                     glTranslatef(s * 0.140f, 0.015f, 0.015f);
+                    glRotatef(earWindPitch, 1.0f, 0.0f, 0.0f);
                     glRotatef(-s * (14.0f + earExtra + earBounce), 0.0f, 0.0f, 1.0f);
                     glPushMatrix();
                         glTranslatef(0.0f, -0.055f, 0.0f);
@@ -1000,7 +2022,7 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             }
         glPopMatrix();
 
-        // 4. Quatro patas ageis (com pompons nos tornozelos no proxy do Poodle)
+        // 4. Quatro patas ageis: no deslize esticam para frente e para tras rente ao chao ("sploot")!
         const float legPositions[4][3] = {
             {-0.115f, 0.21f, -0.24f},
             { 0.115f, 0.21f, -0.24f},
@@ -1009,11 +2031,22 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
         };
         const float legSign[4] = {1.0f, -1.0f, -1.0f, 1.0f};
         for (int i = 0; i < 4; ++i) {
-            const float angle = dog.grounded
+            const float runAngle = (dog.grounded || dog.heldByOwner)
                 ? (legSwing * legSign[i])
                 : ((i < 2) ? 35.0f : -35.0f);
+            const float slideLegAngle = (i < 2) ? 78.0f : -78.0f;
+            const float angle = lerp(runAngle, slideLegAngle, slideT);
+            const float sideSign = (i == 0 || i == 2) ? -1.0f : 1.0f;
+            const float splayRoll = sideSign * ((i < 2) ? 15.0f : 13.0f) * slideT;
+            const float legZShift = ((i < 2) ? -0.05f : 0.06f) * slideT;
+
             glPushMatrix();
-                glTranslatef(legPositions[i][0], legPositions[i][1], legPositions[i][2]);
+                glTranslatef(
+                    legPositions[i][0],
+                    legPositions[i][1] - 0.115f * slideT,
+                    legPositions[i][2] + legZShift
+                );
+                glRotatef(splayRoll, 0.0f, 0.0f, 1.0f);
                 glRotatef(angle, 1.0f, 0.0f, 0.0f);
 
                 glColor3f(trimR, trimG, trimB);
@@ -1032,11 +2065,11 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             glPopMatrix();
         }
 
-        // 5. Cauda animada na traseira (+Z) com pompom na ponta para o Poodle
+        // 5. Cauda animada na traseira (+Z): abaixa e esvoaca para tras durante o deslize
         glPushMatrix();
-            glTranslatef(0.0f, 0.36f, 0.40f);
+            glTranslatef(0.0f, 0.36f - bodyDropY, 0.40f + 0.04f * slideT);
             glRotatef(tailWag, 0.0f, 1.0f, 0.0f);
-            glRotatef(-40.0f, 1.0f, 0.0f, 0.0f);
+            glRotatef(lerp(-40.0f, 64.0f, slideT), 1.0f, 0.0f, 0.0f);
 
             glColor3f(trimR, trimG, trimB);
             glPushMatrix();
@@ -1051,6 +2084,11 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             glPopMatrix();
         glPopMatrix();
     glPopMatrix();
+
+    // Estrelinhas douradas girando sobre a cabeca apos impacto no Game Over (antes do colo)
+    if (dog.dizzyActive) {
+        drawDizzyStars(pos.x, pos.y + 0.76f, pos.z - 0.34f, dog.dizzyPhase, 0.23f);
+    }
 
     // Feedback visual flutuante acima do cachorro quando atraido por petisco
     if (dog.attracted) {
@@ -1132,12 +2170,16 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     // Reutiliza o mesmo drawDogProxy da partida (sem duplicar renderizacao)
     DogRenderState previewDog = game.dogRenderState();
     previewDog.position = Vec3(0.0f, 0.0f, 0.0f);
+    previewDog.supportShadowY = 0.0f;
+    previewDog.slopeDegrees = 0.0f;
     previewDog.verticalVelocity = 0.0f;
     previewDog.leanDegrees = 0.0f;
     previewDog.animPhase = 0.0f;
     previewDog.tailPhase = 0.55f;
     previewDog.grounded = true;
     previewDog.ducking = false;
+    previewDog.slideBlend = 0.0f;
+    previewDog.slideElapsed = 0.0f;
     previewDog.recovering = false;
     previewDog.penaltyTimer = 0.0f;
     previewDog.vulnerable = false;
@@ -1148,6 +2190,12 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     previewDog.attractedTimer = 0.0f;
     previewDog.escaping = false;
     previewDog.caught = false;
+    previewDog.heldByOwner = false;
+    previewDog.heldYawDegrees = 0.0f;
+    previewDog.heldRollDegrees = 0.0f;
+    previewDog.dizzyActive = false;
+    previewDog.dizzyPhase = 0.0f;
+    previewDog.stunnedRollDegrees = 0.0f;
 
     drawDogProxy(previewDog);
 
@@ -1162,44 +2210,82 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
 void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
     const Vec3& pos = owner.position;
 
-    const float shadowScale = clamp(1.0f - pos.y * 0.22f, 0.42f, 1.0f);
-    drawContactShadow(pos.x, pos.z, 0.40f * shadowScale, 0.40f * shadowScale);
+    const float rawSlide = (owner.pickupAnimActive || owner.defeatAnimActive) ? 0.0f : clamp(owner.slideBlend, 0.0f, 1.0f);
+    const float slideT = rawSlide * rawSlide * (3.0f - 2.0f * rawSlide);
+    const float defeatSitT = (owner.defeatAnimActive && owner.defeatSeated)
+        ? clamp(owner.defeatSitBlend, 0.0f, 1.0f)
+        : 0.0f;
 
-    // Indicadores visuais no solo quando a tutora e controlada pelo jogador
+    const float heightAboveSupport = (pos.y > owner.supportShadowY) ? (pos.y - owner.supportShadowY) : 0.0f;
+    const float shadowScale = clamp(1.0f - heightAboveSupport * 0.22f, 0.42f, 1.0f);
+    drawContactShadow(
+        pos.x,
+        pos.z,
+        0.40f * shadowScale * (1.0f + 0.20f * slideT + 0.18f * defeatSitT),
+        0.40f * shadowScale * (1.0f + 0.95f * slideT + 0.65f * defeatSitT),
+        owner.supportShadowY
+    );
+
+    if (owner.grounded && slideT > 0.15f) {
+        drawSlideDustEffect(pos.x, owner.supportShadowY, pos.z, slideT, owner.slideElapsed, 1.05f);
+    }
+    if (owner.boostedJump && owner.timeSinceLaunch < 0.48f) {
+        drawBoostLaunchEffect(pos.x, pos.y, pos.z, owner.timeSinceLaunch, 1.08f);
+    }
+    if (owner.grounded && owner.landingImpactTimer > 0.0f) {
+        drawLandingDustRing(pos.x, owner.supportShadowY, pos.z, owner.landingImpactTimer, 0.90f);
+    }
+
+    // Indicadores visuais na superficie de apoio quando a tutora e controlada pelo jogador
     if (owner.celebrating) {
-        drawGroundRing(pos.x, pos.z, 0.90f, 0.26f, 0.95f, 0.54f, 0.82f);
+        drawGroundRing(pos.x, pos.z, 0.90f, 0.26f, 0.95f, 0.54f, 0.82f, owner.supportShadowY);
     } else if (owner.vulnerable) {
         const float pulse = 0.45f + 0.35f * std::sin(owner.vulnerabilityTimer * 10.0f);
-        drawGroundRing(pos.x, pos.z, 0.82f, 0.98f, 0.48f, 0.16f, pulse);
+        drawGroundRing(pos.x, pos.z, 0.82f, 0.98f, 0.48f, 0.16f, pulse, owner.supportShadowY);
     } else if (owner.recoveryFeedbackTimer > 0.0f) {
-        drawGroundRing(pos.x, pos.z, 0.82f, 0.25f, 0.92f, 0.55f, 0.55f);
+        drawGroundRing(pos.x, pos.z, 0.82f, 0.25f, 0.92f, 0.55f, 0.55f, owner.supportShadowY);
     }
 
     const float stride = std::sin(owner.animPhase);
-    const float bobY = (owner.capturing || owner.sliding || !owner.grounded || owner.celebrating)
+    const float runBob = (owner.capturing || !owner.grounded || owner.celebrating ||
+                          owner.defeatAnimActive ||
+                          (owner.pickupAnimActive && !owner.approaching))
         ? 0.0f
         : (0.05f * std::fabs(stride));
+    const float slideSkim = (owner.grounded && slideT > 0.1f)
+        ? (0.008f * slideT * std::sin(owner.slideElapsed * 34.0f))
+        : 0.0f;
+    const float bobY = runBob * (1.0f - slideT) + slideSkim;
+
     const float strideAmp = owner.approaching ? 40.0f :
                             owner.recovering ? 18.0f :
                             (owner.capturing || owner.celebrating) ? 8.0f : 32.0f;
     const float limbAngle = owner.grounded ? (strideAmp * stride) : 26.0f;
 
-    // Postura de deslizamento abaixado coerente com altura AABB de 0.92m (1.72 * 0.535 ~ 0.92m)
-    const float scaleY = owner.sliding ? 0.53f : 1.0f;
-    const float scaleZ = owner.sliding ? 1.25f : 1.0f;
-
-    float forwardLean = -6.0f;
-    if (owner.celebrating) {
-        forwardLean = 6.0f;
+    float baseLean = -6.0f;
+    if (owner.defeatAnimActive) {
+        baseLean = owner.defeatBendDegrees;
+    } else if (owner.pickupAnimActive) {
+        baseLean = owner.pickupBendDegrees;
+    } else if (owner.celebrating) {
+        baseLean = 6.0f;
     } else if (owner.capturing) {
-        forwardLean = -26.0f;
-    } else if (owner.sliding) {
-        forwardLean = 18.0f; // tronco reclinado no deslizamento
+        baseLean = -26.0f;
     } else if (owner.approaching) {
-        forwardLean = -15.0f;
+        baseLean = -15.0f;
     } else if (owner.recovering) {
-        forwardLean = 14.0f;
+        baseLean = 14.0f;
     }
+    // Ao subir rampas, inclina levemente o tronco para frente (corrida em aclive)
+    if (!owner.pickupAnimActive && !owner.defeatAnimActive && owner.grounded && std::fabs(owner.slopeDegrees) > 1.0f) {
+        baseLean -= clamp(owner.slopeDegrees * 0.45f, -12.0f, 12.0f) * (1.0f - slideT);
+    }
+
+    // Deslizamento articulado (baseball/parkour slide): tronco reclinado +52 deg sem achatamento vertical,
+    // mantendo topo da cabeca em ~0.87m (< 0.92m da AABB e abaixo da barreira de 1.15m)
+    const float forwardLean = (owner.pickupAnimActive || owner.defeatAnimActive) ? baseLean : lerp(baseLean, 52.0f, slideT);
+    const float slideYaw = -16.0f * slideT;
+    const float slideRoll = -6.0f * slideT;
 
     const float stumbleRoll = owner.recovering
         ? (12.0f * std::sin(owner.recoverTimer * 20.0f))
@@ -1210,39 +2296,114 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
     const float sweaterG = recoverFlash ? 0.72f : (owner.approaching ? 0.34f : 0.46f);
     const float sweaterB = recoverFlash ? 0.26f : (owner.approaching ? 0.30f : 0.38f);
 
+    const float crouchDrop = (owner.pickupAnimActive || (owner.defeatAnimActive && !owner.defeatSeated))
+        ? owner.pickupCrouchY
+        : 0.0f;
+    const float legHeightScale = clamp(1.0f - crouchDrop * 0.95f, 0.72f, 1.0f);
+    float hipY = lerp(0.78f, 0.21f, slideT);
+    if (owner.defeatAnimActive) {
+        hipY = owner.defeatSeated ? lerp(0.78f, 0.20f, defeatSitT) : (0.78f - crouchDrop);
+    } else if (owner.pickupAnimActive) {
+        hipY = 0.78f - crouchDrop;
+    }
+
     glPushMatrix();
         glTranslatef(pos.x, pos.y + bobY, pos.z);
-        glRotatef(owner.leanDegrees + stumbleRoll, 0.0f, 0.0f, 1.0f);
-        glScalef(1.0f, scaleY, scaleZ);
+        glRotatef(owner.leanDegrees + stumbleRoll + slideRoll, 0.0f, 0.0f, 1.0f);
+        if (!owner.pickupAnimActive && !owner.defeatAnimActive && owner.grounded && slideT > 0.01f && std::fabs(owner.slopeDegrees) > 0.5f) {
+            glRotatef(clamp(owner.slopeDegrees, -24.0f, 24.0f) * slideT, 1.0f, 0.0f, 0.0f);
+        }
+        glRotatef(slideYaw, 0.0f, 1.0f, 0.0f);
 
-        // 1. Pernas (jeans azul + tenis claro)
+        // Quadril / cintura em jeans para manter emenda continua entre tronco reclinado e pernas
+        glColor3f(0.22f, 0.35f, 0.58f);
+        glPushMatrix();
+            glTranslatef(0.0f, hipY + 0.02f, 0.0f);
+            glScalef(1.0f, 0.72f, 0.78f);
+            glutSolidSphere(0.22, 10, 8);
+        glPopMatrix();
+
+        // 1. Pernas articuladas em 2 segmentos (coxa + joelho + canela + tenis):
+        //    no deslize, perna direita estende rente ao asfalto (-Z) e perna esquerda dobra dobrada em figura-4;
+        //    no Game Over por colisao, ambas sentam estendidas a frente em V com joelhos leves
         for (int side = -1; side <= 1; side += 2) {
             const float xOff = 0.12f * static_cast<float>(side);
-            const float angle = owner.sliding
-                ? ((side < 0) ? -48.0f : 28.0f)
-                : (limbAngle * static_cast<float>(side));
+            const bool pickupIdleLegs = (owner.pickupAnimActive && !owner.approaching);
+            const float runHipPitch = pickupIdleLegs ? 0.0f : (limbAngle * static_cast<float>(side));
+
+            float runKneeBend = 0.0f;
+            if (!pickupIdleLegs) {
+                if (!owner.grounded) {
+                    runKneeBend = 26.0f;
+                } else if (runHipPitch < 0.0f) {
+                    runKneeBend = clamp(-runHipPitch * 0.85f, 0.0f, 38.0f);
+                } else {
+                    runKneeBend = clamp(runHipPitch * 0.28f, 0.0f, 14.0f);
+                }
+            }
+
+            float hipPitch = 0.0f;
+            float hipRoll = 0.0f;
+            float kneeBend = 0.0f;
+            if (owner.defeatAnimActive) {
+                if (owner.defeatSeated) {
+                    hipPitch = lerp(0.0f, 87.0f, defeatSitT);
+                    hipRoll = lerp(0.0f, 15.0f * static_cast<float>(side), defeatSitT);
+                    kneeBend = lerp(0.0f, 8.0f, defeatSitT);
+                } else {
+                    hipPitch = 0.0f;
+                    hipRoll = 4.0f * static_cast<float>(side);
+                    kneeBend = (crouchDrop > 0.02f) ? 14.0f : 0.0f;
+                }
+            } else {
+                const float slideHipPitch = (side > 0) ? 85.0f : 62.0f;
+                const float slideHipRoll = (side > 0) ? 5.0f : -42.0f;
+                const float slideKneeBend = (side > 0) ? 10.0f : 104.0f;
+
+                hipPitch = lerp(runHipPitch, slideHipPitch, slideT);
+                hipRoll = lerp(0.0f, slideHipRoll, slideT);
+                kneeBend = lerp(runKneeBend, slideKneeBend, slideT);
+            }
 
             glPushMatrix();
-                glTranslatef(xOff, 0.78f, 0.0f);
-                glRotatef(angle, 1.0f, 0.0f, 0.0f);
+                glTranslatef(xOff, hipY, 0.0f);
+                glRotatef(hipRoll, 0.0f, 0.0f, 1.0f);
+                glRotatef(hipPitch, 1.0f, 0.0f, 0.0f);
+                glScalef(1.0f, legHeightScale, 1.0f);
 
+                // Coxa (jeans azul)
                 glColor3f(0.24f, 0.38f, 0.62f);
                 glPushMatrix();
-                    glTranslatef(0.0f, -0.35f, 0.0f);
-                    drawBox(0.16f, 0.68f, 0.18f);
+                    glTranslatef(0.0f, -0.18f, 0.0f);
+                    drawBox(0.165f, 0.36f, 0.185f);
                 glPopMatrix();
 
-                glColor3f(0.95f, 0.94f, 0.90f);
+                // Articulacao do joelho + canela + tenis
                 glPushMatrix();
-                    glTranslatef(0.0f, -0.72f, -0.04f);
-                    drawBox(0.17f, 0.12f, 0.26f);
+                    glTranslatef(0.0f, -0.36f, 0.0f);
+                    glutSolidSphere(0.082, 8, 6);
+                    glRotatef(-kneeBend, 1.0f, 0.0f, 0.0f);
+
+                    glColor3f(0.22f, 0.36f, 0.60f);
+                    glPushMatrix();
+                        glTranslatef(0.0f, -0.17f, 0.0f);
+                        drawBox(0.155f, 0.34f, 0.175f);
+                    glPopMatrix();
+
+                    // Tenis claro
+                    glColor3f(0.95f, 0.94f, 0.90f);
+                    glPushMatrix();
+                        glTranslatef(0.0f, -0.36f, -0.04f);
+                        drawBox(0.17f, 0.12f, 0.26f);
+                    glPopMatrix();
                 glPopMatrix();
             glPopMatrix();
         }
 
-        // Tronco, bracos e cabeca com postura coerente
+        // Tronco, bracos e cabeca com postura articulada coerente
         glPushMatrix();
-            glTranslatef(0.0f, 0.78f, 0.0f);
+            glTranslatef(0.0f, hipY, 0.0f);
+            glRotatef(owner.pickupAnimActive ? owner.pickupSwayDegrees : 0.0f, 0.0f, 0.0f, 1.0f);
             glRotatef(forwardLean, 1.0f, 0.0f, 0.0f);
             glTranslatef(0.0f, -0.78f, 0.0f);
 
@@ -1253,23 +2414,54 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 drawBox(0.46f, 0.60f, 0.28f);
             glPopMatrix();
 
-            // 3. Bracos articulados
+            // 3. Bracos articulados em 2 segmentos (ombro + cotovelo + mao)
             for (int side = -1; side <= 1; side += 2) {
                 const float xOff = 0.31f * static_cast<float>(side);
-                float armPitch = -limbAngle * static_cast<float>(side);
-                float armSpread = 0.0f;
+                float runArmPitch = -limbAngle * static_cast<float>(side);
+                float runArmSpread = 0.0f;
+                float runElbowFlex = 14.0f;
 
-                if (owner.celebrating) {
-                    armPitch = 148.0f; // bracos erguidos comemorando o resgate!
-                    armSpread = 22.0f * static_cast<float>(side);
+                if (owner.defeatAnimActive) {
+                    runArmPitch = owner.defeatArmPitch;
+                    runArmSpread = owner.defeatArmSpread * static_cast<float>(side);
+                    runElbowFlex = owner.defeatElbowFlex;
+                } else if (owner.pickupAnimActive) {
+                    runArmPitch = owner.pickupArmPitch;
+                    if (owner.approaching) {
+                        runArmPitch += -limbAngle * 0.55f * static_cast<float>(side);
+                    }
+                    runArmSpread = -owner.pickupArmHug * static_cast<float>(side);
+                    runElbowFlex = 0.0f;
+                } else if (owner.celebrating) {
+                    runArmPitch = 148.0f;
+                    runArmSpread = 22.0f * static_cast<float>(side);
+                    runElbowFlex = 0.0f;
                 } else if (owner.capturing) {
-                    armPitch = 74.0f;  // ambos os bracos estendidos para frente (-Z)
+                    runArmPitch = 74.0f;
+                    runElbowFlex = 12.0f;
                 } else if (owner.recovering) {
-                    armPitch = 28.0f;
-                    armSpread = 38.0f * static_cast<float>(side);
+                    runArmPitch = 28.0f;
+                    runArmSpread = 38.0f * static_cast<float>(side);
+                    runElbowFlex = 24.0f;
                 } else if (owner.approaching) {
-                    armPitch = 24.0f - limbAngle * 0.75f * static_cast<float>(side);
+                    runArmPitch = 24.0f - limbAngle * 0.75f * static_cast<float>(side);
+                    runElbowFlex = 22.0f;
+                } else if (owner.boostedJump) {
+                    // Postura atletica erguida durante salto impulsionado por trampolim
+                    runArmPitch = 128.0f;
+                    runArmSpread = 22.0f * static_cast<float>(side);
+                    runElbowFlex = 18.0f;
                 }
+
+                // Bracos no deslize: direito a frente para equilibrio, esquerdo baixo apoiando perto do chao
+                const float slideArmPitch = (side > 0) ? 66.0f : -18.0f;
+                const float slideArmSpread = (side > 0) ? 26.0f : -32.0f;
+                const float slideElbowFlex = (side > 0) ? 24.0f : 26.0f;
+
+                const bool lockPoseArms = (owner.pickupAnimActive || owner.defeatAnimActive);
+                const float armPitch = lockPoseArms ? runArmPitch : lerp(runArmPitch, slideArmPitch, slideT);
+                const float armSpread = lockPoseArms ? runArmSpread : lerp(runArmSpread, slideArmSpread, slideT);
+                const float elbowFlex = lockPoseArms ? runElbowFlex : lerp(runElbowFlex, slideElbowFlex, slideT);
 
                 glPushMatrix();
                     glTranslatef(xOff, 1.32f, 0.0f);
@@ -1278,22 +2470,39 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
 
                     glColor3f(sweaterR * 0.95f, sweaterG * 0.92f, sweaterB * 0.92f);
                     glPushMatrix();
-                        glTranslatef(0.0f, -0.24f, 0.0f);
-                        drawBox(0.13f, 0.46f, 0.14f);
+                        glTranslatef(0.0f, -0.12f, 0.0f);
+                        drawBox(0.13f, 0.24f, 0.14f);
                     glPopMatrix();
 
-                    glColor3f(0.96f, 0.80f, 0.68f);
                     glPushMatrix();
-                        glTranslatef(0.0f, -0.50f, 0.0f);
-                        glutSolidSphere(0.065, 8, 6);
+                        glTranslatef(0.0f, -0.24f, 0.0f);
+                        glRotatef(elbowFlex, 1.0f, 0.0f, 0.0f);
+
+                        glPushMatrix();
+                            glTranslatef(0.0f, -0.115f, 0.0f);
+                            drawBox(0.122f, 0.23f, 0.132f);
+                        glPopMatrix();
+
+                        glColor3f(0.96f, 0.80f, 0.68f);
+                        glPushMatrix();
+                            glTranslatef(0.0f, -0.26f, 0.0f);
+                            glutSolidSphere(0.065, 8, 6);
+                        glPopMatrix();
                     glPopMatrix();
                 glPopMatrix();
             }
 
-            // 4. Cabeca e coque
+            // 4. Cabeca e coque: contrapitch no deslize ou balanco tonto/desanimado no Game Over
             glColor3f(0.96f, 0.80f, 0.68f);
             glPushMatrix();
                 glTranslatef(0.0f, 1.56f, 0.0f);
+                if (owner.defeatAnimActive) {
+                    glRotatef(owner.defeatHeadYaw, 0.0f, 1.0f, 0.0f);
+                    glRotatef(owner.defeatHeadPitch, 1.0f, 0.0f, 0.0f);
+                } else {
+                    glRotatef(-38.0f * slideT, 1.0f, 0.0f, 0.0f);
+                    glRotatef(14.0f * slideT, 0.0f, 1.0f, 0.0f);
+                }
                 glutSolidSphere(0.18, 12, 10);
 
                 glColor3f(0.30f, 0.18f, 0.12f);
@@ -1302,15 +2511,20 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                     glutSolidSphere(0.175, 10, 8);
                 glPopMatrix();
                 glPushMatrix();
-                    glTranslatef(0.0f, 0.08f, 0.19f);
+                    glTranslatef(0.0f, 0.08f + 0.014f * slideT * std::sin(owner.slideElapsed * 22.0f), 0.19f);
                     glutSolidSphere(0.095, 8, 6);
                 glPopMatrix();
             glPopMatrix();
         glPopMatrix();
     glPopMatrix();
+
+    // Estrelinhas douradas girando acima da cabeca da tutora no tombo de Game Over
+    if (owner.dizzyActive) {
+        drawDizzyStars(pos.x, pos.y + hipY + 1.04f, pos.z - 0.08f, owner.dizzyPhase, 0.30f);
+    }
 }
 
-void Renderer::drawGroundRing(float x, float z, float radius, float r, float g, float b, float a) const {
+void Renderer::drawGroundRing(float x, float z, float radius, float r, float g, float b, float a, float surfaceY) const {
     glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
     glDisable(GL_LIGHTING);
     glEnable(GL_BLEND);
@@ -1318,36 +2532,240 @@ void Renderer::drawGroundRing(float x, float z, float radius, float r, float g, 
     glColor4f(r, g, b, a);
     glLineWidth(2.4f);
 
+    const float y = surfaceY + 0.030f;
     const int slices = 24;
     glBegin(GL_LINE_LOOP);
         for (int i = 0; i < slices; ++i) {
             const float angle = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(slices);
-            glVertex3f(x + std::cos(angle) * radius, 0.03f, z + std::sin(angle) * radius);
+            glVertex3f(x + std::cos(angle) * radius, y, z + std::sin(angle) * radius);
         }
     glEnd();
 
     glPopAttrib();
 }
 
-void Renderer::drawContactShadow(float x, float z, float radiusX, float radiusZ) const {
+void Renderer::drawContactShadow(float x, float z, float radiusX, float radiusZ, float surfaceY) const {
     glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
     glDisable(GL_LIGHTING);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glColor4f(0.06f, 0.07f, 0.10f, 0.34f);
 
+    const float y = surfaceY + 0.022f;
     const int slices = 16;
     glBegin(GL_TRIANGLE_FAN);
-        glVertex3f(x, 0.022f, z);
+        glVertex3f(x, y, z);
         for (int i = 0; i <= slices; ++i) {
             const float angle = -2.0f * kPi * static_cast<float>(i) / static_cast<float>(slices);
             glVertex3f(
                 x + std::cos(angle) * radiusX,
-                0.022f,
+                y,
                 z + std::sin(angle) * radiusZ
             );
         }
     glEnd();
+
+    glPopAttrib();
+}
+
+void Renderer::drawSlideDustEffect(
+    float x,
+    float surfaceY,
+    float z,
+    float slideBlend,
+    float slideElapsed,
+    float scale
+) const {
+    const float intensity = clamp(slideBlend, 0.0f, 1.0f);
+    if (intensity <= 0.05f) {
+        return;
+    }
+
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+
+    // 1. Duas marcas sutis de arrasto no asfalto/plataforma atras do personagem
+    const float streakY = surfaceY + 0.025f;
+    const float streakZFront = z + 0.04f;
+    const float streakZBack = z + 1.15f * scale * intensity;
+    const float halfSpread = 0.17f * scale;
+    const float halfWidth = 0.042f * scale;
+
+    glBegin(GL_QUADS);
+    for (int side = -1; side <= 1; side += 2) {
+        const float sx = x + static_cast<float>(side) * halfSpread;
+        glColor4f(0.86f, 0.82f, 0.74f, 0.26f * intensity);
+        glVertex3f(sx - halfWidth, streakY, streakZFront);
+        glVertex3f(sx + halfWidth, streakY, streakZFront);
+        glColor4f(0.86f, 0.82f, 0.74f, 0.0f);
+        glVertex3f(sx + halfWidth * 1.45f, streakY, streakZBack);
+        glVertex3f(sx - halfWidth * 1.45f, streakY, streakZBack);
+    }
+    glEnd();
+
+    // 2. Nuvens fofas de poeira cartoon que surgem, crescem e dissipam atras do deslize
+    const int kPuffCount = 6;
+    for (int i = 0; i < kPuffCount; ++i) {
+        const float rawPhase = slideElapsed * 2.75f + static_cast<float>(i) / static_cast<float>(kPuffCount);
+        const float phase = rawPhase - std::floor(rawPhase);
+        const float sideSign = ((i % 2) == 0) ? -1.0f : 1.0f;
+        const float puffX = x + sideSign * (0.14f + 0.24f * phase) * scale;
+        const float puffY = surfaceY + (0.055f + 0.30f * phase) * scale;
+        const float puffZ = z + (0.16f + 1.38f * phase) * scale;
+        const float puffRadius = (0.055f + 0.115f * std::sin(phase * kPi)) * scale * intensity;
+        const float puffAlpha = 0.50f * (1.0f - phase) * intensity;
+
+        if (puffRadius > 0.01f && puffAlpha > 0.01f) {
+            glColor4f(0.95f, 0.91f, 0.83f, puffAlpha);
+            glPushMatrix();
+                glTranslatef(puffX, puffY, puffZ);
+                glScalef(1.15f, 0.82f, 1.15f);
+                glutSolidSphere(static_cast<double>(puffRadius), 8, 6);
+            glPopMatrix();
+        }
+    }
+
+    glPopAttrib();
+}
+
+void Renderer::drawBoostLaunchEffect(
+    float x,
+    float y,
+    float z,
+    float timeSinceLaunch,
+    float scale
+) const {
+    const float u = clamp(timeSinceLaunch / 0.48f, 0.0f, 1.0f);
+    const float alpha = (1.0f - u) * 0.85f;
+    if (alpha <= 0.02f) {
+        return;
+    }
+
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_LINE_BIT);
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+
+    // 1. Anel de impulso expandindo abaixo do personagem no momento do lancamento
+    const float ringRadius = (0.35f + u * 0.85f) * scale;
+    const float ringY = (y - 0.12f > 0.05f) ? (y - 0.12f) : 0.05f;
+    glLineWidth(2.6f);
+    glColor4f(0.24f, 0.96f, 0.98f, alpha);
+    glBegin(GL_LINE_LOOP);
+    const int segs = 18;
+    for (int i = 0; i < segs; ++i) {
+        const float a = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(segs);
+        glVertex3f(x + std::cos(a) * ringRadius, ringY, z + std::sin(a) * ringRadius);
+    }
+    glEnd();
+
+    // 2. Linhas de movimento verticais + 5 estrelinhas douradas acompanhando a subida
+    glLineWidth(2.0f);
+    glBegin(GL_LINES);
+    for (int i = 0; i < 4; ++i) {
+        const float a = static_cast<float>(i) * (0.5f * kPi) + 0.35f;
+        const float rx = x + std::cos(a) * 0.42f * scale;
+        const float rz = z + std::sin(a) * 0.42f * scale;
+        glColor4f(1.0f, 0.90f, 0.30f, alpha);
+        glVertex3f(rx, y + 0.18f, rz);
+        glColor4f(0.24f, 0.96f, 0.98f, 0.0f);
+        glVertex3f(rx, y - 0.65f * scale, rz + 0.18f);
+    }
+    glEnd();
+
+    for (int i = 0; i < 5; ++i) {
+        const float a = static_cast<float>(i) * (2.0f * kPi / 5.0f) + u * 4.5f;
+        const float dist = (0.28f + 0.55f * u) * scale;
+        const float sx = x + std::cos(a) * dist;
+        const float sy = y - 0.10f + 0.25f * std::sin(u * kPi);
+        const float sz = z + std::sin(a) * dist;
+        const float starS = 0.065f * (1.0f - u * 0.55f) * scale;
+        glColor4f(1.0f, 0.88f, 0.24f, alpha);
+        glPushMatrix();
+            glTranslatef(sx, sy, sz);
+            glRotatef(u * 240.0f, 0.0f, 1.0f, 0.0f);
+            glScalef(starS, starS, starS * 0.5f);
+            glutSolidOctahedron();
+        glPopMatrix();
+    }
+
+    glPopAttrib();
+}
+
+void Renderer::drawLandingDustRing(
+    float x,
+    float surfaceY,
+    float z,
+    float impactTimer,
+    float scale
+) const {
+    const float u = 1.0f - clamp(impactTimer / config::kLandingImpactAnimDuration, 0.0f, 1.0f);
+    const float alpha = (1.0f - u) * 0.58f;
+    if (alpha <= 0.02f) {
+        return;
+    }
+
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+
+    const int puffs = 6;
+    for (int i = 0; i < puffs; ++i) {
+        const float a = static_cast<float>(i) * (2.0f * kPi / static_cast<float>(puffs));
+        const float r = (0.22f + 0.52f * u) * scale;
+        const float px = x + std::cos(a) * r;
+        const float py = surfaceY + 0.05f + 0.12f * u;
+        const float pz = z + std::sin(a) * r;
+        const float puffR = (0.08f + 0.06f * std::sin(u * kPi)) * scale;
+        glColor4f(0.95f, 0.91f, 0.82f, alpha);
+        glPushMatrix();
+            glTranslatef(px, py, pz);
+            glScalef(1.15f, 0.72f, 1.15f);
+            glutSolidSphere(static_cast<double>(puffR), 8, 6);
+        glPopMatrix();
+    }
+
+    glPopAttrib();
+}
+
+void Renderer::drawDizzyStars(float cx, float cy, float cz, float phase, float radius) const {
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
+    glDisable(GL_LIGHTING);
+
+    const int kStarCount = 3;
+    for (int i = 0; i < kStarCount; ++i) {
+        const float angle = phase + static_cast<float>(i) * (2.0f * kPi / static_cast<float>(kStarCount));
+        const float sx = cx + std::cos(angle) * radius;
+        const float sy = cy + 0.04f * std::sin(angle * 2.0f + phase);
+        const float sz = cz + std::sin(angle) * radius;
+        const float spin = phase * 95.0f + static_cast<float>(i) * 120.0f;
+
+        glPushMatrix();
+            glTranslatef(sx, sy, sz);
+            glRotatef(spin, 0.0f, 1.0f, 0.0f);
+            glRotatef(25.0f, 1.0f, 0.0f, 0.0f);
+
+            glColor3f(1.0f, 0.86f, 0.20f);
+            glPushMatrix();
+                glScalef(0.068f, 0.068f, 0.022f);
+                glutSolidOctahedron();
+            glPopMatrix();
+
+            glColor3f(1.0f, 0.98f, 0.78f);
+            glPushMatrix();
+                glRotatef(45.0f, 0.0f, 0.0f, 1.0f);
+                glScalef(0.048f, 0.048f, 0.032f);
+                glutSolidOctahedron();
+            glPopMatrix();
+        glPopMatrix();
+    }
 
     glPopAttrib();
 }
@@ -1362,7 +2780,7 @@ void Renderer::drawDebugOverlay3D(const Game& game) const {
     drawWireframeAABB(game.dogBounds(), 0.10f, 0.95f, 0.95f);
     drawWireframeAABB(game.ownerBounds(), 1.00f, 0.85f, 0.15f);
 
-    // 2. AABBs de obstaculos (cor por tipo) e biscoitos nao coletados
+    // 2. AABBs de obstaculos (cor por tipo), superficies transitaveis e biscoitos nao coletados
     const World& world = game.world();
     const int count = world.segmentCount();
     for (int i = 0; i < count; ++i) {
@@ -1382,17 +2800,111 @@ void Renderer::drawDebugOverlay3D(const Game& game) const {
                 case ObstacleType::NarrowPassage:
                     drawWireframeAABB(obs.bounds, 0.95f, 0.30f, 0.95f);
                     break;
+                case ObstacleType::WalkableVehicle:
+                    drawWireframeAABB(obs.bounds, 0.30f, 0.76f, 1.00f);
+                    break;
+                case ObstacleType::HighWall:
+                    drawWireframeAABB(obs.bounds, 1.00f, 0.16f, 0.42f);
+                    break;
                 default:
                     drawWireframeAABB(obs.bounds, 1.0f, 1.0f, 1.0f);
                     break;
             }
         }
+
+        // 2b. Superficies transitaveis (plataformas em verde-limao; rampas em ciano + vetor normal amarelo)
+        for (std::size_t s = 0; s < seg.surfaces.size(); ++s) {
+            const WalkableSurface& surf = seg.surfaces[s];
+            if (!surf.active) {
+                continue;
+            }
+            const float yB = surf.startHeight + 0.03f;
+            const float yF = surf.endHeight + 0.03f;
+            if (surf.type == SurfaceType::Ramp) {
+                glColor3f(0.18f, 0.96f, 0.96f);
+            } else {
+                glColor3f(0.36f, 1.00f, 0.36f);
+            }
+            glBegin(GL_LINE_LOOP);
+                glVertex3f(surf.minX, yB, surf.zBack);
+                glVertex3f(surf.maxX, yB, surf.zBack);
+                glVertex3f(surf.maxX, yF, surf.zFront);
+                glVertex3f(surf.minX, yF, surf.zFront);
+            glEnd();
+
+            // Vetor normal e linha central para rampas inclinadas
+            if (surf.type == SurfaceType::Ramp) {
+                const float midX = 0.5f * (surf.minX + surf.maxX);
+                const float midZ = 0.5f * (surf.zFront + surf.zBack);
+                const float midY = 0.5f * (surf.startHeight + surf.endHeight) + 0.03f;
+                glColor3f(1.0f, 0.92f, 0.20f);
+                glBegin(GL_LINES);
+                    glVertex3f(midX, midY, midZ);
+                    glVertex3f(
+                        midX + surf.normal.x * 0.85f,
+                        midY + surf.normal.y * 0.85f,
+                        midZ + surf.normal.z * 0.85f
+                    );
+                glEnd();
+            }
+        }
+
         for (std::size_t b = 0; b < seg.biscuits.size(); ++b) {
             if (!seg.biscuits[b].collected) {
                 drawWireframeAABB(seg.biscuits[b].bounds, 1.0f, 0.92f, 0.30f);
             }
         }
+
+        // 2b2. Regiao ativa de trampolins (verde-limao) + curva balistica prevista + marcador de aterrissagem
+        const float previewSpeed = (game.player().longitudinalSpeed() > 1.0f)
+            ? game.player().longitudinalSpeed()
+            : config::kPlayerInitialSpeed;
+        for (std::size_t tIdx = 0; tIdx < seg.trampolines.size(); ++tIdx) {
+            const Trampoline& tramp = seg.trampolines[tIdx];
+            if (!tramp.active) {
+                continue;
+            }
+            drawWireframeAABB(tramp.activePadBounds, 0.76f, 1.0f, 0.14f);
+
+            const float launchZ = tramp.position.z + tramp.length * 0.48f;
+            const float launchY = tramp.padTopY();
+            const float flightT = SurfaceSystem::computeDiscreteFlightTime(
+                launchY, tramp.boostVelocity, config::kGravity, 0.0f
+            );
+            if (flightT > 0.1f) {
+                glColor3f(1.0f, 0.86f, 0.18f);
+                glBegin(GL_LINE_STRIP);
+                const int samples = 20;
+                for (int k = 0; k <= samples; ++k) {
+                    const float st = flightT * static_cast<float>(k) / static_cast<float>(samples);
+                    const float sy = SurfaceSystem::sampleBallisticHeight(launchY, tramp.boostVelocity, config::kGravity, st);
+                    const float sz = launchZ - previewSpeed * st;
+                    glVertex3f(tramp.position.x, (sy > 0.03f ? sy : 0.03f), sz);
+                }
+                glEnd();
+
+                // Marcador da regiao estimada de aterrissagem
+                const float landZ = launchZ - previewSpeed * flightT;
+                glColor3f(0.24f, 1.0f, 0.76f);
+                glBegin(GL_LINE_LOOP);
+                    glVertex3f(tramp.position.x - 0.55f, 0.05f, landZ - 0.55f);
+                    glVertex3f(tramp.position.x + 0.55f, 0.05f, landZ - 0.55f);
+                    glVertex3f(tramp.position.x + 0.55f, 0.05f, landZ + 0.55f);
+                    glVertex3f(tramp.position.x - 0.55f, 0.05f, landZ + 0.55f);
+                glEnd();
+            }
+        }
     }
+
+    // 2c. Marcador de ponto de contato nos pes do jogador e da IA
+    const Vec3& pPos = game.player().position();
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glBegin(GL_LINES);
+        glVertex3f(pPos.x - 0.28f, pPos.y + 0.03f, pPos.z);
+        glVertex3f(pPos.x + 0.28f, pPos.y + 0.03f, pPos.z);
+        glVertex3f(pPos.x, pPos.y + 0.03f, pPos.z - 0.28f);
+        glVertex3f(pPos.x, pPos.y + 0.03f, pPos.z + 0.28f);
+    glEnd();
 
     // 3. Divisas de segmentos e centros das 3 faixas
     const float roadHalfW = config::kRoadWidth * 0.5f;

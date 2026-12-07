@@ -20,6 +20,8 @@ highscore.dat
 rescue_record.dat
 backup_phase3_mvp/
 backup_phase3_1/
+backup_phase3_2/
+backup_phase3_3/
 
 # Logs e arquivos temporários
 *.log

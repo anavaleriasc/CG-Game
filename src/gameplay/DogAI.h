@@ -7,6 +7,7 @@
 #include "core/GameState.h"
 #include "gameplay/LaneNavigation.h"
 #include "gameplay/Player.h"
+#include "gameplay/WalkableSurface.h"
 #include "gameplay/World.h"
 #include "math/MathTypes.h"
 
@@ -36,6 +37,14 @@ public:
     const Vec3& position() const { return position_; }
     const Vec3& previousPosition() const { return previousPosition_; }
     float longitudinalSpeed() const { return longitudinalSpeed_; }
+    float verticalVelocity() const { return verticalVelocity_; }
+    bool isGrounded() const { return grounded_; }
+    bool isBoostedJumping() const { return !grounded_ && boostedJump_; }
+    const SurfaceContact& surfaceContact() const { return surfaceContact_; }
+    std::uint64_t supportSurfaceId() const { return surfaceContact_.surfaceId; }
+    SurfaceType supportSurfaceType() const { return surfaceContact_.surfaceType; }
+    float supportHeight() const { return surfaceContact_.supportHeight; }
+    float supportSlopeDegrees() const { return surfaceContact_.slopeAngleRadians * kRadToDeg; }
     int currentLane() const { return currentLane_; }
     int targetLane() const { return targetLane_; }
     DogState state() const { return state_; }
@@ -82,11 +91,16 @@ private:
 
     void beginLaneTransition(int newTargetLane);
     void updateLateralMovement(float dt);
+    void updateVerticalPhysics(float dt, const World& world);
     bool checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBounds, World& world);
 
     Vec3 position_;
     Vec3 previousPosition_;
     float longitudinalSpeed_;
+    float verticalVelocity_;
+    bool grounded_;
+    bool boostedJump_;
+    SurfaceContact surfaceContact_;
 
     int currentLane_;
     int targetLane_;

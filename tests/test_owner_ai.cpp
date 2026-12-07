@@ -522,3 +522,58 @@ PAW_TEST(OwnerAI_ExcessiveDistanceGradualCatchupWithoutTeleport) {
     PAW_EXPECT_TRUE(finalGap < initialGap - 10.0f);
     PAW_EXPECT_TRUE(finalGap > 15.0f); // Nao teletransportou instantaneamente para perto do jogador
 }
+
+PAW_TEST(OwnerAI_ApproachesIntoCameraViewOnWeakCollisionAndRecedesAfterRecovery) {
+    paw::Game game("");
+    game.init(8150u);
+    game.startGame();
+    game.mutableWorldForTest().clearAllGameplayEntities();
+
+    // Posiciona a tutora mais distante (10m atras, fora da camera) e insere um cone leve
+    game.mutableOwnerForTest().setPositionAndSpeedForTest(
+        paw::Vec3(0.0f, 0.0f, 10.0f),
+        paw::config::kOwnerInitialSpeed
+    );
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
+        paw::World::createCanonicalObstacle(
+            8151u, paw::ObstacleType::LowJumpable, paw::ObstacleVisualStyle::Cone, 0, -3.0f
+        )
+    ));
+
+    bool ownerEnteredVisibleFrustum = false;
+    bool stayedVisibleAtMidVulnerability = false;
+    const float maxStepZ = paw::config::kOwnerAbsoluteMaxSpeed * paw::config::kFixedTimeStep + 1e-3f;
+
+    // 3.5 segundos apos inicio: apos a colisao leve, tutora se aproxima sem teletransporte
+    // e aparece claramente a frente da lente da camera 3a pessoa, sem capturar injustamente
+    for (int step = 0; step < 210; ++step) {
+        const float prevOwnerZ = game.owner().position().z;
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+        PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+        PAW_EXPECT_TRUE(std::fabs(game.owner().position().z - prevOwnerZ) <= maxStepZ);
+
+        // Verifica projecao geometrica real dentro do frustum vertical da camera 3a pessoa
+        const paw::Vec3& eye = game.camera().position();
+        const paw::Vec3& ownerPos = game.owner().position();
+        const float distFromEye = eye.z - ownerPos.z;
+        if (distFromEye > 2.2f && game.chaseDistance() <= 3.10f) {
+            ownerEnteredVisibleFrustum = true;
+            if (step >= 150) {
+                stayedVisibleAtMidVulnerability = true;
+            }
+        }
+        PAW_EXPECT_TRUE(game.chaseDistance() > paw::config::kCaptureDistance);
+    }
+
+    PAW_EXPECT_TRUE(ownerEnteredVisibleFrustum);
+    PAW_EXPECT_TRUE(stayedVisibleAtMidVulnerability);
+
+    // Avanca mais 6 segundos: vulnerabilidade de 5s expira e tutora volta a afastar-se gradualmente
+    for (int step = 0; step < 360; ++step) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+        PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    }
+    PAW_EXPECT_FALSE(game.player().isVulnerable());
+    PAW_EXPECT_EQ(game.owner().state(), paw::OwnerState::Chase);
+    PAW_EXPECT_TRUE(game.chaseDistance() > 3.5f);
+}

@@ -38,8 +38,16 @@ Player::Player()
       grounded_(true),
       jumping_(false),
       fastFalling_(false),
+      jumpOrigin_(JumpOrigin::None),
+      launchHeight_(0.0f),
+      appliedBoostImpulse_(0.0f),
+      timeSinceLaunch_(0.0f),
+      lastTrampolineId_(0),
+      landingImpactTimer_(0.0f),
       ducking_(false),
       duckTimer_(0.0f),
+      slideBlend_(0.0f),
+      slideElapsed_(0.0f),
       ceilingBlocked_(false),
       recovering_(false),
       penaltyTimer_(0.0f),
@@ -53,7 +61,8 @@ Player::Player()
       treatCooldownTimer_(0.0f),
       captureAnimTimer_(0.0f),
       animPhase_(0.0f),
-      tailPhase_(0.0f) {}
+      tailPhase_(0.0f),
+      surfaceContact_() {}
 
 void Player::configureProfile(CharacterType type, const config::CharacterProfile& profile) {
     characterType_ = type;
@@ -88,9 +97,17 @@ void Player::reset() {
     grounded_ = true;
     jumping_ = false;
     fastFalling_ = false;
+    jumpOrigin_ = JumpOrigin::None;
+    launchHeight_ = 0.0f;
+    appliedBoostImpulse_ = 0.0f;
+    timeSinceLaunch_ = 0.0f;
+    lastTrampolineId_ = 0;
+    landingImpactTimer_ = 0.0f;
 
     ducking_ = false;
     duckTimer_ = 0.0f;
+    slideBlend_ = 0.0f;
+    slideElapsed_ = 0.0f;
     ceilingBlocked_ = false;
 
     recovering_ = false;
@@ -109,6 +126,7 @@ void Player::reset() {
 
     animPhase_ = 0.0f;
     tailPhase_ = 0.0f;
+    surfaceContact_ = SurfaceContact();
 }
 
 bool Player::moveLeft() {
@@ -142,7 +160,49 @@ bool Player::jump() {
     grounded_ = false;
     jumping_ = true;
     fastFalling_ = false;
+    jumpOrigin_ = JumpOrigin::Normal;
     verticalVelocity_ = profile_.jumpInitialVelocity;
+    launchHeight_ = position_.y;
+    appliedBoostImpulse_ = verticalVelocity_;
+    timeSinceLaunch_ = 0.0f;
+    landingImpactTimer_ = 0.0f;
+    surfaceContact_.previousSurfaceId = surfaceContact_.surfaceId;
+    surfaceContact_.surfaceId = 0;
+    surfaceContact_.ownerObstacleId = 0;
+    surfaceContact_.grounded = false;
+    surfaceContact_.slopeAngleRadians = 0.0f;
+    surfaceContact_.contactType = ContactType::None;
+    return true;
+}
+
+bool Player::applyTrampolineLaunch(std::uint64_t trampolineId, float launchSurfaceY, float boostVelocity) {
+    if (trampolineId == 0 || !isFiniteFloat(boostVelocity) || boostVelocity <= 0.0f) {
+        return false;
+    }
+
+    // Encerra agachamento/deslizamento ou fast-fall e aplica impulso fisico vertical real
+    ducking_ = false;
+    duckTimer_ = 0.0f;
+    fastFalling_ = false;
+    grounded_ = false;
+    jumping_ = true;
+    jumpOrigin_ = JumpOrigin::Trampoline;
+
+    const float safeLaunchY = (launchSurfaceY > position_.y) ? launchSurfaceY : position_.y;
+    position_.y = safeLaunchY;
+    verticalVelocity_ = boostVelocity;
+    launchHeight_ = safeLaunchY;
+    appliedBoostImpulse_ = boostVelocity;
+    timeSinceLaunch_ = 0.0f;
+    lastTrampolineId_ = trampolineId;
+    landingImpactTimer_ = 0.0f;
+
+    surfaceContact_.previousSurfaceId = surfaceContact_.surfaceId;
+    surfaceContact_.surfaceId = 0;
+    surfaceContact_.ownerObstacleId = 0;
+    surfaceContact_.grounded = false;
+    surfaceContact_.slopeAngleRadians = 0.0f;
+    surfaceContact_.contactType = ContactType::TrampolineLaunch;
     return true;
 }
 
@@ -150,6 +210,9 @@ bool Player::startDuck() {
     // Agachamento / deslizamento separado do fast-fall: so ativa no solo
     if (!grounded_) {
         return false;
+    }
+    if (!ducking_) {
+        slideElapsed_ = 0.0f;
     }
     ducking_ = true;
     duckTimer_ = profile_.duckDuration;
@@ -259,6 +322,63 @@ void Player::update(float dt, float progressiveBaseSpeed, bool ceilingBlocked) {
     tailPhase_ += dt * (mischiefActive_ ? 18.0f : 10.0f);
 }
 
+void Player::update(float dt, float progressiveBaseSpeed, bool ceilingBlocked, const World& world) {
+    if (!isFiniteFloat(dt) || dt <= 0.0f) {
+        return;
+    }
+
+    previousPosition_ = position_;
+
+    updateTimers(dt, ceilingBlocked);
+    updateLongitudinalSpeed(progressiveBaseSpeed);
+
+    // Corrida automatica continua em -Z independente do FPS
+    position_.z -= longitudinalSpeed_ * dt;
+
+    updateLaneMovement(dt);
+    updateVerticalPhysicsWithWorld(dt, world);
+
+    const float animRate = (characterType_ == CharacterType::Owner)
+        ? 0.92f
+        : (mischiefActive_ ? 1.55f : 1.25f);
+    animPhase_ += dt * longitudinalSpeed_ * animRate;
+    tailPhase_ += dt * (mischiefActive_ ? 18.0f : 10.0f);
+}
+
+void Player::applyUndersideBump(float ceilingY) {
+    if (verticalVelocity_ > 0.0f) {
+        verticalVelocity_ = 0.0f;
+    }
+    const float maxFeetY = ceilingY - currentHeight() - 0.01f;
+    if (position_.y > maxFeetY && maxFeetY >= 0.0f) {
+        position_.y = maxFeetY;
+    }
+}
+
+void Player::applyLateralBounce(int safeLane, int bounceDirection, float wallX) {
+    const float minX = config::laneToWorldX(config::kMinLaneIndex);
+    const float maxX = config::laneToWorldX(config::kMaxLaneIndex);
+    const float clearance = profile_.halfWidth + 0.04f;
+
+    if (bounceDirection < 0) {
+        const float safeX = wallX - clearance;
+        if (position_.x > safeX) {
+            position_.x = safeX;
+        }
+    } else if (bounceDirection > 0) {
+        const float safeX = wallX + clearance;
+        if (position_.x < safeX) {
+            position_.x = safeX;
+        }
+    }
+
+    position_.x = clamp(position_.x, minX, maxX);
+    currentLane_ = worldXToNearestLane(position_.x);
+
+    const int clampedLane = clamp(safeLane, config::kMinLaneIndex, config::kMaxLaneIndex);
+    beginLaneTransition(clampedLane);
+}
+
 void Player::setPositionForTest(const Vec3& pos) {
     position_ = pos;
     previousPosition_ = pos;
@@ -270,12 +390,41 @@ void Player::setPositionForTest(const Vec3& pos) {
     laneTransitionElapsed_ = 0.0f;
     laneTransitionDuration_ = 0.0f;
     grounded_ = (pos.y <= kEpsilon);
+    surfaceContact_ = SurfaceContact();
     if (grounded_) {
         position_.y = 0.0f;
         verticalVelocity_ = 0.0f;
         jumping_ = false;
         fastFalling_ = false;
+        jumpOrigin_ = JumpOrigin::None;
+    } else {
+        surfaceContact_.grounded = false;
+        surfaceContact_.contactType = ContactType::None;
     }
+}
+
+void Player::setGroundedSupportForTest(const Vec3& pos, std::uint64_t surfaceId, SurfaceType surfaceType) {
+    position_ = pos;
+    previousPosition_ = pos;
+    const int nearest = worldXToNearestLane(pos.x);
+    currentLane_ = nearest;
+    targetLane_ = nearest;
+    laneStartX_ = pos.x;
+    laneTargetX_ = pos.x;
+    laneTransitionElapsed_ = 0.0f;
+    laneTransitionDuration_ = 0.0f;
+    grounded_ = true;
+    jumping_ = false;
+    fastFalling_ = false;
+    jumpOrigin_ = JumpOrigin::None;
+    verticalVelocity_ = 0.0f;
+    surfaceContact_ = SurfaceContact();
+    surfaceContact_.surfaceId = surfaceId;
+    surfaceContact_.previousSurfaceId = surfaceId;
+    surfaceContact_.surfaceType = surfaceType;
+    surfaceContact_.supportHeight = pos.y;
+    surfaceContact_.grounded = true;
+    surfaceContact_.contactType = ContactType::Support;
 }
 
 bool Player::isMischiefReady() const {
@@ -284,6 +433,13 @@ bool Player::isMischiefReady() const {
 
 float Player::currentHeight() const {
     return ducking_ ? profile_.duckHeight : profile_.normalHeight;
+}
+
+float Player::predictedApexY() const {
+    if (grounded_ || jumpOrigin_ == JumpOrigin::None) {
+        return position_.y;
+    }
+    return launchHeight_ + SurfaceSystem::computeDiscreteMaxJumpHeight(appliedBoostImpulse_, profile_.gravity);
 }
 
 AABB Player::bounds() const {
@@ -383,6 +539,7 @@ void Player::updateVerticalPhysics(float dt) {
         verticalVelocity_ = 0.0f;
         jumping_ = false;
         fastFalling_ = false;
+        surfaceContact_ = SurfaceContact();
         return;
     }
 
@@ -396,11 +553,74 @@ void Player::updateVerticalPhysics(float dt) {
         grounded_ = true;
         jumping_ = false;
         fastFalling_ = false;
+        if (jumpOrigin_ != JumpOrigin::None) {
+            landingImpactTimer_ = (jumpOrigin_ == JumpOrigin::Trampoline)
+                ? config::kLandingImpactAnimDuration
+                : (config::kLandingImpactAnimDuration * 0.65f);
+        }
+        jumpOrigin_ = JumpOrigin::None;
+        surfaceContact_ = SurfaceContact();
+        surfaceContact_.contactType = ContactType::Landing;
+    } else {
+        if (jumpOrigin_ != JumpOrigin::None) {
+            timeSinceLaunch_ += dt;
+        }
+        surfaceContact_.grounded = false;
+        surfaceContact_.contactType = ContactType::None;
+    }
+}
+
+void Player::updateVerticalPhysicsWithWorld(float dt, const World& world) {
+    const bool wasGrounded = grounded_;
+    const std::uint64_t prevSurfaceId = surfaceContact_.surfaceId;
+
+    if (!grounded_) {
+        const float gravityScale = fastFalling_ ? profile_.fastFallGravityScale : 1.0f;
+        verticalVelocity_ += profile_.gravity * gravityScale * dt;
+        position_.y += verticalVelocity_ * dt;
+    }
+
+    VerticalResolutionInput vInput;
+    vInput.previousPosition = previousPosition_;
+    vInput.tentativePosition = position_;
+    vInput.verticalVelocity = verticalVelocity_;
+    vInput.halfWidth = profile_.halfWidth;
+    vInput.halfLength = profile_.halfLength;
+    vInput.entityHeight = currentHeight();
+    vInput.wasGrounded = wasGrounded;
+    vInput.previousSurfaceId = prevSurfaceId;
+
+    const VerticalResolutionOutput vOut = SurfaceSystem::resolveVerticalMovement(world, vInput);
+
+    position_.y = vOut.resolvedY;
+    verticalVelocity_ = vOut.resolvedVerticalVelocity;
+    grounded_ = vOut.grounded;
+    surfaceContact_ = vOut.contact;
+
+    if (vOut.landedThisStep) {
+        landingImpactTimer_ = (jumpOrigin_ == JumpOrigin::Trampoline)
+            ? config::kLandingImpactAnimDuration
+            : (config::kLandingImpactAnimDuration * 0.65f);
+    }
+
+    if (grounded_) {
+        jumping_ = false;
+        fastFalling_ = false;
+        jumpOrigin_ = JumpOrigin::None;
+    } else if (jumpOrigin_ != JumpOrigin::None) {
+        timeSinceLaunch_ += dt;
     }
 }
 
 void Player::updateTimers(float dt, bool ceilingBlocked) {
     ceilingBlocked_ = ceilingBlocked;
+
+    if (landingImpactTimer_ > 0.0f) {
+        landingImpactTimer_ -= dt;
+        if (landingImpactTimer_ < 0.0f) {
+            landingImpactTimer_ = 0.0f;
+        }
+    }
 
     // Agachamento / deslizamento: permanece abaixado enquanto teto impedir erguer-se
     if (ducking_) {
@@ -412,6 +632,20 @@ void Player::updateTimers(float dt, bool ceilingBlocked) {
         }
         if (duckTimer_ <= 0.0f && !ceilingBlocked_) {
             ducking_ = false;
+        }
+    }
+
+    // Interpolacao visual suave do deslizamento (sem alterar altura fisica da AABB)
+    if (ducking_) {
+        slideBlend_ = clamp(slideBlend_ + dt / 0.085f, 0.0f, 1.0f);
+        slideElapsed_ += dt;
+    } else {
+        const float exitDuration = grounded_ ? 0.13f : 0.055f;
+        slideBlend_ = clamp(slideBlend_ - dt / exitDuration, 0.0f, 1.0f);
+        if (slideBlend_ > 0.001f) {
+            slideElapsed_ += dt;
+        } else {
+            slideElapsed_ = 0.0f;
         }
     }
 

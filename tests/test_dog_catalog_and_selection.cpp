@@ -511,3 +511,49 @@ PAW_TEST(Phase32_RegressionFullMatchesBothModesAndIndependentRecords) {
     std::remove(tmpEscapeFile.c_str());
     std::remove(tmpRescueFile.c_str());
 }
+
+// ============================================================================
+// 8. Navegacao direta de menu (mouse / ponteiro): setMenuSelectedOption e setModeSelectedOption
+// ============================================================================
+PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
+    paw::Game game("");
+    game.init(33090u);
+
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Menu);
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
+
+    // Selecao valida no Main e idempotencia
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(0));
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(2));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 2);
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(2));
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+
+    // Indices invalidos ou fora da tela nao alteram estado
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(-1));
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(4));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+    PAW_EXPECT_FALSE(game.setModeSelectedOption(1));
+    PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
+
+    // Fluxo ModeSelect -> DogSelect -> Playing via selecao direta
+    game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(0));
+    PAW_EXPECT_FALSE(game.setModeSelectedOption(-1));
+    PAW_EXPECT_FALSE(game.setModeSelectedOption(2));
+    PAW_EXPECT_TRUE(game.setModeSelectedOption(1));
+    PAW_EXPECT_EQ(game.modeSelectedOption(), 1);
+    PAW_EXPECT_FALSE(game.setModeSelectedOption(1));
+
+    game.confirmModeSelection();
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::DogSelect);
+    PAW_EXPECT_EQ(game.gameMode(), paw::GameMode::Rescue);
+    PAW_EXPECT_FALSE(game.setModeSelectedOption(0));
+
+    game.confirmDogSelection();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(1));
+    PAW_EXPECT_FALSE(game.setModeSelectedOption(0));
+}

@@ -411,3 +411,80 @@ PAW_TEST(Rescue_IndependentRecordsPreserveLegacyHighScoreAndBestTime) {
     std::remove(escapePath.c_str());
     std::remove(rescuePath.c_str());
 }
+
+PAW_TEST(Phase33_SmoothSlideAnimationBlendBothModesAndJumpCancel) {
+    // 1. Modo Resgate (Tutora): rampa suave de entrada/saida sem alterar altura fisica AABB
+    {
+        paw::Game game("");
+        game.init(33120u);
+        game.startGameWithSeed(paw::GameMode::Rescue, 33120u);
+        game.mutableWorldForTest().clearAllGameplayEntities();
+
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideBlend, 0.0f, 1e-5f);
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideElapsed, 0.0f, 1e-5f);
+
+        PAW_EXPECT_TRUE(game.duckOrFastFallPlayer());
+        PAW_EXPECT_TRUE(game.player().isDucking());
+        PAW_EXPECT_NEAR(game.player().currentHeight(), paw::config::kOwnerSlideHeight, 1e-5f);
+
+        // Apos 2 passos (~33ms): transicao parcial suave (0 < slideBlend < 1)
+        for (int i = 0; i < 2; ++i) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        const float midIn = game.ownerRenderState().slideBlend;
+        PAW_EXPECT_TRUE(midIn > 0.1f && midIn < 0.9f);
+        PAW_EXPECT_TRUE(game.ownerRenderState().slideElapsed > 0.02f);
+
+        // Apos 6 passos adicionais (~133ms total): atinge postura completa 1.0
+        for (int i = 0; i < 6; ++i) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideBlend, 1.0f, 1e-5f);
+        PAW_EXPECT_TRUE(game.ownerRenderState().sliding);
+
+        // Ao expirar o slide, ergue-se suavemente de volta ate 0.0
+        while (game.player().isDucking()) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        const float justEnded = game.ownerRenderState().slideBlend;
+        PAW_EXPECT_TRUE(justEnded > 0.2f && justEnded <= 1.0f);
+
+        for (int i = 0; i < 15; ++i) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideBlend, 0.0f, 1e-5f);
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideElapsed, 0.0f, 1e-5f);
+
+        // Cancelar slide com salto reduz slideBlend rapidamente
+        PAW_EXPECT_TRUE(game.duckOrFastFallPlayer());
+        for (int i = 0; i < 8; ++i) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideBlend, 1.0f, 1e-5f);
+        PAW_EXPECT_TRUE(game.jumpPlayer());
+        for (int i = 0; i < 5; ++i) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        PAW_EXPECT_NEAR(game.ownerRenderState().slideBlend, 0.0f, 1e-5f);
+    }
+
+    // 2. Modo Fuga (Poodle): DogRenderState recebe slideBlend e slideElapsed suaves e zera em reset
+    {
+        paw::Game game("");
+        game.init(33121u);
+        game.startGameWithSeed(paw::GameMode::Escape, 33121u);
+        game.mutableWorldForTest().clearAllGameplayEntities();
+
+        PAW_EXPECT_TRUE(game.duckOrFastFallPlayer());
+        PAW_EXPECT_NEAR(game.player().currentHeight(), paw::config::kPlayerDuckHeight, 1e-5f);
+        for (int i = 0; i < 8; ++i) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        PAW_EXPECT_NEAR(game.dogRenderState().slideBlend, 1.0f, 1e-5f);
+        PAW_EXPECT_TRUE(game.dogRenderState().slideElapsed > 0.10f);
+
+        game.reset();
+        PAW_EXPECT_NEAR(game.dogRenderState().slideBlend, 0.0f, 1e-5f);
+        PAW_EXPECT_NEAR(game.dogRenderState().slideElapsed, 0.0f, 1e-5f);
+    }
+}

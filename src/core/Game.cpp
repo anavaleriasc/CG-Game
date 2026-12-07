@@ -21,6 +21,319 @@ std::string resolveRescueRecordPath(
     return config::kRescueRecordFilePath;
 }
 
+float smoothstepCutscene(float t) {
+    const float u = clamp(t, 0.0f, 1.0f);
+    return u * u * (3.0f - 2.0f * u);
+}
+
+// Calcula os tempos da coreografia de 3 etapas da tutora pegando o cachorro no Game Over:
+// [0..tRun] corrida ate o cachorro -> [tRun..tScoop] abaixa e envolve -> [tScoop..tLift] ergue no colo -> balanco carinhoso
+void computePickupTimings(float startDistZ, float& outRunEnd, float& outScoopEnd, float& outLiftEnd) {
+    outRunEnd = (startDistZ <= 1.25f) ? 0.35f : 0.65f;
+    outScoopEnd = outRunEnd + 0.48f;
+    outLiftEnd = outScoopEnd + 0.62f;
+}
+
+// Aplica a coreografia visual da tutora pegando o cachorro no colo ao DogRenderState
+// (usada tanto no Game Over do Modo Fuga quanto na Vitoria do Modo Resgate, sem alterar posicoes logicas).
+void applyPickupCutsceneToDog(
+    const Vec3& dogPos,
+    float baseY,
+    float baseTailPhase,
+    const Vec3& ownerPos,
+    float animTime,
+    bool collisionImpact,
+    DogRenderState& st
+) {
+    const float recoilOffsetZ = collisionImpact ? 0.30f : 0.0f;
+    const float settledDogZ = dogPos.z + recoilOffsetZ;
+    const float startOwnerZ = clamp(ownerPos.z, settledDogZ + 0.78f, settledDogZ + 3.40f);
+    const float stopOwnerZ = settledDogZ + 0.56f;
+    float tRun = 0.65f;
+    float tScoop = 1.13f;
+    float tLift = 1.75f;
+    computePickupTimings(startOwnerZ - stopOwnerZ, tRun, tScoop, tLift);
+
+    st.ducking = false;
+    st.slideBlend = 0.0f;
+    st.slideElapsed = 0.0f;
+    st.recovering = false;
+    st.vulnerable = false;
+    st.mischiefActive = false;
+    st.attracted = false;
+    st.escaping = false;
+    st.leanDegrees = 0.0f;
+    st.slopeDegrees = 0.0f;
+    st.supportShadowY = baseY;
+    st.dizzyActive = false;
+    st.dizzyPhase = 0.0f;
+    st.stunnedRollDegrees = 0.0f;
+
+    const float settleU = smoothstepCutscene(animTime / 0.32f);
+    const float groundY = lerp(dogPos.y, baseY, settleU);
+
+    if (animTime < tScoop) {
+        const float bumpHopY = collisionImpact ? (0.16f * std::sin(settleU * kPi)) : 0.0f;
+        const float curZ = lerp(dogPos.z, settledDogZ, settleU);
+        st.position = Vec3(dogPos.x, groundY + bumpHopY, curZ);
+        st.grounded = (animTime >= 0.30f);
+        st.caught = !collisionImpact;
+        st.heldByOwner = false;
+        st.animPhase = 0.0f;
+        st.tailPhase = baseTailPhase + animTime * (collisionImpact ? 5.0f : 14.0f);
+        if (collisionImpact) {
+            const float wobbleFade = 1.0f - smoothstepCutscene((animTime - tRun) / 0.42f);
+            st.dizzyActive = (animTime >= 0.14f);
+            st.dizzyPhase = animTime * 5.2f;
+            st.stunnedRollDegrees = 10.0f * std::sin(animTime * 16.0f) * wobbleFade;
+        }
+    } else {
+        const float liftU = smoothstepCutscene((animTime - tScoop) / (tLift - tScoop));
+        const float holdTime = (animTime > tLift) ? (animTime - tLift) : 0.0f;
+        const float swayX = 0.035f * std::sin(holdTime * 3.0f) * liftU;
+        const float bobHoldY = 0.025f * std::sin(holdTime * 6.0f) * liftU;
+        const float heldY = baseY + 0.88f + bobHoldY;
+        const float heldZ = stopOwnerZ - 0.36f;
+
+        st.position = Vec3(
+            dogPos.x + swayX,
+            lerp(baseY, heldY, liftU),
+            lerp(settledDogZ, heldZ, liftU)
+        );
+        st.grounded = false;
+        st.caught = true;
+        st.heldByOwner = true;
+        st.heldYawDegrees = 82.0f * liftU;
+        st.heldRollDegrees = 6.0f * std::sin(holdTime * 3.0f) * liftU;
+        st.animPhase = animTime * 11.0f;
+        st.tailPhase = baseTailPhase + animTime * 20.0f;
+    }
+}
+
+void applyPickupCutsceneToOwner(
+    const Vec3& dogPos,
+    float baseY,
+    const Vec3& ownerPos,
+    float baseOwnerAnimPhase,
+    float animTime,
+    bool collisionImpact,
+    OwnerRenderState& st
+) {
+    const float recoilOffsetZ = collisionImpact ? 0.30f : 0.0f;
+    const float settledDogZ = dogPos.z + recoilOffsetZ;
+    const float startOwnerZ = clamp(ownerPos.z, settledDogZ + 0.78f, settledDogZ + 3.40f);
+    const float startOwnerX = ownerPos.x;
+    const float stopOwnerZ = settledDogZ + 0.56f;
+    float tRun = 0.65f;
+    float tScoop = 1.13f;
+    float tLift = 1.75f;
+    computePickupTimings(startOwnerZ - stopOwnerZ, tRun, tScoop, tLift);
+
+    st.grounded = true;
+    st.sliding = false;
+    st.slideBlend = 0.0f;
+    st.slideElapsed = 0.0f;
+    st.recovering = false;
+    st.vulnerable = false;
+    st.celebrating = false;
+    st.defeatAnimActive = false;
+    st.dizzyActive = false;
+    st.slopeDegrees = 0.0f;
+    st.supportShadowY = baseY;
+    st.pickupAnimActive = true;
+
+    if (animTime < tRun) {
+        const float runU = smoothstepCutscene(animTime / tRun);
+        st.position = Vec3(
+            lerp(startOwnerX, dogPos.x, runU),
+            baseY,
+            lerp(startOwnerZ, stopOwnerZ, runU)
+        );
+        st.animPhase = baseOwnerAnimPhase + animTime * 12.5f;
+        st.approaching = true;
+        st.capturing = false;
+        st.pickupCrouchY = 0.0f;
+        st.pickupBendDegrees = lerp(-14.0f, -22.0f, runU);
+        st.pickupArmPitch = lerp(18.0f, 32.0f, runU);
+        st.pickupArmHug = 0.0f;
+        st.pickupSwayDegrees = 0.0f;
+    } else if (animTime < tScoop) {
+        const float scoopU = smoothstepCutscene((animTime - tRun) / (tScoop - tRun));
+        st.position = Vec3(dogPos.x, baseY, stopOwnerZ);
+        st.animPhase = 0.0f;
+        st.approaching = false;
+        st.capturing = true;
+        st.pickupCrouchY = lerp(0.0f, 0.22f, scoopU);
+        st.pickupBendDegrees = lerp(-22.0f, -48.0f, scoopU);
+        st.pickupArmPitch = lerp(32.0f, 38.0f, scoopU);
+        st.pickupArmHug = lerp(0.0f, 12.0f, scoopU);
+        st.pickupSwayDegrees = 0.0f;
+    } else if (animTime < tLift) {
+        const float liftU = smoothstepCutscene((animTime - tScoop) / (tLift - tScoop));
+        st.position = Vec3(dogPos.x, baseY, stopOwnerZ);
+        st.animPhase = 0.0f;
+        st.approaching = false;
+        st.capturing = true;
+        st.pickupCrouchY = lerp(0.22f, 0.0f, liftU);
+        st.pickupBendDegrees = lerp(-48.0f, -6.0f, liftU);
+        st.pickupArmPitch = lerp(38.0f, 84.0f, liftU);
+        st.pickupArmHug = lerp(12.0f, 16.0f, liftU);
+        st.pickupSwayDegrees = 0.0f;
+    } else {
+        const float holdTime = animTime - tLift;
+        st.position = Vec3(dogPos.x, baseY, stopOwnerZ);
+        st.animPhase = 0.0f;
+        st.approaching = false;
+        st.capturing = true;
+        st.pickupCrouchY = 0.0f;
+        st.pickupBendDegrees = -6.0f + 2.5f * std::sin(holdTime * 3.0f);
+        st.pickupArmPitch = 84.0f + 3.0f * std::sin(holdTime * 6.0f);
+        st.pickupArmHug = 16.0f;
+        st.pickupSwayDegrees = 4.5f * std::sin(holdTime * 3.0f);
+    }
+}
+
+// Coreografia de Game Over no Modo Resgate para a Tutora (colisao -> tombo sentado tonto com estrelas;
+// DogEscaped -> frenagem ofegante, gesto frustrado e desanimo olhando o cachorro fugir).
+void applyRescueDefeatCutsceneToOwner(
+    const Vec3& ownerPos,
+    float baseY,
+    GameOverReason reason,
+    float animTime,
+    OwnerRenderState& st
+) {
+    st.grounded = true;
+    st.sliding = false;
+    st.slideBlend = 0.0f;
+    st.slideElapsed = 0.0f;
+    st.recovering = false;
+    st.vulnerable = false;
+    st.approaching = false;
+    st.capturing = false;
+    st.celebrating = false;
+    st.pickupAnimActive = false;
+    st.slopeDegrees = 0.0f;
+    st.supportShadowY = baseY;
+    st.animPhase = 0.0f;
+    st.leanDegrees = 0.0f;
+    st.defeatAnimActive = true;
+
+    if (reason == GameOverReason::DogEscaped) {
+        st.defeatSeated = false;
+        st.defeatSitBlend = 0.0f;
+        st.dizzyActive = false;
+        st.dizzyPhase = 0.0f;
+
+        const float brakeU = smoothstepCutscene(animTime / 0.45f);
+        st.position = Vec3(ownerPos.x, lerp(ownerPos.y, baseY, brakeU), ownerPos.z - 0.35f * brakeU);
+
+        if (animTime < 0.45f) {
+            st.pickupCrouchY = 0.12f * brakeU;
+            st.defeatBendDegrees = lerp(-10.0f, -34.0f, brakeU);
+            st.defeatArmPitch = lerp(18.0f, 34.0f, brakeU);
+            st.defeatArmSpread = lerp(0.0f, 10.0f, brakeU);
+            st.defeatElbowFlex = lerp(12.0f, 20.0f, brakeU);
+            st.defeatHeadYaw = 0.0f;
+            st.defeatHeadPitch = lerp(0.0f, 12.0f, brakeU);
+        } else if (animTime < 1.05f) {
+            // Ergue os bracos em frustracao comica ("ah nao, escapou!")
+            const float u = smoothstepCutscene((animTime - 0.45f) / 0.60f);
+            st.pickupCrouchY = lerp(0.12f, 0.0f, u);
+            st.defeatBendDegrees = lerp(-34.0f, -6.0f, u);
+            st.defeatArmPitch = lerp(34.0f, 134.0f, u);
+            st.defeatArmSpread = lerp(10.0f, -26.0f, u);
+            st.defeatElbowFlex = lerp(20.0f, 16.0f, u);
+            st.defeatHeadYaw = 10.0f * std::sin(u * kPi * 2.0f);
+            st.defeatHeadPitch = lerp(12.0f, -4.0f, u);
+        } else {
+            // Abaixa os ombros ofegante balancando a cabeca
+            const float u = smoothstepCutscene((animTime - 1.05f) / 0.45f);
+            const float hold = animTime - 1.05f;
+            st.pickupCrouchY = lerp(0.0f, 0.08f, u);
+            st.defeatBendDegrees = lerp(-6.0f, -24.0f, u) + 3.2f * std::sin(hold * 4.4f);
+            st.defeatArmPitch = lerp(134.0f, 20.0f, u) + 2.5f * std::sin(hold * 4.4f);
+            st.defeatArmSpread = lerp(-26.0f, 12.0f, u);
+            st.defeatElbowFlex = lerp(16.0f, 24.0f, u);
+            st.defeatHeadYaw = 14.0f * std::sin(hold * 2.6f);
+            st.defeatHeadPitch = lerp(-4.0f, 10.0f, u);
+        }
+        return;
+    }
+
+    // Colisao grave ou 2o tropeco leve: impacto com recuo seguro (+Z) -> tombo sentado -> tontura com estrelas
+    st.defeatSeated = true;
+    st.pickupCrouchY = 0.0f;
+
+    if (animTime < 0.36f) {
+        const float u = smoothstepCutscene(animTime / 0.36f);
+        const float hopY = 0.22f * std::sin(u * kPi);
+        st.position = Vec3(ownerPos.x, lerp(ownerPos.y, baseY, u) + hopY, ownerPos.z + 0.58f * u);
+        st.grounded = (animTime >= 0.32f);
+        st.defeatSitBlend = 0.45f * u;
+        st.defeatBendDegrees = lerp(-12.0f, 34.0f, u);
+        st.defeatArmPitch = lerp(20.0f, 118.0f, u);
+        st.defeatArmSpread = lerp(8.0f, -26.0f, u);
+        st.defeatElbowFlex = lerp(12.0f, 34.0f, u);
+        st.defeatHeadYaw = 0.0f;
+        st.defeatHeadPitch = lerp(0.0f, 14.0f, u);
+        st.dizzyActive = (animTime >= 0.24f);
+        st.dizzyPhase = animTime * 4.6f;
+    } else if (animTime < 0.72f) {
+        const float u = smoothstepCutscene((animTime - 0.36f) / 0.36f);
+        const float plopBounceY = 0.045f * std::sin(u * kPi);
+        st.position = Vec3(ownerPos.x, baseY + plopBounceY, ownerPos.z + 0.58f + 0.16f * u);
+        st.defeatSitBlend = lerp(0.45f, 1.0f, u);
+        st.defeatBendDegrees = lerp(34.0f, -10.0f, u);
+        st.defeatArmPitch = lerp(118.0f, 126.0f, u);
+        st.defeatArmSpread = lerp(-26.0f, 18.0f, u);
+        st.defeatElbowFlex = lerp(34.0f, 80.0f, u);
+        st.defeatHeadYaw = 0.0f;
+        st.defeatHeadPitch = lerp(14.0f, -14.0f, u);
+        st.dizzyActive = true;
+        st.dizzyPhase = animTime * 4.6f;
+    } else {
+        const float hold = animTime - 0.72f;
+        st.position = Vec3(ownerPos.x, baseY, ownerPos.z + 0.74f);
+        st.defeatSitBlend = 1.0f;
+        st.defeatBendDegrees = -10.0f + 3.8f * std::sin(hold * 2.8f);
+        st.defeatArmPitch = 126.0f + 3.5f * std::sin(hold * 2.8f);
+        st.defeatArmSpread = 18.0f;
+        st.defeatElbowFlex = 80.0f;
+        st.defeatHeadYaw = 18.0f * std::sin(hold * 3.4f);
+        st.defeatHeadPitch = -14.0f + 4.0f * std::cos(hold * 2.8f);
+        st.dizzyActive = true;
+        st.dizzyPhase = animTime * 4.6f;
+    }
+}
+
+// Durante o Game Over do Modo Resgate, o Poodle segue saltitando feliz fugindo pela rua (-Z)
+void applyRescueDefeatEscapeToDog(
+    const Vec3& dogPos,
+    float baseY,
+    float baseAnimPhase,
+    float baseTailPhase,
+    float animTime,
+    DogRenderState& st
+) {
+    const float runTime = clamp(animTime, 0.0f, 4.5f);
+    const float hop = 0.22f * std::fabs(std::sin(animTime * 7.2f));
+    st.position = Vec3(dogPos.x, baseY + hop, dogPos.z - 4.6f * runTime);
+    st.supportShadowY = baseY;
+    st.grounded = (hop < 0.04f);
+    st.verticalVelocity = 1.5f * std::cos(animTime * 7.2f);
+    st.ducking = false;
+    st.slideBlend = 0.0f;
+    st.slideElapsed = 0.0f;
+    st.recovering = false;
+    st.attracted = false;
+    st.escaping = true;
+    st.caught = false;
+    st.heldByOwner = false;
+    st.dizzyActive = false;
+    st.animPhase = baseAnimPhase + animTime * 14.0f;
+    st.tailPhase = baseTailPhase + animTime * 24.0f;
+}
+
 } // namespace
 
 Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath)
@@ -55,6 +368,7 @@ Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath
       treatsUsedTotal_(0),
       totalCollisions_(0),
       biscuitAnimTime_(0.0f),
+      gameOverAnimTime_(0.0f),
       smoothedFps_(60.0f),
       rescueFeedbackTimer_(0.0f),
       rescueFeedbackMessage_() {}
@@ -144,6 +458,28 @@ void Game::menuMoveSelection(int delta) {
     }
 }
 
+bool Game::setMenuSelectedOption(int option) {
+    if (state_ != GameState::Menu || menuScreen_ != MenuScreen::Main) {
+        return false;
+    }
+    if (option < 0 || option >= 4 || menuSelectedOption_ == option) {
+        return false;
+    }
+    menuSelectedOption_ = option;
+    return true;
+}
+
+bool Game::setModeSelectedOption(int option) {
+    if (state_ != GameState::Menu || menuScreen_ != MenuScreen::ModeSelect) {
+        return false;
+    }
+    if (option < 0 || option >= 2 || modeSelectedOption_ == option) {
+        return false;
+    }
+    modeSelectedOption_ = option;
+    return true;
+}
+
 void Game::openMenuScreen(MenuScreen screen) {
     if (state_ != GameState::Menu) {
         return;
@@ -226,9 +562,16 @@ int Game::advanceFrame(float rawFrameDt) {
         smoothedFps_ = lerp(smoothedFps_, instantFps, 0.12f);
     }
 
-    // Em Menu, Paused, GameOver e Victory nenhum temporizador ou simulacao avanca
+    // Em Menu, Paused, GameOver e Victory nenhum passo de simulacao de gameplay avanca.
+    // Durante as cutscenes de fim de partida (GameOver em qualquer modo ou Victory no Modo Resgate),
+    // avanca exclusivamente o relogio visual da animacao, mantendo pontuacao/tempo/posicoes congelados.
     if (state_ != GameState::Playing) {
         timestep_.resetAccumulator();
+        if (isEndCutsceneActive() &&
+            isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
+            const float clampedDt = clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
+            gameOverAnimTime_ += clampedDt;
+        }
         return 0;
     }
 
@@ -249,6 +592,7 @@ void Game::fixedUpdate(float dt) {
 
     biscuitAnimTime_ += dt;
     matchElapsedTime_ += dt;
+    world_.updateTrampolineAnimations(dt);
 
     if (rescueFeedbackTimer_ > 0.0f) {
         rescueFeedbackTimer_ -= dt;
@@ -277,8 +621,23 @@ void Game::fixedUpdateEscape(float dt) {
         player_.profile().duckHeight
     );
 
-    // 2. Atualiza fisica, movimentacao, penalidade (1s) e vulnerabilidade (5s) do Player
-    player_.update(dt, targetBaseSpeed, preCeilingBlocked);
+    // 2. Atualiza fisica, movimentacao, sustentacao vertical (rampas/plataformas) e timers do Player
+    player_.update(dt, targetBaseSpeed, preCeilingBlocked, world_);
+
+    // 2b. Verifica contato fisico valido com trampolins (ativacao automatica -> salto impulsionado)
+    TrampolineLaunchEvent trampEv;
+    if (CollisionSystem::evaluateTrampolineContact(
+            player_.previousPosition(),
+            player_.position(),
+            player_.verticalVelocity(),
+            player_.profile().halfWidth,
+            player_.profile().halfLength,
+            player_.currentHeight(),
+            TrampolineEntitySlot::Player,
+            world_,
+            trampEv)) {
+        player_.applyTrampolineLaunch(trampEv.trampolineId, trampEv.launchSurfaceY, trampEv.boostVelocity);
+    }
 
     // 3. Acumula distancia efetivamente percorrida
     const float forwardStep = player_.previousPosition().z - player_.position().z;
@@ -286,7 +645,7 @@ void Game::fixedUpdateEscape(float dt) {
         distanceTraveled_ += forwardStep;
     }
 
-    // 4. Avalia colisoes 3D (swept AABB deduplicadas por ID)
+    // 4. Avalia colisoes 3D (swept AABB deduplicadas por ID, distinguindo sustentacao/aterrissagem de paredes)
     collision_.evaluatePlayerStep(
         prevPlayerBounds,
         player_.bounds(),
@@ -294,8 +653,19 @@ void Game::fixedUpdateEscape(float dt) {
         world_,
         lastCollisionResult_,
         CharacterType::Dog,
-        player_.profile().duckHeight
+        player_.profile().duckHeight,
+        player_.surfaceContact()
     );
+    if (lastCollisionResult_.hitUnderside) {
+        player_.applyUndersideBump(lastCollisionResult_.undersideCeilingY);
+    }
+    if (lastCollisionResult_.hitLateralBounce) {
+        player_.applyLateralBounce(
+            lastCollisionResult_.lateralBounceLane,
+            lastCollisionResult_.lateralBounceDirection,
+            lastCollisionResult_.lateralBounceWallX
+        );
+    }
 
     // 5. Resolucao deterministica de gravidade (Major > RepeatedMinor > SingleMinor)
     if (!lastCollisionResult_.enteredObstacles.empty()) {
@@ -357,11 +727,25 @@ void Game::fixedUpdateEscape(float dt) {
         return;
     }
 
-    // 8. Recicla segmentos considerando ambas as entidades
-    world_.update(player_.position().z, owner_.position().z, diff);
+    // 8. Recicla segmentos considerando ambas as entidades e suas superficies de apoio
+    world_.update(
+        player_.position().z,
+        owner_.position().z,
+        diff,
+        player_.supportSurfaceId(),
+        owner_.supportSurfaceId()
+    );
 
-    // 9. Atualiza camera principal
-    camera_.update(dt, player_.position());
+    // 9. Atualiza camera principal (suavizacao de sustentacao + recuo de enquadramento
+    //    para exibir a tutora na tela quando ela se aproxima apos colisao leve)
+    const float currentChase = chaseDistance();
+    float pursuitTension = 0.0f;
+    if (player_.isVulnerable() && !player_.isMischiefActive()) {
+        pursuitTension = 1.0f;
+    } else if (currentChase < 4.6f) {
+        pursuitTension = clamp((4.6f - currentChase) / 1.8f, 0.0f, 1.0f);
+    }
+    camera_.update(dt, player_.position(), player_.supportHeight(), pursuitTension, player_.isBoostedJumping());
 }
 
 void Game::fixedUpdateRescue(float dt) {
@@ -376,8 +760,23 @@ void Game::fixedUpdateRescue(float dt) {
         player_.profile().duckHeight
     );
 
-    // 2. Atualiza fisica, movimentacao, salto, deslizamento e timers da Tutora controlavel
-    player_.update(dt, targetBaseSpeed, preCeilingBlocked);
+    // 2. Atualiza fisica, movimentacao, salto, deslizamento, sustentacao vertical e timers da Tutora
+    player_.update(dt, targetBaseSpeed, preCeilingBlocked, world_);
+
+    // 2b. Verifica contato fisico valido da Tutora com trampolins (ativacao automatica)
+    TrampolineLaunchEvent trampEv;
+    if (CollisionSystem::evaluateTrampolineContact(
+            player_.previousPosition(),
+            player_.position(),
+            player_.verticalVelocity(),
+            player_.profile().halfWidth,
+            player_.profile().halfLength,
+            player_.currentHeight(),
+            TrampolineEntitySlot::Player,
+            world_,
+            trampEv)) {
+        player_.applyTrampolineLaunch(trampEv.trampolineId, trampEv.launchSurfaceY, trampEv.boostVelocity);
+    }
 
     // 3. Acumula distancia percorrida pela tutora
     const float forwardStep = player_.previousPosition().z - player_.position().z;
@@ -393,8 +792,19 @@ void Game::fixedUpdateRescue(float dt) {
         world_,
         lastCollisionResult_,
         CharacterType::Owner,
-        player_.profile().duckHeight
+        player_.profile().duckHeight,
+        player_.surfaceContact()
     );
+    if (lastCollisionResult_.hitUnderside) {
+        player_.applyUndersideBump(lastCollisionResult_.undersideCeilingY);
+    }
+    if (lastCollisionResult_.hitLateralBounce) {
+        player_.applyLateralBounce(
+            lastCollisionResult_.lateralBounceLane,
+            lastCollisionResult_.lateralBounceDirection,
+            lastCollisionResult_.lateralBounceWallX
+        );
+    }
 
     // 5. Resolucao deterministica de gravidade (Major > RepeatedMinor > SingleMinor)
     if (!lastCollisionResult_.enteredObstacles.empty()) {
@@ -467,11 +877,17 @@ void Game::fixedUpdateRescue(float dt) {
         return;
     }
 
-    // 9. Recicla segmentos considerando ambas as entidades (dogAI a frente, tutora atras)
-    world_.update(player_.position().z, dogAI_.position().z, diff);
+    // 9. Recicla segmentos considerando ambas as entidades e suas superficies de apoio
+    world_.update(
+        player_.position().z,
+        dogAI_.position().z,
+        diff,
+        player_.supportSurfaceId(),
+        dogAI_.supportSurfaceId()
+    );
 
-    // 10. Atualiza camera vinculada a tutora
-    camera_.update(dt, player_.position());
+    // 10. Atualiza camera vinculada a tutora (suavizacao de altura de sustentacao + saltos impulsionados)
+    camera_.update(dt, player_.position(), player_.supportHeight(), 0.0f, player_.isBoostedJumping());
 }
 
 bool Game::movePlayerLeft() {
@@ -605,7 +1021,7 @@ void Game::togglePause() {
 CameraMode Game::cycleCameraMode() {
     const CameraMode next = camera_.cycleMode();
     if (state_ != GameState::Playing) {
-        camera_.snapToTarget(player_.position());
+        camera_.snapToTarget(player_.position(), player_.supportHeight());
     }
     return next;
 }
@@ -613,7 +1029,7 @@ CameraMode Game::cycleCameraMode() {
 void Game::setCameraMode(CameraMode mode) {
     camera_.setMode(mode);
     if (state_ != GameState::Playing) {
-        camera_.snapToTarget(player_.position());
+        camera_.snapToTarget(player_.position(), player_.supportHeight());
     }
 }
 
@@ -627,6 +1043,32 @@ void Game::toggleShadingMode() {
 
 void Game::toggleDebugOverlay() {
     renderOptions_.debugOverlay = !renderOptions_.debugOverlay;
+}
+
+void Game::toggleVerticalDebugCourse() {
+    setVerticalDebugCourseEnabled(!world_.verticalDebugCourseEnabled());
+}
+
+void Game::setVerticalDebugCourseEnabled(bool enabled) {
+    world_.setVerticalDebugCourseEnabled(enabled);
+    if (state_ == GameState::Playing || state_ == GameState::Paused) {
+        reset();
+    } else {
+        resetMatchEntities(worldSeed_);
+    }
+}
+
+void Game::toggleTrampolineDebugCourse() {
+    setTrampolineDebugCourseEnabled(!world_.trampolineDebugCourseEnabled());
+}
+
+void Game::setTrampolineDebugCourseEnabled(bool enabled) {
+    world_.setTrampolineDebugCourseEnabled(enabled);
+    if (state_ == GameState::Playing || state_ == GameState::Paused) {
+        reset();
+    } else {
+        resetMatchEntities(worldSeed_);
+    }
 }
 
 void Game::onViewportResized(int width, int height) {
@@ -747,25 +1189,49 @@ DogRenderState Game::dogRenderState() const {
 
     if (gameMode_ == GameMode::Escape) {
         st.position = player_.position();
+        st.supportShadowY = player_.supportHeight();
+        st.slopeDegrees = player_.isGrounded() ? player_.supportSlopeDegrees() : 0.0f;
         st.verticalVelocity = player_.verticalVelocity();
         st.leanDegrees = player_.leanDegrees();
         st.animPhase = player_.animPhase();
         st.tailPhase = player_.tailPhase();
         st.grounded = player_.isGrounded();
         st.ducking = player_.isDucking();
+        st.slideBlend = player_.slideBlend();
+        st.slideElapsed = player_.slideElapsed();
         st.recovering = player_.isRecovering();
         st.penaltyTimer = player_.penaltyTimeRemaining();
         st.vulnerable = player_.isVulnerable();
         st.vulnerabilityTimer = player_.vulnerabilityTimeRemaining();
         st.recoveryFeedbackTimer = player_.recoveryFeedbackTimer();
         st.mischiefActive = player_.isMischiefActive();
+        st.boostedJump = player_.isBoostedJumping();
+        st.timeSinceLaunch = player_.timeSinceLaunch();
+        st.landingImpactTimer = player_.landingImpactTimer();
+
+        if (state_ == GameState::GameOver) {
+            const bool collided =
+                (gameOverReason_ == GameOverReason::MajorCollision ||
+                 gameOverReason_ == GameOverReason::RepeatedMinorCollision);
+            applyPickupCutsceneToDog(
+                player_.position(),
+                player_.supportHeight(),
+                player_.tailPhase(),
+                owner_.position(),
+                gameOverAnimTime_,
+                collided,
+                st
+            );
+        }
     } else {
         st.position = dogAI_.position();
-        st.verticalVelocity = 0.0f;
+        st.supportShadowY = dogAI_.supportHeight();
+        st.slopeDegrees = dogAI_.isGrounded() ? dogAI_.supportSlopeDegrees() : 0.0f;
+        st.verticalVelocity = dogAI_.verticalVelocity();
         st.leanDegrees = dogAI_.leanDegrees();
         st.animPhase = dogAI_.animPhase();
         st.tailPhase = dogAI_.tailPhase();
-        st.grounded = true;
+        st.grounded = dogAI_.isGrounded();
         st.ducking = false;
         st.recovering = dogAI_.isRecoveringFromCollision();
         st.penaltyTimer = dogAI_.collisionRecoverTimeRemaining();
@@ -773,6 +1239,28 @@ DogRenderState Game::dogRenderState() const {
         st.attractedTimer = dogAI_.attractedTimeRemaining();
         st.escaping = (dogAI_.state() == DogState::Escaping);
         st.caught = (dogAI_.state() == DogState::Caught);
+        st.boostedJump = dogAI_.isBoostedJumping();
+
+        if (state_ == GameState::Victory) {
+            applyPickupCutsceneToDog(
+                dogAI_.position(),
+                dogAI_.supportHeight(),
+                dogAI_.tailPhase(),
+                player_.position(),
+                gameOverAnimTime_,
+                false,
+                st
+            );
+        } else if (state_ == GameState::GameOver) {
+            applyRescueDefeatEscapeToDog(
+                dogAI_.position(),
+                dogAI_.supportHeight(),
+                dogAI_.animPhase(),
+                dogAI_.tailPhase(),
+                gameOverAnimTime_,
+                st
+            );
+        }
     }
     return st;
 }
@@ -781,22 +1269,44 @@ OwnerRenderState Game::ownerRenderState() const {
     OwnerRenderState st;
     if (gameMode_ == GameMode::Escape) {
         st.position = owner_.position();
-        st.verticalVelocity = 0.0f;
+        st.supportShadowY = owner_.supportHeight();
+        st.slopeDegrees = owner_.isGrounded() ? owner_.supportSlopeDegrees() : 0.0f;
+        st.verticalVelocity = owner_.verticalVelocity();
         st.leanDegrees = owner_.leanDegrees();
         st.animPhase = owner_.animPhase();
-        st.grounded = true;
+        st.grounded = owner_.isGrounded();
         st.sliding = false;
         st.recovering = (owner_.state() == OwnerState::Recover);
         st.recoverTimer = owner_.recoverTimeRemaining();
         st.approaching = (owner_.state() == OwnerState::Approach);
         st.capturing = (owner_.state() == OwnerState::Capture);
+        st.boostedJump = owner_.isBoostedJumping();
+
+        if (state_ == GameState::GameOver) {
+            const bool collided =
+                (gameOverReason_ == GameOverReason::MajorCollision ||
+                 gameOverReason_ == GameOverReason::RepeatedMinorCollision);
+            applyPickupCutsceneToOwner(
+                player_.position(),
+                player_.supportHeight(),
+                owner_.position(),
+                owner_.animPhase(),
+                gameOverAnimTime_,
+                collided,
+                st
+            );
+        }
     } else {
         st.position = player_.position();
+        st.supportShadowY = player_.supportHeight();
+        st.slopeDegrees = player_.isGrounded() ? player_.supportSlopeDegrees() : 0.0f;
         st.verticalVelocity = player_.verticalVelocity();
         st.leanDegrees = player_.leanDegrees();
         st.animPhase = player_.animPhase();
         st.grounded = player_.isGrounded();
         st.sliding = player_.isDucking();
+        st.slideBlend = player_.slideBlend();
+        st.slideElapsed = player_.slideElapsed();
         st.recovering = player_.isRecovering();
         st.recoverTimer = player_.penaltyTimeRemaining();
         st.vulnerable = player_.isVulnerable();
@@ -804,6 +1314,29 @@ OwnerRenderState Game::ownerRenderState() const {
         st.recoveryFeedbackTimer = player_.recoveryFeedbackTimer();
         st.capturing = player_.isCaptureAnimActive() || (state_ == GameState::Victory);
         st.celebrating = (state_ == GameState::Victory);
+        st.boostedJump = player_.isBoostedJumping();
+        st.timeSinceLaunch = player_.timeSinceLaunch();
+        st.landingImpactTimer = player_.landingImpactTimer();
+
+        if (state_ == GameState::Victory) {
+            applyPickupCutsceneToOwner(
+                dogAI_.position(),
+                dogAI_.supportHeight(),
+                player_.position(),
+                player_.animPhase(),
+                gameOverAnimTime_,
+                false,
+                st
+            );
+        } else if (state_ == GameState::GameOver) {
+            applyRescueDefeatCutsceneToOwner(
+                player_.position(),
+                player_.supportHeight(),
+                gameOverReason_,
+                gameOverAnimTime_,
+                st
+            );
+        }
     }
     return st;
 }
@@ -829,6 +1362,8 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.gameState = state_;
     snap.gameOverReason = gameOverReason_;
     snap.isNewRecord = isNewRecord_;
+    snap.gameOverAnimTime = gameOverAnimTime_;
+    snap.gameOverCaptureCutsceneActive = isEndCutsceneActive();
     snap.menuScreen = menuScreen_;
     snap.showMenuInstructions = (menuScreen_ == MenuScreen::Instructions);
     snap.menuSelectedOption = menuSelectedOption_;
@@ -850,6 +1385,7 @@ DebugHudSnapshot Game::hudSnapshot() const {
 
     snap.playerPosition = player_.position();
     snap.playerSpeed = player_.longitudinalSpeed();
+    snap.playerVerticalVelocity = player_.verticalVelocity();
     snap.playerLane = player_.currentLane();
     snap.playerTargetLane = player_.targetLane();
     snap.playerGrounded = player_.isGrounded();
@@ -859,6 +1395,57 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.playerVulnerable = player_.isVulnerable();
     snap.vulnerabilityTimeRemaining = player_.vulnerabilityTimeRemaining();
     snap.recoveryFeedbackTimer = player_.recoveryFeedbackTimer();
+
+    const std::uint64_t rawSupportId = player_.supportSurfaceId();
+    snap.playerSurfaceId = SurfaceSystem::isObstacleTopSurfaceId(rawSupportId)
+        ? SurfaceSystem::extractObstacleIdFromTopSurface(rawSupportId)
+        : rawSupportId;
+    snap.playerSurfaceType = player_.supportSurfaceType();
+    snap.playerSupportHeight = player_.supportHeight();
+    snap.playerRampSlopeDegrees = player_.supportSlopeDegrees();
+    snap.playerLastContact = (lastCollisionResult_.lastContactType != ContactType::None)
+        ? lastCollisionResult_.lastContactType
+        : player_.lastVerticalContact();
+    snap.playerJumpOrigin = player_.jumpOrigin();
+    snap.playerLaunchHeight = player_.launchHeight();
+    snap.playerPredictedApexY = player_.predictedApexY();
+    snap.playerAppliedBoostImpulse = player_.appliedBoostImpulse();
+    snap.playerTimeSinceLaunch = player_.timeSinceLaunch();
+    snap.playerLastTrampolineId = player_.lastTrampolineId();
+
+    // Distancia ate o proximo HighWall a frente do jogador (para telemetria F3)
+    snap.hasNearestWall = false;
+    snap.nearestWallDistance = 0.0f;
+    const float pFrontZ = player_.position().z - player_.profile().halfLength;
+    float bestWallDist = 1e9f;
+    const std::vector<Segment>& segs = world_.segments();
+    for (std::size_t s = 0; s < segs.size(); ++s) {
+        const std::vector<Obstacle>& obsList = segs[s].obstacles;
+        for (std::size_t o = 0; o < obsList.size(); ++o) {
+            if (obsList[o].type != ObstacleType::HighWall) {
+                continue;
+            }
+            const float dist = pFrontZ - obsList[o].bounds.max.z;
+            if (dist >= -1.0f && dist < bestWallDist) {
+                bestWallDist = (dist > 0.0f) ? dist : 0.0f;
+                snap.hasNearestWall = true;
+                snap.nearestWallDistance = bestWallDist;
+            }
+        }
+    }
+
+    if (gameMode_ == GameMode::Rescue) {
+        snap.aiHeight = dogAI_.position().y;
+        snap.aiVerticalVelocity = dogAI_.verticalVelocity();
+        snap.aiGrounded = dogAI_.isGrounded();
+        snap.aiSurfaceType = dogAI_.supportSurfaceType();
+    } else {
+        snap.aiHeight = owner_.position().y;
+        snap.aiVerticalVelocity = owner_.verticalVelocity();
+        snap.aiGrounded = owner_.isGrounded();
+        snap.aiSurfaceType = owner_.supportSurfaceType();
+    }
+    snap.verticalSeparation = std::fabs(player_.position().y - snap.aiHeight);
 
     snap.ownerPosition = owner_.position();
     snap.ownerSpeed = owner_.longitudinalSpeed();
@@ -928,6 +1515,13 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.recycledSegments = world_.recycledCount();
     snap.activeObstacles = world_.activeObstacleCount();
     snap.activeBiscuits = world_.totalUncollectedBiscuitCount();
+    snap.activePlatforms = world_.activePlatformCount();
+    snap.activeRamps = world_.activeRampCount();
+    snap.activeTrampolines = world_.activeTrampolineCount();
+    snap.activeHighWalls = world_.activeHighWallCount();
+    snap.activeVerticalPattern = world_.activeVerticalPatternAtZ(player_.position().z);
+    snap.verticalDebugCourseEnabled = world_.verticalDebugCourseEnabled();
+    snap.trampolineDebugCourseEnabled = world_.trampolineDebugCourseEnabled();
     snap.totalCollisions = totalCollisions_;
     snap.ownerOutsideActiveWorld = world_.ownerOutsideActiveWorld();
     return snap;
@@ -951,6 +1545,7 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     treatsUsedTotal_ = 0;
     totalCollisions_ = 0;
     biscuitAnimTime_ = 0.0f;
+    gameOverAnimTime_ = 0.0f;
     rescueFeedbackTimer_ = 0.0f;
     rescueFeedbackMessage_.clear();
 
@@ -981,6 +1576,7 @@ void Game::resetMatchEntities(std::uint32_t seed) {
 void Game::triggerGameOver(GameOverReason reason) {
     state_ = GameState::GameOver;
     gameOverReason_ = reason;
+    gameOverAnimTime_ = 0.0f;
     timestep_.resetAccumulator();
 
     // No Modo Fuga, salva novo recorde de pontuacao; no Modo Resgate, derrotas NUNCA atualizam o melhor tempo
@@ -1001,6 +1597,7 @@ void Game::triggerVictory() {
     }
     state_ = GameState::Victory;
     gameOverReason_ = GameOverReason::None;
+    gameOverAnimTime_ = 0.0f;
     timestep_.resetAccumulator();
 
     if (gameMode_ == GameMode::Rescue) {

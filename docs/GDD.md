@@ -48,26 +48,60 @@ Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas ra�
 
 ---
 
-## 4. Controles Implementados (Fase 3.2)
+## 4. Controles Implementados (Fase 3.4)
 
 | Contexto | Ação | Teclas principais | Alternativas |
 | --- | --- | --- | --- |
-| **Menu (`Main` / `ModeSelect`)** | Navegar entre opções | `W` / `S` | `↑` / `↓` |
-| **Menu (`DogSelect`)** | Alternar cachorro no catálogo | `A` / `D` | `←` / `→` |
-| **Menu** | Confirmar / avançar para próxima tela / iniciar partida | `Enter` | `Espaço` |
-| **Menu** | Voltar um nível (`DogSelect → ModeSelect → Main`) ou sair em `Main` | `Esc` | `M` *(subtelas)* |
-| **Menu (`Main` / `Instructions`)** | Abrir / fechar instruções | `I` | — |
+| **Menu (`Main` / `ModeSelect`)** | Navegar entre opções | `W` / `S` ou `Mouse` *(hover / roda)* | `↑` / `↓` |
+| **Menu (`DogSelect`)** | Alternar cachorro no catálogo | `A` / `D` ou clique em `<` / `>` | `←` / `→` / roda do mouse |
+| **Menu** | Confirmar / avançar para próxima tela / iniciar partida | `Enter` ou `Clique Esquerdo` | `Espaço` |
+| **Menu** | Voltar um nível (`DogSelect → ModeSelect → Main`) ou sair em `Main` | `Esc` ou botão `< Voltar` | `M` / `Clique Direito` *(subtelas)* |
+| **Menu (`Main` / `Instructions`)** | Abrir / fechar instruções | `I` ou clique em `Instrucoes` | — |
 | **Partida** | Mover para faixa esquerda / direita | `A` / `D` | `←` / `→` |
 | **Partida** | Saltar (sem salto duplo) | `W` ou `Espaço` | `↑` |
 | **Partida** | Agachar (Fuga) / Deslizar (Resgate) / *fast-fall* no ar | `S` | `↓` |
-| **Partida** | Ativar **Modo Travessura** (Fuga) / **Oferecer petisco** (Resgate) | `E` | — |
-| **Partida (Resgate)** | **Tentar capturar manualmente** o cachorro (sem auto-repeat) | `F` | — |
-| **Partida / Pausa** | Pausar / Retomar | `P` | `Esc` |
-| **Partida / Pausa** | Reiniciar modo atual (mantendo raça selecionada) | `R` | — |
-| **Pausa / Fim / Vitória** | Voltar ao Menu | `M` | `Esc` *(em Fim/Vitória)* |
-| **Fim / Vitória** | Jogar novamente no mesmo modo (mantendo raça selecionada) | `Enter` | `R` / `Espaço` |
+| **Partida** | Ativar **Modo Travessura** (Fuga) / **Oferecer petisco** (Resgate) | `E` | `Clique Esquerdo` |
+| **Partida (Resgate)** | **Tentar capturar manualmente** o cachorro (sem auto-repeat) | `F` | `Clique Direito` |
+| **Partida / Pausa** | Pausar / Retomar | `P` ou clique em `Retomar` | `Esc` |
+| **Partida / Pausa** | Reiniciar modo atual (mantendo raça selecionada) | `R` ou clique em `Reiniciar` | — |
+| **Pausa / Fim / Vitória** | Voltar ao Menu | `M` ou clique em `Voltar ao Menu` | `Esc` *(em Fim/Vitória)* |
+| **Fim / Vitória** | Jogar novamente no mesmo modo (mantendo raça selecionada) | `Enter` ou clique em `Jogar Novamente` | `R` / `Espaço` |
 | **Global** | Alternar câmera (`3a Pessoa` / `Lateral` / `Longe (Alta)`) | `C` | — |
-| **Global** | Iluminação (`F1`), Sombreamento (`F2`), Painel Técnico/AABBs (`F3`) | `F1` / `F2` / `F3` | — |
+| **Global** | Iluminação (`F1`), Sombreamento (`F2`), Painel Técnico/Overlay 3D (`F3`), Percurso Vertical Debug (`F4`), Pista Trampolim/Muro Debug (`F5`) | `F1` / `F2` / `F3` / `F4` / `F5` | — |
+
+---
+
+## 4.1. Gameplay Vertical: Rampas, Veículos e Plataformas Elevadas (Fase 3.3)
+
+Para entregar a verticalidade inspirada em *Subway Surfers* mantendo a identidade de vizinhança *cozy* de **Fur Away**, a pista conta com estruturas transitáveis em múltiplos níveis (acessíveis nos dois modos de jogo):
+
+| Estrutura | Altura (`Y`) | Largura × Compr. | Acesso | Papel no Gameplay |
+| --- | --- | --- | --- | --- |
+| **`ACCESS_RAMP`** | `0 → 0,78–2,25 m` | `1,90 m × 4,5–6,0 m` | Entrada frontal automática (sem saltar; inclinação `9,8°–20,6°`) | Subida contínua até tetos de caminhões, vans, reboques e plataformas; bater na cunha lateral sólida é colisão grave |
+| **`PARKED_TRUCK`** | `2,25 m` | `1,92 m × 8,20 m` | Rampa dedicada ou escalada via plataforma intermediária (salto direto do chão `~1,77 m` não alcança) | Corredor elevado principal com biscoitos/petiscos no teto e saltos entre caminhões consecutivos |
+| **`PARKED_VAN`** | `1,52 m` | `1,86 m × 5,50 m` | Salto direto do chão (`1,52 < 1,77 m`) ou rampa | Plataforma intermediária e degrau para escalar até caminhões (`Δh = +0,73 m`) |
+| **`LOADING_TRAILER`** | `0,78 m` | `1,84 m × 5,00 m` | Salto direto do chão ou rampa suave | Plataforma baixa acessível, usada em progressões multi-altura e aterrissagens de descida |
+| **`CONSTRUCTION_PLATFORM`** | `1,35 m` | `1,84 m × 5,40 m` | Salto direto do chão ou rampa | Deck elevado de obra residencial em composições mistas |
+
+- **Regras de verticalidade:** correr sobre tetos (`Support`) e aterrissar de cima (`Landing`, inclusive com *fast-fall*) são totalmente seguros; sair pela borda de uma plataforma inicia queda natural sob gravidade sem teletransporte; colidir **de frente** em obstáculos altos ou veículos causa **colisão grave (`GameOver` imediato)**, enquanto **bater lateralmente** contra um obstáculo alto, veículo ou lateral de rampa **não é Game Over imediato** (empurra o personagem de volta para a faixa de origem e aplica tropeço leve `-40%` / janela de vulnerabilidade de `5,0 s`, estilo *Subway Surfers*); capturas nos dois modos exigem alinhamento vertical (`|ΔY| <= 0,95 m`) e linha livre de obstáculos/veículos sólidos.
+- **Padrões procedurais (A–F):** `IsolatedTruck`, `TruckWithRamp`, `ConsecutiveVehicles`, `AdjacentPlatforms`, `MultiHeightProgression` e `MixedVertical`, sempre garantindo rota terrestre viável (`|Δlane| <= 1`) e distâncias de salto validadas pela física real.
+- **Percurso vertical de depuração (`F4`):** ativa uma sequência determinística dos 9 cenários verticais (rampa isolada, caminhão com rampa, caminhões consecutivos, vans adjacentes, escada reboque→van→caminhão, itens elevados, rota terrestre livre na faixa `-1` e obstáculos convencionais).
+- **Escopo opcional:** veículos móveis (Etapa 3.3.4) foram adiados de forma explícita para manter estabilidade e foco no prazo; todas as estruturas das Fases 3.3 e 3.4 são estáticas.
+
+---
+
+## 4.2. Trampolins, Muros Altos e Saltos Impulsionados (Fase 3.4)
+
+Para expandir a dimensão vertical além de rampas e plataformas, a Fase 3.4 introduz a sequência interativa **`TRAMPOLIM → SALTO IMPULSIONADO → MURO ALTO → ATERRISSAGEM`** em ambos os modos de jogo:
+
+| Elemento | Dimensões (`L × A × C`) | Função no Gameplay | Regra Física / Colisão |
+| --- | --- | --- | --- |
+| **`TRAMPOLINE`** | `1,90 m × 0,24 m × 1,80 m` (base estrutural `0,12 m`) | Cama elástica residencial instalável no solo ou sobre plataformas (`PARKED_VAN` / `CONSTRUCTION_PLATFORM`) | Ativação automática ao correr ou aterrissar sobre a lona (sem pressionar `Espaço`); aplica impulso real `v0 = 15,80 m/s` (`~1,55×` o salto normal `10,2 m/s`, pico discreto `~4,57 m` a 60 Hz, voo `~1,12 s`); trava independente por entidade sem rebote duplo no mesmo passe |
+| **`HIGH_WALL`** | `1,92 m × 2,60 m × 0,52 m` | Muro alto residencial (`BrickWall`, `HighWoodFence`, `ConstructionHoarding`) acima do salto normal (`~1,77 m`) | Volume sólido **não transitável** (exige salto impulsionado ou desvio de faixa): impacto frontal ou sobre o topo resulta em `MajorCollision` (`GameOver`, sem invulnerabilidade em voo); raspão lateral gera rebote leve (`Minor`) |
+
+- **Controle no ar e ausência de invulnerabilidade:** durante o salto impulsionado o jogador mantém controle de troca de faixas e *fast-fall* (`S`/`↓`), podendo pousar no solo ou em superfícies elevadas (`PARKED_TRUCK`, `PARKED_VAN`, etc.), mas continua sujeito a colisões reais caso o salto não tenha altura suficiente.
+- **Arcos elevados de itens:** biscoitos (Fuga) e petiscos (Resgate) acompanham o arco parabólico sobre os muros em `Y ≈ 3,1–4,5 m`, coletáveis apenas em voo e bloqueados contra coleta através de muro sólido.
+- **Padrões procedurais (3.4 A–F) + Pista de Validação (`F5`):** `TrampolineIntro`, `TrampolineRewardArc`, `TrampolineToTruck`, `TrampolineWallToPlatform`, `TrampolineRouteChoice` e `TrampolineElevated` posicionam trampolim e muro via janela balística discreta (`computeBoostedWallClearance`) para velocidades penalizada, normal e Modo Travessura, preservando sempre rota segura no solo (`|Δlane| <= 1`). A tecla **`F5`** ativa um percurso determinístico de 4 estágios (mutuamente exclusivo com `F4`) para validação direta de todos os cenários da Fase 3.4.
 
 ---
 
@@ -86,18 +120,18 @@ Os parâmetros físicos abaixo pertencem ao perfil de gameplay (`CharacterProfil
 
 ---
 
-## 6. Inteligências Artificiais Autônomas
+## 6. Inteligências Artificiais Autônomas (com Navegação Vertical e Trampolins — Fases 3.3 e 3.4)
 
-- **`OwnerAI` (Modo Fuga):** FSM de 5 estados (`CHASE`, `AVOID`, `APPROACH`, `RECOVER`, `CAPTURE`), horizonte `7,5–14,0 m`, reconhecimento geométrico de `NARROW_PASSAGE`, aproximação equilibrada após tropeço do jogador e captura 3D coerente.
-- **`DogAI` (Modo Resgate):** FSM de 5 estados (`RUNNING`, `AVOIDING`, `ESCAPING`, `ATTRACTED`, `CAUGHT`), horizonte `7,5–13,5 m`, uso oportunista de `NARROW_PASSAGE`, fintas laterais quando a tutora alinha na mesma faixa (`<= 8,0 m`) sem atração ativa, surto de fuga limitado (`+1,45 m/s` por `1,9 s` com cooldown obrigatório de `7,0 s` ao se aproximar `<= 7,2 m`), restrição física anti-ultrapassagem (`chaseDistance >= 0,72 m`), preservação da redução de `35%` durante `AVOIDING` quando atraído por petisco e penalidade independente de colisão própria.
+- **`OwnerAI` (Modo Fuga):** FSM de 5 estados (`CHASE`, `AVOID`, `APPROACH`, `RECOVER`, `CAPTURE`), horizonte `7,5–14,0 m`, física vertical contínua (rampas, plataformas, trampolins e queda natural), reconhecimento geométrico de `NARROW_PASSAGE` e `HIGH_WALL`, decisão de subir rampas quando o cachorro está elevado ou usar rota terrestre segura, ativação física independente ao pisar em trampolins e captura 3D coerente (`|ΔY| <= 0,95 m` e linha livre de muros/veículos/obstáculos).
+- **`DogAI` (Modo Resgate):** FSM de 5 estados (`RUNNING`, `AVOIDING`, `ESCAPING`, `ATTRACTED`, `CAUGHT`), horizonte `7,5–13,5 m`, física vertical contínua (subida de rampas, corrida em tetos, trampolins e descida natural), desvio de `HIGH_WALL`, uso oportunista de `NARROW_PASSAGE`, fintas laterais quando a tutora alinha na mesma faixa (`<= 8,0 m`) sem atração ativa, surto de fuga limitado (`+1,45 m/s` por `1,9 s` com cooldown obrigatório de `7,0 s` ao se aproximar `<= 7,2 m`), restrição física anti-ultrapassagem (`chaseDistance >= 0,72 m`), preservação da redução de `35%` em `ATTRACTED` inclusive sobre plataformas elevadas e penalidade independente de colisão própria.
 
 ---
 
-## 7. Interface (HUD), Telas e Limitações da Fase 3.2
+## 7. Interface (HUD), Telas e Limitações da Fase 3.4
 
-1. **Menu Principal (`FUR AWAY`):** `Jogar` → Seleção de Modo (`ModeSelect`) → Seleção do Cachorro (`DogSelect` com vitrine 3D do proxy do Poodle), além de `Instrucoes`, `Recordes` e `Sair`.
-2. **HUD Modo Fuga:** pontuação, recorde, distância, biscoitos, barra do Modo Travessura, 2 patas + barra de vulnerabilidade (`5 s`) e proximidade/alerta da tutora.
-3. **HUD Modo Resgate:** tempo, melhor tempo, distância, petiscos coletados/usados, 5 slots de inventário + cooldown + alcance (`<= 20 m`) + status `ATRAIDO`, destaque verde **`PRESSIONE F PARA CAPTURAR!`**, 2 patas + barra de vulnerabilidade (`5 s`) e barra de distância/alerta de fuga iminente (`>= 30 m` / máx. `40 m`).
-4. **Telas Finais:** `PAUSADO`, `FIM DE JOGO` (exibindo `Fur Away`, modo, raça selecionada e causa exata) e **`CACHORRO RESGATADO!`** (`Victory`, distinta de `GameOver`, com estatísticas completas e destaque `NOVO RECORDE!`).
-5. **Painel Técnico (`F3`):** exibe `Fur Away`, modo ativo, personagem controlado, raça/asset selecionado no catálogo, estado da IA ativa (`OwnerAI` ou `DogAI`), velocidades, distâncias, obstáculo detectado, timers e condições de captura.
-6. **Limitações atuais:** apenas o **Poodle** está registrado no catálogo em geometria provisória; modelos `.obj`/`.mtl`, texturas externas (`stb_image.h`) e novas raças permanecem planejados para a Fase 4.
+1. **Menu Principal (`FUR AWAY`):** `Jogar` → Seleção de Modo (`ModeSelect`) → Seleção do Cachorro (`DogSelect` com vitrine 3D do proxy do Poodle), além de `Instrucoes` (atualizadas com gameplay vertical, trampolins/muros e `[F4]`/`[F5]`), `Recordes` e `Sair`.
+2. **HUD Modo Fuga:** pontuação, recorde, distância, biscoitos, barra do Modo Travessura, 2 patas + barra de vulnerabilidade (`5 s`), proximidade/alerta da tutora e badge discreto quando `[F4]` ou `[F5]` está ativo.
+3. **HUD Modo Resgate:** tempo, melhor tempo, distância, petiscos coletados/usados, 5 slots de inventário + cooldown + alcance (`<= 20 m`) + status `ATRAIDO`, destaque verde **`PRESSIONE F PARA CAPTURAR!`**, 2 patas + barra de vulnerabilidade (`5 s`), barra de distância/alerta de fuga iminente (`>= 30 m` / máx. `40 m`) e badge `[F4]`/`[F5]`.
+4. **Telas Finais:** `PAUSADO`, `FIM DE JOGO` (exibindo `Fur Away`, modo, raça selecionada e causa exata, acompanhada de animações 3D completas de captura/queda/fuga) e **`CACHORRO RESGATADO!`** (`Victory`, distinta de `GameOver`, com estatísticas completas e destaque `NOVO RECORDE!`).
+5. **Painel Técnico (`F3`) e Overlay 3D:** exibe modo, raça/asset, estado da IA, altura `Y`, `Vy`, `GROUNDED`/`AIRBORNE`, origem do salto (`NORMAL`/`TRAMPOLINE`), altura de lançamento, impulso aplicado, ápice previsto, tempo desde o lançamento, ID do último trampolim, distância até o muro alto mais próximo, ID/tipo de superfície, inclinação da rampa, último `ContactType`, altura/separação vertical `|ΔY|` da IA, plataformas/rampas/trampolins/muros ativos, padrão procedural e status de `[F4]`/`[F5]`, além de desenhar no mundo 3D AABBs, superfícies transitáveis, normais de rampas, área ativa dos trampolins, trajetória balística prevista e zona de aterrissagem.
+6. **Limitações atuais:** veículos móveis (Etapa 3.3.4 opcional) seguem adiados; apenas o **Poodle** está registrado no catálogo em geometria provisória; modelos `.obj`/`.mtl`, texturas externas (`stb_image.h`) e novas raças permanecem planejados para a Fase 4.
