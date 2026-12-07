@@ -28,10 +28,11 @@ Atualmente **nenhuma biblioteca de terceiros** foi incluída no repositório (at
 
 ## 4. Assets 3D (`.obj`/`.mtl`) e Texturas (`assets/`)
 
-Atualmente **nenhum modelo ou textura externa** foi baixado ou incorporado (Fase 3.2 utiliza proxies geométricos provisórios e caminhos declarativos no `DogCatalog`).
-
 Regra obrigatória para a Fase 4: todo modelo 3D ou textura externa adicionada ao diretório `assets/` deve possuir licença compatível (CC0, CC-BY ou MIT) e ser documentada na tabela abaixo imediatamente após sua inclusão.
 
 | Arquivo em `assets/` | Descrição | Autor / Origem | Licença | Modificações |
 | --- | --- | --- | --- | --- |
-| *(nenhum ainda — pendente da Fase 4)* | — | — | — | — |
+| `assets/models/LowPoly_House_20_Pack_obj.obj` | Pack com 20 casas residenciais 3D low-poly (`house_1` a `house_20`, formato Wavefront `.obj`) | *(Pendente confirmação do usuário — informar autor e URL de origem)* | *(Pendente confirmação do usuário)* | Nenhuma no arquivo `.obj` (divisão por objeto, triangulação *ear-clipping* e normalização de pivô/escala feitas em tempo de carga pelo `ObjLoader`/`AssetManager`) |
+| `assets/models/LowPoly_Tree_Collection_01_obj.obj` | Coleção com 200 árvores 3D low-poly (40 variantes curadas compiladas em Display Lists) | *(Pendente confirmação do usuário — informar autor e URL de origem)* | *(Pendente confirmação do usuário)* | Nenhuma no arquivo `.obj` (filtragem por proporção/UV e normalização de escala feitas em tempo de carga) |
+| `assets/models/LowPoly_Cars_01_obj.obj` | Coleção de veículos 3D low-poly (`10` carros de passeio, `9` vans/SUVs e `2` caminhões baú reconstruídos por agrupamento espacial) | *(Pendente confirmação do usuário — informar autor e URL de origem)* | *(Pendente confirmação do usuário)* | Nenhuma no arquivo `.obj` (agrupamento espacial de submalhas, filtragem de UVs e alinhamento ao longo de `-Z` feitos em tempo de carga) |
+| `assets/textures/houses/color_512x512.bmp` (origem: `textures.rar`, `textures_trees.rar`, `textures_cars.rar`) | Atlas de paleta de cores (`512×512`, SHA-256 idêntico nos 3 packs) compartilhado por casas, árvores e veículos | Mesmo autor/origem dos packs acima *(pendente confirmação)* | Mesma licença dos packs acima *(pendente confirmação)* | Extraído dos `.rar` e convertido sem perdas de `color_512x512.jpg` para BMP 24-bit (`color_512x512.bmp`) para leitura direta em OpenGL 1.1 |

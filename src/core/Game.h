@@ -4,6 +4,7 @@
 #include <string>
 
 #include "core/DogCatalog.h"
+#include "core/OwnerCatalog.h"
 #include "core/FixedTimestep.h"
 #include "core/GameConfig.h"
 #include "core/GameState.h"
@@ -42,6 +43,10 @@ public:
     // Navegacao do Menu inicial (Main: 0=Jogar, 1=Instrucoes, 2=Recordes, 3=Sair;
     // ModeSelect: 0=Modo Fuga, 1=Modo Resgate; DogSelect: catalogo de cachorros)
     void menuMoveSelection(int delta);
+    void menuMoveVertical(int delta);
+    void menuMoveHorizontal(int delta);
+    bool setMenuSelectedOption(int option);
+    bool setModeSelectedOption(int option);
     void openMenuScreen(MenuScreen screen);
     void confirmModeSelection();
     void confirmDogSelection();
@@ -60,6 +65,16 @@ public:
     const DogAppearance& selectedDogAppearance() const;
     bool selectDogBreed(DogBreed breed);
     DogBreed cycleSelectedDog(int delta);
+
+    // Catalogo e selecao cosmetica do avatar da tutora (compartilhada entre Fuga e Resgate)
+    const OwnerCatalog& ownerCatalog() const { return ownerCatalog_; }
+    OwnerCatalog& mutableOwnerCatalogForTest() { return ownerCatalog_; }
+    OwnerAvatar selectedOwnerAvatar() const;
+    const OwnerAppearance& selectedOwnerAppearance() const;
+    bool selectOwnerAvatar(OwnerAvatar avatar);
+    OwnerAvatar cycleSelectedOwner(int delta);
+    int characterSelectFocus() const { return characterSelectFocus_; }
+    bool setCharacterSelectFocus(int focus);
 
     // Avanca o game loop com delta bruto medido do quadro, aplicando passo fixo.
     // Retorna quantos passos fixos foram executados.
@@ -85,6 +100,12 @@ public:
     void toggleLighting();
     void toggleShadingMode();
     void toggleDebugOverlay();
+    void toggleVerticalDebugCourse();
+    void setVerticalDebugCourseEnabled(bool enabled);
+    bool isVerticalDebugCourseEnabled() const { return world_.verticalDebugCourseEnabled(); }
+    void toggleTrampolineDebugCourse();
+    void setTrampolineDebugCourseEnabled(bool enabled);
+    bool isTrampolineDebugCourseEnabled() const { return world_.trampolineDebugCourseEnabled(); }
     void onViewportResized(int width, int height);
     void onWindowMinimized();
 
@@ -129,6 +150,20 @@ public:
     float progressiveBaseSpeed() const;
     int totalCollisions() const { return totalCollisions_; }
     float biscuitAnimTime() const { return biscuitAnimTime_; }
+    float gameOverAnimTime() const { return gameOverAnimTime_; }
+    bool isCapturePickupCutsceneActive() const {
+        return (state_ == GameState::GameOver && gameMode_ == GameMode::Escape) ||
+               (state_ == GameState::Victory && gameMode_ == GameMode::Rescue);
+    }
+    bool isRescueGameOverCutsceneActive() const {
+        return state_ == GameState::GameOver && gameMode_ == GameMode::Rescue;
+    }
+    bool isEndCutsceneActive() const {
+        return isCapturePickupCutsceneActive() || isRescueGameOverCutsceneActive();
+    }
+    bool isGameOverCaptureCutsceneActive() const {
+        return isCapturePickupCutsceneActive();
+    }
 
     // Estados visuais e AABBs desacoplados do controlador (para Renderer e depuracao F3)
     DogRenderState dogRenderState() const;
@@ -158,10 +193,14 @@ private:
 
     MenuScreen menuScreen_;
     int menuSelectedOption_;
+    int lastMainSecondaryOption_;
     int modeSelectedOption_;
 
     DogCatalog dogCatalog_;
     DogBreed selectedDogBreed_;
+    OwnerCatalog ownerCatalog_;
+    OwnerAvatar selectedOwnerAvatar_;
+    int characterSelectFocus_;
 
     FixedTimestep timestep_;
     Player player_;
@@ -183,6 +222,7 @@ private:
     int treatsUsedTotal_;
     int totalCollisions_;
     float biscuitAnimTime_;
+    float gameOverAnimTime_;
     float smoothedFps_;
     float rescueFeedbackTimer_;
     std::string rescueFeedbackMessage_;

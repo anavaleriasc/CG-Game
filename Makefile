@@ -34,6 +34,7 @@ TEST_TARGET     := $(BUILD_DIR)/fur_away_tests.exe
 # Fontes puros de logica (ZERO dependencias de OpenGL / FreeGLUT / Windows)
 LOGIC_SRCS := \
 	src/core/DogCatalog.cpp \
+	src/core/OwnerCatalog.cpp \
 	src/core/FixedTimestep.cpp \
 	src/core/HighScore.cpp \
 	src/core/Game.cpp \
@@ -41,18 +42,22 @@ LOGIC_SRCS := \
 	src/gameplay/Player.cpp \
 	src/gameplay/OwnerAI.cpp \
 	src/gameplay/DogAI.cpp \
+	src/gameplay/WalkableSurface.cpp \
 	src/gameplay/Collision.cpp \
-	src/gameplay/World.cpp
+	src/gameplay/World.cpp \
+	src/assets/ObjLoader.cpp \
+	src/assets/ImageLoader.cpp
 
 # Fontes graficos e entrypoint FreeGLUT
 GRAPHICS_SRCS := \
+	src/assets/AssetManager.cpp \
 	src/graphics/Renderer.cpp \
 	src/graphics/HUD.cpp \
 	src/app/main.cpp
 
 APP_SRCS := $(LOGIC_SRCS) $(GRAPHICS_SRCS)
 
-# Fontes de testes headless (Fases 1 a 3.1 preservadas + Fase 3.2)
+# Fontes de testes headless (Fases 1 a 3.3 preservadas + Fase 3.4)
 TEST_SRCS := \
 	tests/test_main.cpp \
 	tests/test_math.cpp \
@@ -69,7 +74,10 @@ TEST_SRCS := \
 	tests/test_rescue_mode_player.cpp \
 	tests/test_dog_ai.cpp \
 	tests/test_rescue_treats_capture_integration.cpp \
-	tests/test_dog_catalog_and_selection.cpp
+	tests/test_dog_catalog_and_selection.cpp \
+	tests/test_vertical_gameplay.cpp \
+	tests/test_trampoline_highwall.cpp \
+	tests/test_assets.cpp
 
 DEBUG_OBJS   := $(patsubst %.cpp,$(DEBUG_OBJ_DIR)/%.o,$(APP_SRCS))
 RELEASE_OBJS := $(patsubst %.cpp,$(RELEASE_OBJ_DIR)/%.o,$(APP_SRCS))

@@ -10,6 +10,10 @@ DogAI::DogAI()
     : position_(0.0f, 0.0f, -config::kRescueInitialDistance),
       previousPosition_(0.0f, 0.0f, -config::kRescueInitialDistance),
       longitudinalSpeed_(config::kDogInitialSpeed),
+      verticalVelocity_(0.0f),
+      grounded_(true),
+      boostedJump_(false),
+      surfaceContact_(),
       currentLane_(0),
       targetLane_(0),
       laneStartX_(0.0f),
@@ -41,6 +45,10 @@ void DogAI::reset(float initialOwnerZ) {
     position_ = Vec3(config::laneToWorldX(0), 0.0f, startZ);
     previousPosition_ = position_;
     longitudinalSpeed_ = config::kDogInitialSpeed;
+    verticalVelocity_ = 0.0f;
+    grounded_ = true;
+    boostedJump_ = false;
+    surfaceContact_ = SurfaceContact();
 
     currentLane_ = 0;
     targetLane_ = 0;
@@ -105,6 +113,14 @@ void DogAI::setPositionAndSpeedForTest(const Vec3& pos, float speed) {
     position_ = Vec3(pos.x, pos.y, pos.z);
     previousPosition_ = position_;
     longitudinalSpeed_ = clamp(speed, 0.0f, config::kDogAbsoluteMaxSpeed);
+    verticalVelocity_ = 0.0f;
+    grounded_ = true;
+    boostedJump_ = false;
+    surfaceContact_ = SurfaceContact();
+    surfaceContact_.supportHeight = pos.y;
+    if (pos.y > kEpsilon) {
+        surfaceContact_.surfaceType = SurfaceType::FlatPlatform;
+    }
     const int nearest = nav::worldXToNearestLane(pos.x);
     currentLane_ = nearest;
     targetLane_ = nearest;
@@ -163,7 +179,7 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
         laneCommitTimer_ = (laneCommitTimer_ - dt > 0.0f) ? (laneCommitTimer_ - dt) : 0.0f;
     }
 
-    // 2. Percepcao geometrica 3D limitada ao horizonte para a altura do cachorro (0.65m)
+    // 2. Percepcao geometrica 3D limitada ao horizonte para a altura atual do cachorro
     lastPerceptionHorizon_ = computePerceptionHorizon();
     std::array<nav::LaneObstacleAssessment, 3> laneInfo;
     nav::evaluateLanesWithinHorizon(
@@ -173,7 +189,8 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
         config::kPlayerHalfLength,
         config::kPlayerNormalHeight,
         lastPerceptionHorizon_,
-        laneInfo
+        laneInfo,
+        position_.y
     );
 
     const nav::LaneObstacleAssessment& targetInfo =
@@ -261,6 +278,23 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
                 }
             }
 
+            // Prioridade 1b: se nao atraido e tutora proxima, aproveitar rampa acessivel adjacente como rota de fuga
+            if (tacticalLane == targetLane_ && attractedTimer_ <= 0.0f &&
+                chaseDist <= 14.0f && !targetInfo.hasAccessibleRamp && position_.y <= 0.25f) {
+                float bestRampDist = 1e9f;
+                for (int lane = config::kMinLaneIndex; lane <= config::kMaxLaneIndex; ++lane) {
+                    if (std::abs(lane - currentLane_) != 1) {
+                        continue;
+                    }
+                    const nav::LaneObstacleAssessment& cand =
+                        laneInfo[static_cast<std::size_t>(nav::laneToArrayIndex(lane))];
+                    if (!cand.blocked && cand.hasAccessibleRamp && cand.rampDistance < bestRampDist) {
+                        bestRampDist = cand.rampDistance;
+                        tacticalLane = lane;
+                    }
+                }
+            }
+
             // Prioridade 2: se nao atraido e a tutora aproximar-se na mesma faixa (<= kDogLateralEvadeDistance),
             // fintar para uma faixa segura adjacente (preferindo NARROW_PASSAGE ou maior folga)
             if (tacticalLane == targetLane_ && attractedTimer_ <= 0.0f &&
@@ -330,6 +364,31 @@ void DogAI::update(float dt, const Player& ownerPlayer, World& world, float diff
     }
 
     updateLateralMovement(dt);
+    updateVerticalPhysics(dt, world);
+
+    // Resposta fisica real caso a DogAI entre em contato valido com um trampolim (Secao 20)
+    TrampolineLaunchEvent trampEv;
+    if (CollisionSystem::evaluateTrampolineContact(
+            previousPosition_,
+            position_,
+            verticalVelocity_,
+            config::kPlayerHalfWidth,
+            config::kPlayerHalfLength,
+            config::kPlayerNormalHeight,
+            TrampolineEntitySlot::DogAI,
+            world,
+            trampEv)) {
+        grounded_ = false;
+        boostedJump_ = true;
+        if (trampEv.launchSurfaceY > position_.y) {
+            position_.y = trampEv.launchSurfaceY;
+        }
+        verticalVelocity_ = trampEv.boostVelocity;
+        surfaceContact_.surfaceId = 0;
+        surfaceContact_.ownerObstacleId = 0;
+        surfaceContact_.grounded = false;
+        surfaceContact_.contactType = ContactType::TrampolineLaunch;
+    }
 
     const float animRate = (state_ == DogState::Escaping) ? 1.50f :
                            (attractedTimer_ > 0.0f) ? 0.90f : 1.25f;
@@ -397,6 +456,12 @@ int DogAI::selectBestLane(
             score += 100.0f;
             if (preferNarrowGate && info.hasPassableNarrowGate) {
                 score += 24.0f; // Forte incentivo a usar passagem exclusiva do cachorro quando viavel
+            }
+            if (evadeOwnerLane && info.hasAccessibleRamp) {
+                score += 14.0f; // Uso tatico de rampas acessiveis para variar rota de fuga
+            }
+            if (position_.y > 0.35f && info.hasSameHeightPlatform) {
+                score += 6.0f;
             }
         } else {
             score += info.clearanceDistance * 4.5f;
@@ -526,9 +591,38 @@ void DogAI::updateLateralMovement(float dt) {
     leanDegrees_ = expDamp(leanDegrees_, targetLean, 16.0f, dt);
 }
 
+void DogAI::updateVerticalPhysics(float dt, const World& world) {
+    const bool wasGrounded = grounded_;
+    const std::uint64_t prevSurfaceId = surfaceContact_.surfaceId;
+
+    if (!grounded_) {
+        verticalVelocity_ += config::kGravity * dt;
+        position_.y += verticalVelocity_ * dt;
+    }
+
+    VerticalResolutionInput vInput;
+    vInput.previousPosition = previousPosition_;
+    vInput.tentativePosition = position_;
+    vInput.verticalVelocity = verticalVelocity_;
+    vInput.halfWidth = config::kPlayerHalfWidth;
+    vInput.halfLength = config::kPlayerHalfLength;
+    vInput.entityHeight = config::kPlayerNormalHeight;
+    vInput.wasGrounded = wasGrounded;
+    vInput.previousSurfaceId = prevSurfaceId;
+
+    const VerticalResolutionOutput vOut = SurfaceSystem::resolveVerticalMovement(world, vInput);
+    position_.y = vOut.resolvedY;
+    verticalVelocity_ = vOut.resolvedVerticalVelocity;
+    grounded_ = vOut.grounded;
+    if (grounded_) {
+        boostedJump_ = false;
+    }
+    surfaceContact_ = vOut.contact;
+}
+
 bool DogAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBounds, World& world) {
-    const float minZ = (prevBounds.min.z < currBounds.min.z ? prevBounds.min.z : currBounds.min.z) - 2.0f;
-    const float maxZ = (prevBounds.max.z > currBounds.max.z ? prevBounds.max.z : currBounds.max.z) + 2.0f;
+    const float minZ = (prevBounds.min.z < currBounds.min.z ? prevBounds.min.z : currBounds.min.z) - 6.0f;
+    const float maxZ = (prevBounds.max.z > currBounds.max.z ? prevBounds.max.z : currBounds.max.z) + 6.0f;
 
     bool hitNewObstacle = false;
     std::vector<Segment>& segments = world.mutableSegments();
@@ -540,6 +634,25 @@ bool DogAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBo
         for (std::size_t o = 0; o < seg.obstacles.size(); ++o) {
             Obstacle& obs = seg.obstacles[o];
             if (obs.dogAiHitTriggered) {
+                continue;
+            }
+            if (obs.type == ObstacleType::HighWall) {
+                if (currBounds.min.y >= obs.bounds.max.y) {
+                    continue;
+                }
+            } else if ((surfaceContact_.grounded && surfaceContact_.ownerObstacleId == obs.id) ||
+                       currBounds.min.y >= obs.bounds.max.y - config::kPlatformSurfaceGraceHeight) {
+                continue;
+            }
+            if (obs.type == ObstacleType::WalkableVehicle) {
+                const AABB solidHull(
+                    obs.bounds.min,
+                    Vec3(obs.bounds.max.x, obs.bounds.max.y - config::kPlatformSurfaceGraceHeight, obs.bounds.max.z)
+                );
+                if (testSweptAABB3D(prevBounds, currBounds, solidHull)) {
+                    obs.dogAiHitTriggered = true;
+                    hitNewObstacle = true;
+                }
                 continue;
             }
             if (testSweptAABB3D(prevBounds, currBounds, obs.bounds)) {

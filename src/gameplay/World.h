@@ -7,6 +7,7 @@
 
 #include "core/GameConfig.h"
 #include "core/GameState.h"
+#include "gameplay/WalkableSurface.h"
 #include "math/MathTypes.h"
 
 namespace paw {
@@ -19,6 +20,7 @@ struct HouseProp {
     float roofHeight;
     int wallColorIndex;
     int roofColorIndex;
+    int modelVariant;
     bool hasChimney;
 
     HouseProp()
@@ -29,6 +31,7 @@ struct HouseProp {
           roofHeight(1.8f),
           wallColorIndex(0),
           roofColorIndex(0),
+          modelVariant(0),
           hasChimney(false) {}
 };
 
@@ -38,13 +41,17 @@ struct TreeProp {
     float trunkHeight;
     float crownRadius;
     int foliageColorIndex;
+    int modelVariant;
+    float yawDeg;
 
     TreeProp()
         : localZ(0.0f),
           offsetFromRoadEdge(3.4f),
           trunkHeight(1.6f),
           crownRadius(1.2f),
-          foliageColorIndex(0) {}
+          foliageColorIndex(0),
+          modelVariant(0),
+          yawDeg(0.0f) {}
 };
 
 struct Obstacle {
@@ -85,6 +92,69 @@ struct Biscuit {
           collected(false) {}
 };
 
+// Trampolim interativo da Fase 3.4 (diferencia superficie elastica ativa, estrutura de suporte
+// e estado de disparo independente por entidade: Player, OwnerAI e DogAI).
+struct Trampoline {
+    std::uint64_t id;
+    int segmentId;
+    int lane;
+    Vec3 position;          // Centro na superficie de apoio (y = baseY)
+    float baseY;            // 0 = chao, > 0 = instalado sobre plataforma elevada
+    float width;
+    float length;
+    float padHeight;        // Altura da lona elastica ativa acima de baseY
+    float boostVelocity;    // Velocidade vertical aplicada no lancamento (m/s)
+    std::uint64_t associatedWallId;
+    float associatedWallZ;
+    AABB activePadBounds;   // Regiao fisica exata de disparo
+    AABB supportFrameBounds;// Estrutura de suporte abaixo da lona elastica
+    bool active;
+
+    // Travas independentes por entidade (evita disparos repetidos no mesmo contato e
+    // garante que uma entidade nao inutilize o trampolim para a outra)
+    bool playerContactLatched;
+    bool ownerAiContactLatched;
+    bool dogAiContactLatched;
+
+    // Animacao simples de compressao e retorno (controlada por dt fixo -> respeita pausa)
+    float bounceAnimTimer;
+    float bounceAnimDuration;
+
+    Trampoline()
+        : id(0),
+          segmentId(-1),
+          lane(0),
+          position(0.0f, 0.0f, 0.0f),
+          baseY(0.0f),
+          width(config::kTrampolineWidth),
+          length(config::kTrampolineLength),
+          padHeight(config::kTrampolinePadHeight),
+          boostVelocity(config::kTrampolineBoostVelocity),
+          associatedWallId(0),
+          associatedWallZ(0.0f),
+          activePadBounds(),
+          supportFrameBounds(),
+          active(true),
+          playerContactLatched(false),
+          ownerAiContactLatched(false),
+          dogAiContactLatched(false),
+          bounceAnimTimer(0.0f),
+          bounceAnimDuration(config::kTrampolineBounceAnimDuration) {}
+
+    float padTopY() const { return baseY + padHeight; }
+
+    void triggerBounceAnimation() {
+        bounceAnimTimer = bounceAnimDuration;
+    }
+
+    void resetRuntimeState() {
+        playerContactLatched = false;
+        ownerAiContactLatched = false;
+        dogAiContactLatched = false;
+        bounceAnimTimer = 0.0f;
+    }
+};
+
 struct Segment {
     int id;
     float zFront; // Limite frontal (menor Z, direcao de avanco -Z)
@@ -100,9 +170,12 @@ struct Segment {
 
     // Conteudo jogavel reutilizado no pool do segmento (sem crescimento ilimitado)
     bool hasGameplayRows;
+    VerticalPatternType verticalPattern;
     std::array<int, config::kObstacleRowsPerSegment> rowSafeLanes;
     std::vector<Obstacle> obstacles;
     std::vector<Biscuit> biscuits;
+    std::vector<WalkableSurface> surfaces;
+    std::vector<Trampoline> trampolines;
 
     Segment()
         : id(0),
@@ -117,9 +190,12 @@ struct Segment {
           hasLampLeft(false),
           hasLampRight(false),
           hasGameplayRows(false),
+          verticalPattern(VerticalPatternType::Conventional),
           rowSafeLanes(),
           obstacles(),
-          biscuits() {
+          biscuits(),
+          surfaces(),
+          trampolines() {
         rowSafeLanes.fill(0);
     }
 
@@ -153,15 +229,57 @@ public:
         GameMode mode = GameMode::Escape
     );
 
-    // Atualiza reciclagem considerando limites espaciais completos [zFront, zBack]
-    // e posicoes de ambas as entidades (independentemente de quem esta a frente),
-    // com salvaguarda de horizonte minimo a frente da entidade mais avancada.
-    int update(float entityAZ, float entityBZ, float difficultyFactor = 0.0f);
+    // Atualiza reciclagem considerando limites espaciais completos [zFront, zBack],
+    // posicoes de ambas as entidades e superficies atualmente ocupadas (sem reciclar apoio ativo).
+    int update(
+        float entityAZ,
+        float entityBZ,
+        float difficultyFactor = 0.0f,
+        std::uint64_t entityASurfaceId = 0,
+        std::uint64_t entityBSurfaceId = 0
+    );
 
     // Utilitario para testes de colisao/gameplay inserirem entidades controladas
     void clearAllGameplayEntities();
     bool addManualObstacle(const Obstacle& obstacle);
     bool addManualBiscuit(const Biscuit& biscuit);
+    bool addManualSurface(const WalkableSurface& surface);
+    // Helper de teste que insere um veiculo transitavel (corpo solido + superficie superior pareada)
+    bool addManualWalkableVehicle(
+        std::uint64_t obstacleId,
+        std::uint64_t surfaceId,
+        ObstacleVisualStyle style,
+        int lane,
+        float zBack,
+        float customHeight = -1.0f
+    );
+    bool addManualRamp(
+        std::uint64_t surfaceId,
+        int lane,
+        float zBack,
+        float length,
+        float startHeight,
+        float endHeight
+    );
+    bool addManualTrampoline(const Trampoline& trampoline);
+    bool addManualHighWall(
+        std::uint64_t obstacleId,
+        int lane,
+        float worldZ,
+        ObstacleVisualStyle style = ObstacleVisualStyle::BrickWall,
+        float customHeight = -1.0f,
+        float customThickness = -1.0f
+    );
+
+    // Avanca animacoes visuais de compressao/retorno dos trampolins ativos em passo fixo (pausa limpa)
+    void updateTrampolineAnimations(float dt);
+
+    // Ativa ou desativa os percursos deterministicos de depuracao (F4 = Fase 3.3, F5 = Fase 3.4)
+    // sem substituir a geracao procedural padrao.
+    void setVerticalDebugCourseEnabled(bool enabled);
+    bool verticalDebugCourseEnabled() const { return verticalDebugCourseEnabled_; }
+    void setTrampolineDebugCourseEnabled(bool enabled);
+    bool trampolineDebugCourseEnabled() const { return trampolineDebugCourseEnabled_; }
 
     const std::vector<Segment>& segments() const { return segments_; }
     std::vector<Segment>& mutableSegments() { return segments_; }
@@ -172,7 +290,12 @@ public:
     int recycledCount() const { return recycledCount_; }
     int activeObstacleCount() const;
     int activeBiscuitCount() const;
+    int activePlatformCount() const;
+    int activeRampCount() const;
+    int activeTrampolineCount() const;
+    int activeHighWallCount() const;
     int totalUncollectedBiscuitCount() const;
+    VerticalPatternType activeVerticalPatternAtZ(float z) const;
     std::uint32_t seed() const { return seed_; }
     float minFrontZ() const;
     float maxBackZ() const;
@@ -199,10 +322,123 @@ public:
         float worldZ
     );
 
+    static Trampoline createCanonicalTrampoline(
+        std::uint64_t id,
+        int lane,
+        float worldZ,
+        float baseY = 0.0f,
+        float boostVelocity = config::kTrampolineBoostVelocity
+    );
+
+    static Obstacle createCanonicalHighWall(
+        std::uint64_t id,
+        int lane,
+        float worldZ,
+        ObstacleVisualStyle style = ObstacleVisualStyle::BrickWall,
+        float customHeight = -1.0f,
+        float customThickness = -1.0f
+    );
+
+    static void getWalkableVehicleDimensions(
+        ObstacleVisualStyle style,
+        float& outWidth,
+        float& outLength,
+        float& outHeight
+    );
+
 private:
+    struct PendingVerticalContinuation {
+        bool active;
+        VerticalPatternType pattern;
+        int lane;
+        int safeLane;
+        float prevEndZ;
+        float prevTopY;
+        float desiredGap;
+        ObstacleVisualStyle nextStyle;
+        bool landingRunwayOnly;   // Reserva faixa de aterrissagem livre apos salto impulsionado
+        float clearUntilZ;        // Limite frontal ate onde a faixa de aterrissagem permanece livre
+        bool placeVehicleInNext;  // Posiciona caminhao/plataforma de destino no segmento seguinte
+        float nextVehicleZBack;
+
+        PendingVerticalContinuation()
+            : active(false),
+              pattern(VerticalPatternType::Conventional),
+              lane(0),
+              safeLane(0),
+              prevEndZ(0.0f),
+              prevTopY(0.0f),
+              desiredGap(0.0f),
+              nextStyle(ObstacleVisualStyle::ParkedTruck),
+              landingRunwayOnly(false),
+              clearUntilZ(0.0f),
+              placeVehicleInNext(false),
+              nextVehicleZBack(0.0f) {}
+    };
+
     void populateDecor(Segment& seg) const;
     void populateGameplayContent(Segment& seg, float difficultyFactor);
+    void populateDebugVerticalCourseSegment(Segment& seg);
+    void populateDebugTrampolineCourseSegment(Segment& seg);
+    bool tryPopulateVerticalPattern(Segment& seg, float difficultyFactor);
+    bool tryPopulateTrampolinePattern(Segment& seg, float difficultyFactor);
+    void populatePendingVerticalContinuation(Segment& seg, float difficultyFactor);
     void recycleRearmostSegment(float difficultyFactor);
+    bool segmentContainsSurfaceId(const Segment& seg, std::uint64_t surfaceId) const;
+
+    bool addTrampolineInSegment(
+        Segment& seg,
+        int lane,
+        float centerZ,
+        float baseY,
+        float boostVelocity,
+        std::uint64_t* outTrampolineId = nullptr
+    );
+    bool addHighWallInSegment(
+        Segment& seg,
+        int lane,
+        float centerZ,
+        ObstacleVisualStyle style = ObstacleVisualStyle::BrickWall,
+        std::uint64_t* outWallId = nullptr
+    );
+    void spawnBallisticBiscuitArc(
+        Segment& seg,
+        int lane,
+        float launchZ,
+        float launchY,
+        float boostVelocity,
+        float nominalSpeed,
+        float tStart,
+        float tEnd,
+        int count
+    );
+
+    bool addVehicleWithSurface(
+        Segment& seg,
+        ObstacleVisualStyle style,
+        int lane,
+        float zBack,
+        float* outZFront = nullptr,
+        float* outTopY = nullptr
+    );
+    bool addRampSurface(
+        Segment& seg,
+        int lane,
+        float zBack,
+        float length,
+        float startHeight,
+        float endHeight,
+        float* outZFront = nullptr
+    );
+    void spawnElevatedBiscuits(
+        Segment& seg,
+        int lane,
+        float zStart,
+        float zEnd,
+        float startSurfaceY,
+        float endSurfaceY,
+        int count
+    );
 
     int pickNextSafeLane(int previousSafeLane);
     void spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float difficultyFactor);
@@ -214,6 +450,7 @@ private:
         float row1Z
     );
     bool overlapsAnySegmentObstacle(const Segment& seg, const AABB& candidate, float padding) const;
+    bool overlapsAnySegmentSurface(const Segment& seg, float minX, float maxX, float zFront, float zBack, float padding) const;
 
     std::vector<Segment> segments_;
     float segmentLength_;
@@ -230,6 +467,12 @@ private:
     std::uint64_t nextEntityId_;
     int lastSafeLane_;
     GameMode gameMode_;
+
+    bool verticalDebugCourseEnabled_;
+    bool trampolineDebugCourseEnabled_;
+    int debugCourseStage_;
+    int segmentsUntilNextHighWall_;
+    PendingVerticalContinuation pendingVertical_;
 };
 
 } // namespace paw

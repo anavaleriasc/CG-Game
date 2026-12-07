@@ -31,6 +31,10 @@ OwnerAI::OwnerAI()
     : position_(0.0f, 0.0f, config::kInitialChaseDistance),
       previousPosition_(0.0f, 0.0f, config::kInitialChaseDistance),
       longitudinalSpeed_(config::kOwnerInitialSpeed),
+      verticalVelocity_(0.0f),
+      grounded_(true),
+      boostedJump_(false),
+      surfaceContact_(),
       currentLane_(0),
       targetLane_(0),
       laneStartX_(0.0f),
@@ -58,6 +62,10 @@ void OwnerAI::reset(float initialPlayerZ) {
     position_ = Vec3(config::laneToWorldX(0), 0.0f, startZ);
     previousPosition_ = position_;
     longitudinalSpeed_ = config::kOwnerInitialSpeed;
+    verticalVelocity_ = 0.0f;
+    grounded_ = true;
+    boostedJump_ = false;
+    surfaceContact_ = SurfaceContact();
 
     currentLane_ = 0;
     targetLane_ = 0;
@@ -86,9 +94,17 @@ void OwnerAI::reset(float initialPlayerZ) {
 }
 
 void OwnerAI::setPositionAndSpeedForTest(const Vec3& pos, float speed) {
-    position_ = Vec3(pos.x, 0.0f, pos.z);
+    position_ = Vec3(pos.x, pos.y, pos.z);
     previousPosition_ = position_;
     longitudinalSpeed_ = clamp(speed, 0.0f, config::kOwnerAbsoluteMaxSpeed);
+    verticalVelocity_ = 0.0f;
+    grounded_ = true;
+    boostedJump_ = false;
+    surfaceContact_ = SurfaceContact();
+    surfaceContact_.supportHeight = pos.y;
+    if (pos.y > kEpsilon) {
+        surfaceContact_.surfaceType = SurfaceType::FlatPlatform;
+    }
     const int nearest = worldXToNearestLane(pos.x);
     currentLane_ = nearest;
     targetLane_ = nearest;
@@ -149,8 +165,10 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
     // 2. Avaliacao da FSM seguindo prioridade explicita:
     //    CAPTURE > RECOVER > AVOID > APPROACH > CHASE
     const float chaseDist = position_.z - player.position().z;
+    const bool playerVulnerableApproach = player.isVulnerable() && !player.isMischiefActive();
     const bool playerSlowed = player.isRecovering() ||
-        (player.longitudinalSpeed() < progressiveBaseSpeed * 0.88f);
+        (player.longitudinalSpeed() < progressiveBaseSpeed * 0.88f) ||
+        playerVulnerableApproach;
 
     if (state_ == OwnerState::Recover) {
         recoverTimer_ -= dt;
@@ -172,7 +190,7 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
 
         if (needEmergencyAvoid) {
             state_ = OwnerState::Avoid;
-            const int bestLane = selectBestSafeLane(laneInfo, player.targetLane(), true);
+            const int bestLane = selectBestSafeLane(laneInfo, player.targetLane(), player.position().y, true);
             if (bestLane != targetLane_) {
                 beginLaneTransition(bestLane);
                 laneCommitTimer_ = config::kOwnerLaneCommitDuration;
@@ -191,32 +209,55 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
                 state_ = OwnerState::Chase;
             }
 
-            // Alinha gradualmente a faixa do cachorro respeitando tempo de reacao,
-            // histerese anti-oscilacao e seguranca da faixa de destino.
+            // Alinha gradualmente a faixa do cachorro ou acessa rampa se o cachorro estiver elevado,
+            // respeitando tempo de reacao, histerese anti-oscilacao e seguranca da faixa de destino.
             if (reactionTimer_ <= 0.0f && laneCommitTimer_ <= 0.0f && !inLateralTransition) {
-                const int playerLane = player.targetLane();
-                if (playerLane != targetLane_) {
-                    const int stepDir = (playerLane > targetLane_) ? 1 : -1;
-                    const int candidateLane = clamp(
-                        targetLane_ + stepDir,
-                        config::kMinLaneIndex,
-                        config::kMaxLaneIndex
-                    );
-                    const OwnerLaneAssessment& candInfo =
-                        laneInfo[static_cast<std::size_t>(laneToArrayIndex(candidateLane))];
+                const bool playerHigher = (player.position().y > position_.y + 0.45f);
+                int desiredLane = targetLane_;
 
-                    // So muda para a faixa do jogador se ela estiver segura no horizonte
-                    if (!candInfo.blocked) {
-                        beginLaneTransition(candidateLane);
-                        laneCommitTimer_ = config::kOwnerLaneCommitDuration;
-                        reactionTimer_ = config::kOwnerReactionInterval;
+                // Se o cachorro esta em plataforma elevada e ha rampa acessivel adjacente, sobe para perseguir
+                if (playerHigher && !targetAssessment.hasAccessibleRamp) {
+                    float bestRampDist = 1e9f;
+                    for (int lane = config::kMinLaneIndex; lane <= config::kMaxLaneIndex; ++lane) {
+                        if (std::abs(lane - currentLane_) != 1) {
+                            continue;
+                        }
+                        const OwnerLaneAssessment& cand = laneInfo[static_cast<std::size_t>(laneToArrayIndex(lane))];
+                        if (!cand.blocked && cand.hasAccessibleRamp && cand.rampDistance < bestRampDist) {
+                            bestRampDist = cand.rampDistance;
+                            desiredLane = lane;
+                        }
                     }
+                }
+
+                if (desiredLane == targetLane_) {
+                    const int playerLane = player.targetLane();
+                    if (playerLane != targetLane_) {
+                        const int stepDir = (playerLane > targetLane_) ? 1 : -1;
+                        const int candidateLane = clamp(
+                            targetLane_ + stepDir,
+                            config::kMinLaneIndex,
+                            config::kMaxLaneIndex
+                        );
+                        const OwnerLaneAssessment& candInfo =
+                            laneInfo[static_cast<std::size_t>(laneToArrayIndex(candidateLane))];
+
+                        if (!candInfo.blocked) {
+                            desiredLane = candidateLane;
+                        }
+                    }
+                }
+
+                if (desiredLane != targetLane_) {
+                    beginLaneTransition(desiredLane);
+                    laneCommitTimer_ = config::kOwnerLaneCommitDuration;
+                    reactionTimer_ = config::kOwnerReactionInterval;
                 }
             }
         }
     }
 
-    // 3. Integracao fisica continua de velocidade e posicao (sem teletransporte)
+    // 3. Integracao fisica continua de velocidade, movimento lateral e sustentacao vertical (rampas/plataformas)
     const float desiredSpeed = computeDesiredSpeed(state_, player, progressiveBaseSpeed, chaseDist);
     const float accelLimit = (desiredSpeed >= longitudinalSpeed_)
         ? config::kOwnerMaxAccel
@@ -226,13 +267,38 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
 
     position_.z -= longitudinalSpeed_ * dt;
     updateLateralMovement(dt);
+    updateVerticalPhysics(dt, world);
+
+    // Resposta fisica real caso a OwnerAI entre em contato valido com um trampolim (Secao 20)
+    TrampolineLaunchEvent trampEv;
+    if (CollisionSystem::evaluateTrampolineContact(
+            previousPosition_,
+            position_,
+            verticalVelocity_,
+            config::kOwnerHalfWidth,
+            config::kOwnerHalfLength,
+            config::kOwnerHeight,
+            TrampolineEntitySlot::OwnerAI,
+            world,
+            trampEv)) {
+        grounded_ = false;
+        boostedJump_ = true;
+        if (trampEv.launchSurfaceY > position_.y) {
+            position_.y = trampEv.launchSurfaceY;
+        }
+        verticalVelocity_ = trampEv.boostVelocity;
+        surfaceContact_.surfaceId = 0;
+        surfaceContact_.ownerObstacleId = 0;
+        surfaceContact_.grounded = false;
+        surfaceContact_.contactType = ContactType::TrampolineLaunch;
+    }
 
     const float animRate = (state_ == OwnerState::Recover) ? 0.55f :
                            (state_ == OwnerState::Approach) ? 1.05f : 0.90f;
     animPhase_ += dt * longitudinalSpeed_ * animRate;
 
     // 4. Colisao fisica real da propria tutora contra obstaculos do World -> RECOVER
-    //    (Inclui NARROW_PASSAGE: a tutora nao atravessa geometria incompativel!)
+    //    (Inclui NARROW_PASSAGE e paredes de veiculos; exclui o teto que a sustenta)
     if (checkOwnObstacleCollision(prevBounds, bounds(), world)) {
         state_ = OwnerState::Recover;
         recoverTimer_ = config::kOwnerRecoverDuration;
@@ -243,8 +309,8 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
         ++collisionCount_;
     }
 
-    // 5. Verificacao de captura fisica (Prioridade maxima fora de RECOVER)
-    if (state_ != OwnerState::Recover && checkCaptureCondition(player, previousPosition_.z)) {
+    // 5. Verificacao de captura fisica 3D (altura relativa + linha livre de obstaculos solidos)
+    if (state_ != OwnerState::Recover && checkCaptureCondition(player, previousPosition_.z, &world)) {
         state_ = OwnerState::Capture;
         longitudinalSpeed_ = 0.0f;
         captureLungeProgress_ = 0.35f;
@@ -299,7 +365,8 @@ void OwnerAI::evaluateLanes(
         config::kOwnerHalfLength,
         config::kOwnerHeight,
         horizon,
-        shared
+        shared,
+        position_.y
     );
     for (int i = 0; i < 3; ++i) {
         const std::size_t idx = static_cast<std::size_t>(i);
@@ -307,12 +374,18 @@ void OwnerAI::evaluateLanes(
         outAssessments[idx].clearanceDistance = shared[idx].clearanceDistance;
         outAssessments[idx].nearestObstacleId = shared[idx].nearestObstacleId;
         outAssessments[idx].nearestObstacleType = shared[idx].nearestObstacleType;
+        outAssessments[idx].hasAccessibleRamp = shared[idx].hasAccessibleRamp;
+        outAssessments[idx].rampDistance = shared[idx].rampDistance;
+        outAssessments[idx].rampEndHeight = shared[idx].rampEndHeight;
+        outAssessments[idx].hasSameHeightPlatform = shared[idx].hasSameHeightPlatform;
+        outAssessments[idx].impliesDropOff = shared[idx].impliesDropOff;
     }
 }
 
 int OwnerAI::selectBestSafeLane(
     const std::array<OwnerLaneAssessment, 3>& assessments,
     int playerTargetLane,
+    float playerY,
     bool emergencyAvoid
 ) const {
     int bestLane = targetLane_;
@@ -320,6 +393,7 @@ int OwnerAI::selectBestSafeLane(
 
     const float midCrossRequiredDist = longitudinalSpeed_ * config::kOwnerLaneSwitchDuration * 1.15f + 1.4f;
     const OwnerLaneAssessment& centerInfo = assessments[static_cast<std::size_t>(laneToArrayIndex(0))];
+    const bool playerElevated = (playerY > position_.y + 0.45f);
 
     for (int lane = config::kMinLaneIndex; lane <= config::kMaxLaneIndex; ++lane) {
         const OwnerLaneAssessment& info = assessments[static_cast<std::size_t>(laneToArrayIndex(lane))];
@@ -328,6 +402,12 @@ int OwnerAI::selectBestSafeLane(
         float score = 0.0f;
         if (!info.blocked) {
             score += 100.0f;
+            if (playerElevated && info.hasAccessibleRamp) {
+                score += 18.0f;
+            }
+            if (position_.y > 0.35f && playerY > 0.35f && info.hasSameHeightPlatform) {
+                score += 8.0f;
+            }
         } else {
             // Se todas as faixas tiverem algum obstaculo no horizonte, prioriza maior folga
             score += info.clearanceDistance * 4.5f;
@@ -386,13 +466,27 @@ float OwnerAI::computeDesiredSpeed(
             desired = chaseSpeed;
             break;
         case OwnerState::Approach: {
-            // Aproveita a desaceleracao do cachorro com limite de taxa de aproximacao
-            // para que a primeira colisao leve gere tensao sem captura inevitavel
-            const float boostCap = base + config::kOwnerApproachSpeedBonus;
-            const float closingCap = player.longitudinalSpeed() + config::kOwnerMaxApproachClosingSpeed;
-            desired = (boostCap < closingCap) ? boostCap : closingCap;
-            if (desired < chaseSpeed) {
-                desired = chaseSpeed;
+            // Apos uma colisao leve, a tutora acelera fisicamente (sem teletransporte) para entrar
+            // no campo de visao logo atras do cachorro (~2.65m) durante a janela de vulnerabilidade,
+            // mantendo pressao visual sem tornar a 1a colisao leve uma captura inevitavel.
+            const float playerSpeed = player.longitudinalSpeed();
+            if (chaseDistance <= config::kOwnerApproachLungeDistance && player.isRecovering()) {
+                desired = base + config::kOwnerApproachSpeedBonus;
+            } else if (chaseDistance > config::kOwnerApproachTargetDistance) {
+                const float excess = chaseDistance - config::kOwnerApproachTargetDistance;
+                const float closingRate = clamp(
+                    0.95f + excess * 1.40f,
+                    0.45f,
+                    config::kOwnerMaxApproachClosingSpeed
+                );
+                desired = playerSpeed + closingRate;
+                const float approachMax = base + 4.8f;
+                if (desired > approachMax) {
+                    desired = approachMax;
+                }
+            } else {
+                const float holdDiff = chaseDistance - (config::kOwnerApproachTargetDistance - 0.15f);
+                desired = playerSpeed + clamp(holdDiff * 1.4f, -1.2f, 0.45f);
             }
             break;
         }
@@ -465,9 +559,38 @@ void OwnerAI::updateLateralMovement(float dt) {
     leanDegrees_ = expDamp(leanDegrees_, targetLean, 14.0f, dt);
 }
 
+void OwnerAI::updateVerticalPhysics(float dt, const World& world) {
+    const bool wasGrounded = grounded_;
+    const std::uint64_t prevSurfaceId = surfaceContact_.surfaceId;
+
+    if (!grounded_) {
+        verticalVelocity_ += config::kOwnerPlayerGravity * dt;
+        position_.y += verticalVelocity_ * dt;
+    }
+
+    VerticalResolutionInput vInput;
+    vInput.previousPosition = previousPosition_;
+    vInput.tentativePosition = position_;
+    vInput.verticalVelocity = verticalVelocity_;
+    vInput.halfWidth = config::kOwnerHalfWidth;
+    vInput.halfLength = config::kOwnerHalfLength;
+    vInput.entityHeight = config::kOwnerHeight;
+    vInput.wasGrounded = wasGrounded;
+    vInput.previousSurfaceId = prevSurfaceId;
+
+    const VerticalResolutionOutput vOut = SurfaceSystem::resolveVerticalMovement(world, vInput);
+    position_.y = vOut.resolvedY;
+    verticalVelocity_ = vOut.resolvedVerticalVelocity;
+    grounded_ = vOut.grounded;
+    if (grounded_) {
+        boostedJump_ = false;
+    }
+    surfaceContact_ = vOut.contact;
+}
+
 bool OwnerAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBounds, World& world) {
-    const float minZ = (prevBounds.min.z < currBounds.min.z ? prevBounds.min.z : currBounds.min.z) - 2.0f;
-    const float maxZ = (prevBounds.max.z > currBounds.max.z ? prevBounds.max.z : currBounds.max.z) + 2.0f;
+    const float minZ = (prevBounds.min.z < currBounds.min.z ? prevBounds.min.z : currBounds.min.z) - 6.0f;
+    const float maxZ = (prevBounds.max.z > currBounds.max.z ? prevBounds.max.z : currBounds.max.z) + 6.0f;
 
     bool hitNewObstacle = false;
     std::vector<Segment>& segments = world.mutableSegments();
@@ -481,6 +604,25 @@ bool OwnerAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& curr
             if (obs.ownerHitTriggered) {
                 continue;
             }
+            if (obs.type == ObstacleType::HighWall) {
+                if (currBounds.min.y >= obs.bounds.max.y) {
+                    continue;
+                }
+            } else if ((surfaceContact_.grounded && surfaceContact_.ownerObstacleId == obs.id) ||
+                       currBounds.min.y >= obs.bounds.max.y - config::kPlatformSurfaceGraceHeight) {
+                continue;
+            }
+            if (obs.type == ObstacleType::WalkableVehicle) {
+                const AABB solidHull(
+                    obs.bounds.min,
+                    Vec3(obs.bounds.max.x, obs.bounds.max.y - config::kPlatformSurfaceGraceHeight, obs.bounds.max.z)
+                );
+                if (testSweptAABB3D(prevBounds, currBounds, solidHull)) {
+                    obs.ownerHitTriggered = true;
+                    hitNewObstacle = true;
+                }
+                continue;
+            }
             if (testSweptAABB3D(prevBounds, currBounds, obs.bounds)) {
                 // Deduplica pela flag propria da tutora para impedir penalidade duplicada
                 obs.ownerHitTriggered = true;
@@ -491,15 +633,17 @@ bool OwnerAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& curr
     return hitNewObstacle;
 }
 
-bool OwnerAI::checkCaptureCondition(const Player& player, float prevOwnerZ) const {
+bool OwnerAI::checkCaptureCondition(const Player& player, float prevOwnerZ, const World* world) const {
     const Vec3& pPos = player.position();
     const float dx = std::fabs(position_.x - pPos.x);
     if (dx > config::kCaptureLateralTolerance) {
         return false;
     }
 
-    // Separacao vertical suficiente impede captura enquanto o cachorro salta alto
-    if (pPos.y > config::kCaptureHeightTolerance) {
+    // Separacao vertical relativa (impede captura se cachorro estiver em caminhao e tutora no chao,
+    // ou saltando alto, mas permite captura quando ambos estao na mesma plataforma)
+    const float dy = std::fabs(pPos.y - position_.y);
+    if (dy > config::kCaptureHeightTolerance) {
         return false;
     }
 
@@ -511,7 +655,19 @@ bool OwnerAI::checkCaptureCondition(const Player& player, float prevOwnerZ) cons
     const bool crossedPlayerInStep =
         (dzPrev >= 0.0f && dzCurr <= config::kCaptureDistance && dzCurr >= -2.5f);
 
-    return insideLongitudinal || crossedPlayerInStep;
+    if (!insideLongitudinal && !crossedPlayerInStep) {
+        return false;
+    }
+
+    // Impede captura atraves de caminhoes, plataformas ou obstaculos solidos (Secao 21)
+    if (world != nullptr) {
+        CollisionSystem lineCheck;
+        if (lineCheck.hasSolidObstacleBetween(position_, pPos, *world)) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 } // namespace paw

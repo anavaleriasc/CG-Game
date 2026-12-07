@@ -11,7 +11,10 @@ namespace paw {
 // Identificador estavel de raca de cachorro (apenas aspecto cosmetico/visual;
 // os atributos fisicos permanecem centralizados em CharacterProfile).
 enum class DogBreed : int {
-    Poodle = 0
+    Poodle = 0,
+    Corgi = 1,
+    Husky = 2,
+    Beagle = 3
 };
 
 // Metadados puramente visuais e de assets de uma raca (ZERO dependencias de OpenGL).
@@ -20,6 +23,7 @@ struct DogAppearance {
     DogBreed breed;
     std::string id;
     std::string displayName;
+    std::string breedName;
     std::string description;
     bool available;
 
@@ -41,8 +45,9 @@ struct DogAppearance {
     DogAppearance()
         : breed(DogBreed::Poodle),
           id("poodle"),
-          displayName("Poodle"),
-          description("Pelagem fofa e encaracolada, agil e brincalhao pela vizinhanca."),
+          displayName("Bolinha"),
+          breedName("Poodle"),
+          description("Pelagem fofa e encaracolada, agil e brincalhao."),
           available(true),
           modelPath("assets/models/poodle.obj"),
           materialPath("assets/models/poodle.mtl"),
@@ -53,6 +58,10 @@ struct DogAppearance {
           secondaryColor(0.86f, 0.77f, 0.64f),
           accentColor(0.98f, 0.95f, 0.89f),
           collarColor(0.14f, 0.78f, 0.80f) {}
+
+    std::string fullLabel() const {
+        return breedName.empty() ? displayName : (displayName + " (" + breedName + ")");
+    }
 };
 
 // Catalogo extensivel de cachorros compartilhado entre Modo Fuga e Modo Resgate.
@@ -61,11 +70,14 @@ class DogCatalog {
 public:
     DogCatalog();
 
-    // Cria o catalogo canonico do jogo (Fase 3.2: somente Poodle registrado e disponivel).
+    // Cria o catalogo canonico do jogo (Poodle, Corgi, Husky e Beagle com nomes proprios).
     static DogCatalog createDefault();
 
-    // Constroi os metadados canonicos do Poodle padrao.
+    // Constroi os metadados canonicos de cada cachorro do catalogo padrao.
     static DogAppearance makePoodleAppearance();
+    static DogAppearance makeCorgiAppearance();
+    static DogAppearance makeHuskyAppearance();
+    static DogAppearance makeBeagleAppearance();
 
     // Registra uma nova raca no catalogo. Retorna false se id/nome vazios ou duplicados.
     bool registerDog(const DogAppearance& appearance);

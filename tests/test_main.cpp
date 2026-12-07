@@ -8,7 +8,7 @@ int main() {
     int failed = 0;
 
     std::cout << "==============================================\n";
-    std::cout << "Fur Away - Suite de Testes Headless (Fases 1, 2, 3, 3.1 e 3.2)\n";
+    std::cout << "Fur Away - Suite de Testes Headless (Fases 1, 2, 3, 3.1, 3.2, 3.3 e 3.4)\n";
     std::cout << "==============================================\n";
 
     for (std::size_t i = 0; i < cases.size(); ++i) {
