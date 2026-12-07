@@ -88,6 +88,7 @@ private:
         int height,
         HudHitAction hoveredAction
     ) const;
+    void drawIntroCutsceneOverlay(const DebugHudSnapshot& snapshot, int width, int height) const;
     void drawEscapeGameplayOverlay(const DebugHudSnapshot& snapshot, int width, int height) const;
     void drawRescueGameplayOverlay(const DebugHudSnapshot& snapshot, int width, int height) const;
     void drawVulnerabilityAndPursuitWidget(const DebugHudSnapshot& snapshot, int width, int height) const;

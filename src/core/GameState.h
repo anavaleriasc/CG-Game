@@ -20,6 +20,7 @@ enum class CharacterType {
 
 enum class GameState {
     Menu,
+    IntroCutscene,
     Playing,
     Paused,
     GameOver,
@@ -209,6 +210,9 @@ struct DogRenderState {
     bool boostedJump;
     float timeSinceLaunch;
     float landingImpactTimer;
+    bool leashVisible;
+    Vec3 leashCollarWorld;
+    float introPitchDegrees;
 
     DogRenderState()
         : breed(DogBreed::Poodle),
@@ -247,7 +251,10 @@ struct DogRenderState {
           stunnedRollDegrees(0.0f),
           boostedJump(false),
           timeSinceLaunch(0.0f),
-          landingImpactTimer(0.0f) {}
+          landingImpactTimer(0.0f),
+          leashVisible(false),
+          leashCollarWorld(0.0f, 0.0f, 0.0f),
+          introPitchDegrees(0.0f) {}
 };
 
 struct OwnerRenderState {
@@ -297,6 +304,18 @@ struct OwnerRenderState {
     bool boostedJump;
     float timeSinceLaunch;
     float landingImpactTimer;
+    bool introWalkAnimActive;
+    bool leashVisible;
+    Vec3 leashHandWorld;
+    float introBendDegrees;
+    float introRightArmPitch;
+    float introRightArmSpread;
+    float introRightElbowFlex;
+    float introLeftArmPitch;
+    float introLeftArmSpread;
+    float introLeftElbowFlex;
+    float introHeadYaw;
+    float introHeadPitch;
 
     OwnerRenderState()
         : avatar(OwnerAvatar::Clara),
@@ -343,7 +362,32 @@ struct OwnerRenderState {
           dizzyPhase(0.0f),
           boostedJump(false),
           timeSinceLaunch(0.0f),
-          landingImpactTimer(0.0f) {}
+          landingImpactTimer(0.0f),
+          introWalkAnimActive(false),
+          leashVisible(false),
+          leashHandWorld(0.0f, 0.0f, 0.0f),
+          introBendDegrees(-6.0f),
+          introRightArmPitch(0.0f),
+          introRightArmSpread(0.0f),
+          introRightElbowFlex(14.0f),
+          introLeftArmPitch(0.0f),
+          introLeftArmSpread(0.0f),
+          introLeftElbowFlex(14.0f),
+          introHeadYaw(0.0f),
+          introHeadPitch(0.0f) {}
+};
+
+struct IntroStimulusRenderState {
+    bool visible;
+    Vec3 position;
+    float yawDegrees;
+    float wingPhase;
+
+    IntroStimulusRenderState()
+        : visible(false),
+          position(0.0f, 0.0f, 0.0f),
+          yawDegrees(0.0f),
+          wingPhase(0.0f) {}
 };
 
 struct DebugHudSnapshot {
@@ -354,6 +398,8 @@ struct DebugHudSnapshot {
     bool isNewRecord;
     float gameOverAnimTime;
     bool gameOverCaptureCutsceneActive;
+    float introAnimTime;
+    bool introCutsceneActive;
     MenuScreen menuScreen;
     bool showMenuInstructions;
     int menuSelectedOption;     // 0 = Jogar, 1 = Instrucoes, 2 = Recordes, 3 = Sair
@@ -500,6 +546,8 @@ struct DebugHudSnapshot {
           isNewRecord(false),
           gameOverAnimTime(0.0f),
           gameOverCaptureCutsceneActive(false),
+          introAnimTime(0.0f),
+          introCutsceneActive(false),
           menuScreen(MenuScreen::Main),
           showMenuInstructions(false),
           menuSelectedOption(0),
@@ -635,8 +683,9 @@ inline const char* characterTypeName(CharacterType type) {
 
 inline const char* gameStateName(GameState state) {
     switch (state) {
-        case GameState::Menu:     return "Menu";
-        case GameState::Playing:  return "Playing";
+        case GameState::Menu:          return "Menu";
+        case GameState::IntroCutscene: return "IntroCutscene";
+        case GameState::Playing:       return "Playing";
         case GameState::Paused:   return "Paused";
         case GameState::GameOver: return "GameOver";
         case GameState::Victory:  return "Victory";

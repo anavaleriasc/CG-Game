@@ -139,7 +139,7 @@ void activateMenuSelection() {
     } else if (screen == paw::MenuScreen::ModeSelect) {
         gApp->game.confirmModeSelection();
     } else if (screen == paw::MenuScreen::DogSelect) {
-        gApp->game.confirmDogSelection();
+        gApp->game.confirmDogSelection(true);
         gApp->lastTickTime = SteadyClock::now();
     } else {
         gApp->game.menuGoBack();
@@ -200,9 +200,21 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         return;
     }
 
+    if (state == paw::GameState::IntroCutscene) {
+        if (key == ' ' || key == '\r' || key == '\n' || key == 27) {
+            gApp->game.skipIntroCutscene();
+            gApp->lastTickTime = SteadyClock::now();
+            glutPostRedisplay();
+        } else if (key == 'm') {
+            gApp->game.returnToMenu();
+            glutPostRedisplay();
+        }
+        return;
+    }
+
     if (state == paw::GameState::GameOver || state == paw::GameState::Victory) {
         if (key == '\r' || key == '\n' || key == ' ' || key == 'r') {
-            gApp->game.startGame();
+            gApp->game.startGameWithIntro();
             gApp->lastTickTime = SteadyClock::now();
         } else if (key == 'm' || key == 27) {
             gApp->game.returnToMenu();
@@ -382,7 +394,8 @@ void onPassiveMouseMotion(int x, int y) {
     }
 
     gApp->renderer.setMouseCursor(x, y);
-    if (gApp->game.state() == paw::GameState::Playing) {
+    if (gApp->game.state() == paw::GameState::Playing ||
+        gApp->game.state() == paw::GameState::IntroCutscene) {
         return;
     }
 
@@ -417,6 +430,15 @@ void onMouseButton(int button, int state, int x, int y) {
     }
 
     const paw::GameState gameState = gApp->game.state();
+
+    if (gameState == paw::GameState::IntroCutscene) {
+        if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON) {
+            gApp->game.skipIntroCutscene();
+            gApp->lastTickTime = SteadyClock::now();
+            glutPostRedisplay();
+        }
+        return;
+    }
 
     // Em partida: mouse como alternativa direta aos comandos E (esquerdo) e F (direito)
     if (gameState == paw::GameState::Playing) {
@@ -499,7 +521,7 @@ void onMouseButton(int button, int state, int x, int y) {
             gApp->game.cycleSelectedOwner(1);
             break;
         case paw::HudHitAction::DogConfirm:
-            gApp->game.confirmDogSelection();
+            gApp->game.confirmDogSelection(true);
             gApp->lastTickTime = SteadyClock::now();
             break;
         case paw::HudHitAction::MenuBack:
@@ -517,7 +539,7 @@ void onMouseButton(int button, int state, int x, int y) {
             gApp->game.returnToMenu();
             break;
         case paw::HudHitAction::EndPlayAgain:
-            gApp->game.startGame();
+            gApp->game.startGameWithIntro();
             gApp->lastTickTime = SteadyClock::now();
             break;
         case paw::HudHitAction::EndMenu:

@@ -128,7 +128,9 @@ void Renderer::render(const Game& game) const {
     glShadeModel(options.smoothShading ? GL_SMOOTH : GL_FLAT);
 
     applyProjection(game.camera());
-    if (game.isEndCutsceneActive()) {
+    if (game.isIntroCutsceneActive()) {
+        applyIntroCutsceneCamera(game);
+    } else if (game.isEndCutsceneActive()) {
         applyGameOverCutsceneCamera(game);
     } else {
         applyCamera(game.camera());
@@ -137,8 +139,18 @@ void Renderer::render(const Game& game) const {
     setupFog(options);
 
     drawWorld(game.world(), game.biscuitAnimTime());
-    drawDogProxy(game.dogRenderState());
-    drawOwnerProxy(game.ownerRenderState());
+    const DogRenderState dogState = game.dogRenderState();
+    const OwnerRenderState ownerState = game.ownerRenderState();
+    drawDogProxy(dogState);
+    drawOwnerProxy(ownerState);
+
+    if (dogState.leashVisible && ownerState.leashVisible) {
+        drawIntroLeash(ownerState.leashHandWorld, dogState.leashCollarWorld, dogState.collarColor);
+    }
+    const IntroStimulusRenderState introStimulus = game.introStimulusRenderState();
+    if (introStimulus.visible) {
+        drawIntroStimulus(introStimulus);
+    }
 
     if (options.debugOverlay) {
         drawDebugOverlay3D(game);
@@ -185,6 +197,50 @@ void Renderer::applyCamera(const Camera& camera) const {
     gluLookAt(
         static_cast<double>(eye.x), static_cast<double>(eye.y), static_cast<double>(eye.z),
         static_cast<double>(center.x), static_cast<double>(center.y), static_cast<double>(center.z),
+        static_cast<double>(up.x), static_cast<double>(up.y), static_cast<double>(up.z)
+    );
+}
+
+void Renderer::applyIntroCutsceneCamera(const Game& game) const {
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+
+    const float introOriginZ = (game.gameMode() == GameMode::Escape) ? 6.0f : 0.0f;
+    const float t = game.introAnimTime();
+    const float uWalk = clamp(t / config::kIntroPhase2BreakEnd, 0.0f, 1.0f);
+
+    const Vec3 frontEye(
+        lerp(2.20f, 1.85f, uWalk),
+        lerp(1.52f, 1.44f, uWalk),
+        lerp(introOriginZ - 0.55f, introOriginZ - 2.15f, uWalk)
+    );
+    const Vec3 frontTarget(
+        lerp(0.55f, 0.25f, uWalk),
+        lerp(0.88f, 0.78f, uWalk),
+        lerp(introOriginZ + 3.15f, introOriginZ + 0.85f, uWalk)
+    );
+
+    Vec3 eye = frontEye;
+    Vec3 target = frontTarget;
+
+    if (t >= config::kIntroPhase2BreakEnd) {
+        const float denom = config::kIntroCutsceneDuration - config::kIntroPhase2BreakEnd;
+        const float rawBlend = (denom > kEpsilon)
+            ? clamp((t - config::kIntroPhase2BreakEnd) / denom, 0.0f, 1.0f)
+            : 1.0f;
+        const float camBlend = rawBlend * rawBlend * (3.0f - 2.0f * rawBlend);
+        const Camera& cam = game.camera();
+        const float arcWeight = std::sin(camBlend * kPi);
+        const Vec3 arcOffset(1.40f * arcWeight, 0.55f * arcWeight, 0.0f);
+
+        eye = lerp(frontEye, cam.position(), camBlend) + arcOffset;
+        target = lerp(frontTarget, cam.target(), camBlend);
+    }
+
+    const Vec3& up = game.camera().up();
+    gluLookAt(
+        static_cast<double>(eye.x), static_cast<double>(eye.y), static_cast<double>(eye.z),
+        static_cast<double>(target.x), static_cast<double>(target.y), static_cast<double>(target.z),
         static_cast<double>(up.x), static_cast<double>(up.y), static_cast<double>(up.z)
     );
 }
@@ -1856,6 +1912,7 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             pitchDegrees += 10.0f; // postura feliz sentado/capturado
         }
     }
+    pitchDegrees += dog.introPitchDegrees;
 
     const float stumbleRoll = dog.recovering
         ? (11.0f * std::sin(dog.penaltyTimer * 24.0f))
@@ -2236,6 +2293,8 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     previewDog.dizzyActive = false;
     previewDog.dizzyPhase = 0.0f;
     previewDog.stunnedRollDegrees = 0.0f;
+    previewDog.leashVisible = false;
+    previewDog.introPitchDegrees = 0.0f;
 
     drawDogProxy(previewDog);
 
@@ -2325,6 +2384,8 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     previewOwner.dizzyActive = false;
     previewOwner.boostedJump = false;
     previewOwner.landingImpactTimer = 0.0f;
+    previewOwner.introWalkAnimActive = false;
+    previewOwner.leashVisible = false;
 
     drawOwnerProxy(previewOwner);
 
@@ -2394,6 +2455,8 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
     float baseLean = -6.0f;
     if (owner.defeatAnimActive) {
         baseLean = owner.defeatBendDegrees;
+    } else if (owner.introWalkAnimActive) {
+        baseLean = owner.introBendDegrees;
     } else if (owner.pickupAnimActive) {
         baseLean = owner.pickupBendDegrees;
     } else if (owner.celebrating) {
@@ -2412,7 +2475,9 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
 
     // Deslizamento articulado (baseball/parkour slide): tronco reclinado +52 deg sem achatamento vertical,
     // mantendo topo da cabeca em ~0.87m (< 0.92m da AABB e abaixo da barreira de 1.15m)
-    const float forwardLean = (owner.pickupAnimActive || owner.defeatAnimActive) ? baseLean : lerp(baseLean, 52.0f, slideT);
+    const float forwardLean = (owner.pickupAnimActive || owner.defeatAnimActive || owner.introWalkAnimActive)
+        ? baseLean
+        : lerp(baseLean, 52.0f, slideT);
     const float slideYaw = -16.0f * slideT;
     const float slideRoll = -6.0f * slideT;
 
@@ -2572,6 +2637,16 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                     runArmPitch = owner.defeatArmPitch;
                     runArmSpread = owner.defeatArmSpread * static_cast<float>(side);
                     runElbowFlex = owner.defeatElbowFlex;
+                } else if (owner.introWalkAnimActive) {
+                    if (side > 0) {
+                        runArmPitch = owner.introRightArmPitch;
+                        runArmSpread = owner.introRightArmSpread;
+                        runElbowFlex = owner.introRightElbowFlex;
+                    } else {
+                        runArmPitch = owner.introLeftArmPitch;
+                        runArmSpread = owner.introLeftArmSpread;
+                        runElbowFlex = owner.introLeftElbowFlex;
+                    }
                 } else if (owner.pickupAnimActive) {
                     runArmPitch = owner.pickupArmPitch;
                     if (owner.approaching) {
@@ -2605,7 +2680,8 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 const float slideArmSpread = (side > 0) ? 26.0f : -32.0f;
                 const float slideElbowFlex = (side > 0) ? 24.0f : 26.0f;
 
-                const bool lockPoseArms = (owner.pickupAnimActive || owner.defeatAnimActive);
+                const bool lockPoseArms =
+                    (owner.pickupAnimActive || owner.defeatAnimActive || owner.introWalkAnimActive);
                 const float armPitch = lockPoseArms ? runArmPitch : lerp(runArmPitch, slideArmPitch, slideT);
                 const float armSpread = lockPoseArms ? runArmSpread : lerp(runArmSpread, slideArmSpread, slideT);
                 const float elbowFlex = lockPoseArms ? runElbowFlex : lerp(runElbowFlex, slideElbowFlex, slideT);
@@ -2646,6 +2722,9 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 if (owner.defeatAnimActive) {
                     glRotatef(owner.defeatHeadYaw, 0.0f, 1.0f, 0.0f);
                     glRotatef(owner.defeatHeadPitch, 1.0f, 0.0f, 0.0f);
+                } else if (owner.introWalkAnimActive) {
+                    glRotatef(owner.introHeadYaw, 0.0f, 1.0f, 0.0f);
+                    glRotatef(owner.introHeadPitch, 1.0f, 0.0f, 0.0f);
                 } else {
                     glRotatef(-38.0f * slideT, 1.0f, 0.0f, 0.0f);
                     glRotatef(14.0f * slideT, 0.0f, 1.0f, 0.0f);
@@ -2959,6 +3038,95 @@ void Renderer::drawDizzyStars(float cx, float cy, float cz, float phase, float r
     }
 
     glPopAttrib();
+}
+
+void Renderer::drawIntroLeash(
+    const Vec3& handPos,
+    const Vec3& collarPos,
+    const Vec3& collarColor
+) const {
+    const float d = (collarPos - handPos).length();
+    const float tension = clamp((d - 1.25f) / 0.65f, 0.0f, 1.0f);
+    const float sag = lerp(0.18f, 0.01f, tension);
+
+    glPushAttrib(GL_ENABLE_BIT | GL_LINE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    glLineWidth(3.5f);
+
+    glColor3f(
+        clamp(collarColor.x * 0.90f + 0.12f, 0.0f, 1.0f),
+        clamp(collarColor.y * 0.90f + 0.12f, 0.0f, 1.0f),
+        clamp(collarColor.z * 0.90f + 0.12f, 0.0f, 1.0f)
+    );
+    glBegin(GL_LINE_STRIP);
+    const int kSegments = 8;
+    for (int i = 0; i <= kSegments; ++i) {
+        const float s = static_cast<float>(i) / static_cast<float>(kSegments);
+        Vec3 pt = lerp(handPos, collarPos, s);
+        pt.y -= 4.0f * sag * s * (1.0f - s);
+        glVertex3f(pt.x, pt.y, pt.z);
+    }
+    glEnd();
+
+    glPushMatrix();
+        glTranslatef(handPos.x, handPos.y, handPos.z);
+        glutSolidSphere(0.038, 8, 6);
+    glPopMatrix();
+
+    glColor3f(0.98f, 0.82f, 0.24f);
+    glPushMatrix();
+        glTranslatef(collarPos.x, collarPos.y, collarPos.z);
+        glutSolidSphere(0.032, 8, 6);
+    glPopMatrix();
+
+    glPopAttrib();
+}
+
+void Renderer::drawIntroStimulus(const IntroStimulusRenderState& stimulus) const {
+    const Vec3& pos = stimulus.position;
+    drawContactShadow(pos.x, pos.z, 0.14f, 0.14f, 0.0f);
+
+    const float flapDeg = 38.0f * std::sin(stimulus.wingPhase);
+
+    glPushMatrix();
+        glTranslatef(pos.x, pos.y, pos.z);
+        glRotatef(stimulus.yawDegrees, 0.0f, 1.0f, 0.0f);
+
+        // Corpo esguio da borboleta
+        glColor3f(0.16f, 0.12f, 0.22f);
+        drawBox(0.036f, 0.036f, 0.20f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.01f, -0.11f);
+            glutSolidSphere(0.028, 8, 6);
+        glPopMatrix();
+
+        // Quatro asas articuladas com batimento rapido e pontas turquesa
+        for (int side = -1; side <= 1; side += 2) {
+            const float s = static_cast<float>(side);
+            glPushMatrix();
+                glTranslatef(s * 0.02f, 0.01f, -0.02f);
+                glRotatef(s * flapDeg, 0.0f, 0.0f, 1.0f);
+
+                glColor3f(0.98f, 0.72f, 0.16f);
+                glPushMatrix();
+                    glTranslatef(s * 0.10f, 0.0f, -0.04f);
+                    drawBox(0.18f, 0.014f, 0.13f);
+                glPopMatrix();
+
+                glColor3f(0.18f, 0.88f, 0.86f);
+                glPushMatrix();
+                    glTranslatef(s * 0.16f, 0.008f, -0.05f);
+                    drawBox(0.06f, 0.016f, 0.07f);
+                glPopMatrix();
+
+                glColor3f(0.96f, 0.84f, 0.28f);
+                glPushMatrix();
+                    glTranslatef(s * 0.075f, -0.004f, 0.06f);
+                    drawBox(0.13f, 0.012f, 0.10f);
+                glPopMatrix();
+            glPopMatrix();
+        }
+    glPopMatrix();
 }
 
 void Renderer::drawDebugOverlay3D(const Game& game) const {

@@ -12,7 +12,7 @@ namespace config {
 // ============================================================================
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
-constexpr const char* kWindowTitle = "Fur Away - Fase 3.4 (Trampolins, Muros & Saltos Impulsionados)";
+constexpr const char* kWindowTitle = "Pega Toto!";
 
 // ============================================================================
 // Faixas e dimensoes da pista (X lateral, Y altura, -Z avanco)
@@ -440,6 +440,13 @@ constexpr float kCamHighLookY = 0.55f;
 constexpr float kFixedTimeStep = 1.0f / 60.0f;
 constexpr float kMaxFrameDelta = 0.05f;
 constexpr int kMaxSubStepsPerFrame = 5;
+
+// ============================================================================
+// Cutscene inicial (Tutora passeando -> borboleta cruza -> cachorro se solta)
+// ============================================================================
+constexpr float kIntroPhase1WalkEnd = 1.00f;
+constexpr float kIntroPhase2BreakEnd = 1.90f;
+constexpr float kIntroCutsceneDuration = 3.00f;
 
 // ============================================================================
 // Iluminacao e atmosfera cozy

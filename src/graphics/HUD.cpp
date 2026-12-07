@@ -241,6 +241,42 @@ void drawWrappedBitmapString(float x, float &ioY, float maxWidth,
   }
 }
 
+int strokeTextLength(const char *text) {
+  int width = 0;
+  for (const char *p = text; *p != '\0';) {
+    const unsigned char c0 = static_cast<unsigned char>(p[0]);
+    const unsigned char c1 = static_cast<unsigned char>(p[1]);
+    if (c0 == 0xC3u && c1 == 0x93u) {
+      width += glutStrokeWidth(GLUT_STROKE_ROMAN, 'O');
+      p += 2;
+    } else {
+      width += glutStrokeWidth(GLUT_STROKE_ROMAN, c0);
+      ++p;
+    }
+  }
+  return width;
+}
+
+void emitStrokeText(const char *text) {
+  for (const char *p = text; *p != '\0';) {
+    const unsigned char c0 = static_cast<unsigned char>(p[0]);
+    const unsigned char c1 = static_cast<unsigned char>(p[1]);
+    if (c0 == 0xC3u && c1 == 0x93u) {
+      const float wO =
+          static_cast<float>(glutStrokeWidth(GLUT_STROKE_ROMAN, 'O'));
+      glBegin(GL_LINES);
+      glVertex2f(wO * 0.42f, 114.0f);
+      glVertex2f(wO * 0.64f, 136.0f);
+      glEnd();
+      glutStrokeCharacter(GLUT_STROKE_ROMAN, 'O');
+      p += 2;
+    } else {
+      glutStrokeCharacter(GLUT_STROKE_ROMAN, c0);
+      ++p;
+    }
+  }
+}
+
 void drawCenteredStrokeTitle(float cx, float y, float targetHeightPx,
                              float lineWidth, const char *text, float r,
                              float g, float b) {
@@ -248,8 +284,7 @@ void drawCenteredStrokeTitle(float cx, float y, float targetHeightPx,
     return;
   }
   const float scale = targetHeightPx / 119.05f;
-  const int rawLen = glutStrokeLength(
-      GLUT_STROKE_ROMAN, reinterpret_cast<const unsigned char *>(text));
+  const int rawLen = strokeTextLength(text);
   const float totalW = static_cast<float>(rawLen) * scale;
   const float startX = std::floor(cx - totalW * 0.5f + 0.5f);
   const float startY = std::floor(y + 0.5f);
@@ -264,18 +299,14 @@ void drawCenteredStrokeTitle(float cx, float y, float targetHeightPx,
   glTranslatef(startX + 1.5f, startY - 2.0f, 0.0f);
   glScalef(scale, scale, 1.0f);
   glColor4f(0.02f, 0.04f, 0.07f, 0.52f);
-  for (const char *p = text; *p != '\0'; ++p) {
-    glutStrokeCharacter(GLUT_STROKE_ROMAN, static_cast<unsigned char>(*p));
-  }
+  emitStrokeText(text);
   glPopMatrix();
 
   glPushMatrix();
   glTranslatef(startX, startY, 0.0f);
   glScalef(scale, scale, 1.0f);
   glColor3f(r, g, b);
-  for (const char *p = text; *p != '\0'; ++p) {
-    glutStrokeCharacter(GLUT_STROKE_ROMAN, static_cast<unsigned char>(*p));
-  }
+  emitStrokeText(text);
   glPopMatrix();
 
   glLineWidth(1.0f);
@@ -728,6 +759,8 @@ void HUD::render(const DebugHudSnapshot &snapshot, int viewportWidth,
 
   if (snapshot.gameState == GameState::Menu) {
     drawMenuScreen(snapshot, viewportWidth, viewportHeight, hoveredAction);
+  } else if (snapshot.gameState == GameState::IntroCutscene) {
+    drawIntroCutsceneOverlay(snapshot, viewportWidth, viewportHeight);
   } else {
     const bool cleanCaptureCutscene =
         snapshot.gameOverCaptureCutsceneActive &&
@@ -780,8 +813,8 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   drawCozyPanel(card, 16.0f, 0.08f, 0.11f, 0.16f, 0.92f, 0.98f, 0.80f, 0.42f,
                 0.78f);
 
-  drawCenteredStrokeTitle(cx, y1 - 44.0f, 24.0f, 2.5f, "FUR AWAY", 1.0f, 0.88f,
-                          0.46f);
+  drawCenteredStrokeTitle(cx, y1 - 44.0f, 24.0f, 2.5f, "PEGA TOT\xC3\x93!", 1.0f,
+                          0.88f, 0.46f);
 
   char line[192];
 
@@ -931,7 +964,7 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
 
     const char *dogName = (snapshot.selectedDogName[0] != '\0')
                               ? snapshot.selectedDogName
-                              : "Bolinha";
+                              : "Toto";
     const char *dogBreed = (snapshot.selectedDogBreedName[0] != '\0')
                                ? snapshot.selectedDogBreedName
                                : "Poodle";
@@ -1685,7 +1718,7 @@ void HUD::drawDebugPanel(const DebugHudSnapshot &snapshot, int width,
   char line[224];
 
   glColor3f(0.45f, 0.92f, 1.0f);
-  std::snprintf(line, sizeof(line), "Fur Away | %s | Controle: %s [F3]",
+  std::snprintf(line, sizeof(line), "Pega Toto! | %s | Controle: %s [F3]",
                 gameModeName(snapshot.gameMode),
                 characterTypeName(snapshot.controlledCharacter));
   drawBitmapString(tx, ty, GLUT_BITMAP_HELVETICA_12, line);
@@ -2022,7 +2055,7 @@ void HUD::drawGameOverScreen(const DebugHudSnapshot &snapshot, int width,
   char line[160];
   const char *dogLabel = (snapshot.selectedDogName[0] != '\0')
                              ? snapshot.selectedDogName
-                             : "Bolinha";
+                             : "Toto";
   const char *dogBreedLabel = (snapshot.selectedDogBreedName[0] != '\0')
                                   ? snapshot.selectedDogBreedName
                                   : "Poodle";
@@ -2163,7 +2196,7 @@ void HUD::drawVictoryScreen(const DebugHudSnapshot &snapshot, int width,
   char line[160];
   const char *dogLabel = (snapshot.selectedDogName[0] != '\0')
                              ? snapshot.selectedDogName
-                             : "Bolinha";
+                             : "Toto";
   const char *dogBreedLabel = (snapshot.selectedDogBreedName[0] != '\0')
                                   ? snapshot.selectedDogBreedName
                                   : "Poodle";
@@ -2229,6 +2262,68 @@ void HUD::drawVictoryScreen(const DebugHudSnapshot &snapshot, int width,
                  hoveredAction == HudHitAction::EndPlayAgain, true);
   drawPillButton(menuRect, GLUT_BITMAP_HELVETICA_12, "Menu", PillVariant::Ghost,
                  false, hoveredAction == HudHitAction::EndMenu, true);
+}
+
+void HUD::drawIntroCutsceneOverlay(const DebugHudSnapshot &snapshot, int width,
+                                   int height) const {
+  const float w = static_cast<float>(width);
+  const float h = static_cast<float>(height);
+  const float t = snapshot.introAnimTime;
+  const float denom = config::kIntroCutsceneDuration - 2.30f;
+  const float retractU =
+      (denom > 1e-4f) ? clamp((t - 2.30f) / denom, 0.0f, 1.0f) : 1.0f;
+  const float smoothRetract = retractU * retractU * (3.0f - 2.0f * retractU);
+  const float barHeight = lerp(54.0f, 0.0f, smoothRetract);
+
+  if (barHeight <= 1.0f) {
+    return;
+  }
+
+  // Barras sutis de cinema no topo e na base durante a abertura
+  drawFilledRect(0.0f, h - barHeight, w, h, 0.04f, 0.05f, 0.08f, 0.92f);
+  drawFilledRect(0.0f, 0.0f, w, barHeight, 0.04f, 0.05f, 0.08f, 0.92f);
+
+  if (barHeight < 22.0f) {
+    return;
+  }
+
+  const char *ownerName = (snapshot.selectedOwnerName[0] != '\0')
+                              ? snapshot.selectedOwnerName
+                              : "Clara";
+  const char *dogName =
+      (snapshot.selectedDogName[0] != '\0') ? snapshot.selectedDogName : "Toto";
+  const char *dogBreed = (snapshot.selectedDogBreedName[0] != '\0')
+                             ? snapshot.selectedDogBreedName
+                             : "Poodle";
+
+  char cue[160];
+  if (t < config::kIntroPhase1WalkEnd) {
+    std::snprintf(cue, sizeof(cue),
+                  "%s passeia tranquilamente com %s (%s)...", ownerName, dogName,
+                  dogBreed);
+    glColor3f(0.98f, 0.94f, 0.82f);
+  } else if (t < config::kIntroPhase2BreakEnd) {
+    std::snprintf(cue, sizeof(cue),
+                  "Oh nao! %s viu uma borboleta e se soltou!", dogName);
+    glColor3f(1.00f, 0.84f, 0.38f);
+  } else if (snapshot.gameMode == GameMode::Rescue) {
+    std::snprintf(cue, sizeof(cue), "Pega o %s!", dogName);
+    glColor3f(0.48f, 0.96f, 0.94f);
+  } else {
+    std::snprintf(cue, sizeof(cue), "Fuja pela vizinhanca!");
+    glColor3f(0.48f, 0.96f, 0.94f);
+  }
+
+  drawCenteredBitmapString(HudRect(0.0f, 0.0f, w, barHeight),
+                           GLUT_BITMAP_HELVETICA_18, -5.0f, cue);
+
+  const char *skipHint = "[ESPACO / CLIQUE] Pular";
+  const int skipW = glutBitmapLength(
+      GLUT_BITMAP_HELVETICA_12,
+      reinterpret_cast<const unsigned char *>(skipHint));
+  glColor3f(0.76f, 0.82f, 0.90f);
+  drawBitmapString(w - static_cast<float>(skipW) - 20.0f, barHeight * 0.5f - 4.0f,
+                   GLUT_BITMAP_HELVETICA_12, skipHint);
 }
 
 void HUD::drawPawIcon(float cx, float cy, float size, bool active) {

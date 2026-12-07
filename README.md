@@ -1,15 +1,15 @@
-# Fur Away
+# Pega Totó!
 
 Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trabalho Final da disciplina de **Computação Gráfica** da **Universidade Federal do Piauí (UFPI — 2026.2)**.
 
-> **Título provisório:** **Fur Away** (renomeado na Fase 3.2).  
+> **Título oficial:** **Pega Totó!** (antigo título provisório *Fur Away*).  
 > **Status atual:** **Fase 3.4 (Trampolins, Muros Altos e Saltos Impulsionados) concluída e verificada tecnicamente** (`all`, `release` estático autocontido com `-fno-ipa-cp`, **127/127** testes *headless* aprovados com zero warnings e **3/3** *smoke tests* FreeGLUT validados com `ExitCode=0` em Modo Fuga e Modo Resgate com `F5` + `F3`). Veículos móveis (Etapa 3.3.4 opcional) seguem adiados para preservar estabilidade e prazo. Aguardando validação visual/jogável humana e autorização para iniciar a **Fase 4 (modelos `.obj`/`.mtl`, texturas via `stb_image.h` e polimento visual *cozy*)**.
 
 ---
 
 ## Modos de Jogo e Seleção de Cachorro
 
-**Fur Away** oferece dois modos selecionáveis a partir do menu principal (**`Menu principal → Jogar → Seleção do modo → Seleção do cachorro → Partida`**), compartilhando o mesmo motor 3D, cenário procedural reciclável, catálogo extensível de cachorros (`DogCatalog`), sistema de colisões 3D e estética **low-poly, cartoon e cozy**:
+**Pega Totó!** oferece dois modos selecionáveis a partir do menu principal (**`Menu principal → Jogar → Seleção do modo → Seleção de personagens → Partida`**), compartilhando o mesmo motor 3D, cenário procedural reciclável, catálogo extensível de cachorros (`DogCatalog`), catálogo de avatares da tutora (`OwnerCatalog`), sistema de colisões 3D e estética **low-poly, cartoon e cozy**:
 
 - **Personagem padrão:** **Poodle** (representado por proxy geométrico provisório de volumes arredondados).
 - **Seleção cosmética e extensível:** o catálogo `DogCatalog` (`DogBreed` + `DogAppearance`) separa metadados visuais/assets dos atributos físicos (`CharacterProfile`). Na Fase 3.2, apenas o **Poodle** está registrado e disponível; todas as raças futuras compartilharão integralmente os mesmos atributos físicos (`0,65 m` em pé / `0,32 m` agachado), colisões, passagens exclusivas e IAs.
