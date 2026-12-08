@@ -58,6 +58,7 @@ public:
     bool setModeSelectedOption(int option);
     void openMenuScreen(MenuScreen screen);
     void confirmModeSelection();
+    void startSelectedMode();
     void confirmDogSelection(bool playIntro = false);
     void menuGoBack();
     void toggleMenuInstructions();
@@ -240,6 +241,7 @@ private:
     int lastMainSecondaryOption_;
     int modeSelectedOption_;
     int instructionsTab_;
+    bool characterSelectFromMain_;
 
     DogCatalog dogCatalog_;
     DogBreed selectedDogBreed_;

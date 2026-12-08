@@ -139,6 +139,37 @@ PAW_TEST(FinalExpansion_GuidedOnboardingSlowPaceProgressionAndSkip) {
     PAW_EXPECT_NEAR(game.onboardingSpeedScale(), 1.0f, 1e-4f);
 }
 
+PAW_TEST(FinalExpansion_OnboardingPreventsCollisionDefeatInBothModes) {
+    for (int modeIndex = 0; modeIndex < 2; ++modeIndex) {
+        paw::Game game("", "", "");
+        game.init(static_cast<std::uint32_t>(8120 + modeIndex));
+        const paw::GameMode mode = (modeIndex == 0)
+            ? paw::GameMode::Escape
+            : paw::GameMode::Rescue;
+        game.startGameWithSeed(mode, static_cast<std::uint32_t>(8120 + modeIndex));
+        game.mutableWorldForTest().clearAllGameplayEntities();
+        game.enableOnboardingForRun(true);
+
+        const float obstacleZ = game.player().position().z - 1.2f;
+        PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
+            paw::World::createCanonicalObstacle(
+                static_cast<std::uint64_t>(71200 + modeIndex),
+                paw::ObstacleType::HighBlocking,
+                paw::ObstacleVisualStyle::HighBarrier,
+                0,
+                obstacleZ,
+                mode)));
+
+        for (int step = 0; step < 30; ++step) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+
+        PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+        PAW_EXPECT_TRUE(game.isOnboardingActive());
+        PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::None);
+    }
+}
+
 PAW_TEST(FinalExpansion_SpeedComposerBoundsAndNonStackingSlows) {
     paw::PlayerSpeedInput pIn;
     pIn.progressiveBaseSpeed = 50.0f; // Acima do teto
@@ -368,7 +399,7 @@ PAW_TEST(FinalExpansion_DestructiblesDynamicPropsAndWorldEvents) {
     box.hasHiddenBiscuit = true;
     PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(box));
 
-    // Muro alto continua indestrutivel mesmo durante o Modo Travessura
+    // Muros altos tambem sao destruidos durante o Modo Travessura.
     PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
         paw::World::createCanonicalObstacle(
             70302u, paw::ObstacleType::HighWall, paw::ObstacleVisualStyle::BrickWall, 0, pz - 6.0f, paw::GameMode::Escape)));
@@ -382,8 +413,18 @@ PAW_TEST(FinalExpansion_DestructiblesDynamicPropsAndWorldEvents) {
     for (int i = 0; i < 40 && game.state() == paw::GameState::Playing; ++i) {
         game.fixedUpdate(paw::config::kFixedTimeStep);
     }
-    PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
-    PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::MajorCollision);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_TRUE(game.eventLog().countForRun(paw::GameplayEventType::ObjectDestroyed) >= 2);
+    bool wallDestroyed = false;
+    const std::vector<paw::Segment>& segments = game.world().segments();
+    for (std::size_t s = 0; s < segments.size(); ++s) {
+        for (std::size_t o = 0; o < segments[s].obstacles.size(); ++o) {
+            if (segments[s].obstacles[o].id == 70302u) {
+                wallDestroyed = segments[s].obstacles[o].destroyed;
+            }
+        }
+    }
+    PAW_EXPECT_TRUE(wallDestroyed);
 
     // Verifica obstaculos dinamicos essenciais (MudPuddle reduz vel, TimedGate cicla entre aberto e fechado)
     game.startGameWithSeed(paw::GameMode::Escape, 8107u);

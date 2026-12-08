@@ -79,6 +79,17 @@ Siga todas as diretrizes do arquivo `Expansão final de gameplay.md` para os pas
 ### 7. Cor Diferenciada para o Botão "Pular >>" na Cutscene Inicial
 - Na **cutscene inicial** (da borboleta)[cite: 1, 2], o botão/controle **`Pular >>`** deve ter **cor própria e destacada** em relação aos demais elementos/botões da interface (por exemplo, preenchimento e borda contrastantes com destaque no estado *hover*/foco e texto de alta legibilidade), facilitando a identificação imediata pelo jogador sem competir com a leitura da cena.
 
+### 8. Página Dedicada de Habilidades e Poderes + Correção do Alcance Horizontal do Superfaro
+- **Página própria com explicação de todas as habilidades e poderes:**
+  - Criar ou disponibilizar uma **página dedicada em tela cheia** (acessível pelo menu principal e/ou integrada à navegação de páginas próprias, com botão `< Voltar`, `ESC` e clique direito) explicando de forma clara, visual e organizada **todas as habilidades e poderes** dos dois modos[cite: 1, 2, 3]:
+    - **Modo Fuga:** **Coleira Protetora**, **Superpulo (Botinhas de Cachorro)**, **Superfaro**, **Modo Travessura** e **Sistema de Combos** (incluindo multiplicadores e ações elegíveis)[cite: 1, 2, 3].
+    - **Modo Resgate:** **Petisco Convencional**, **Brinquedo Favorito**, **Chamado pelo Nome** e **Captura Manual (`F`)**[cite: 1, 2, 3].
+  - Mostrar para cada habilidade/poder: nome, modo correspondente, tecla/ação de ativação ou condição de uso, duração/efeito principal e dica prática.
+- **Superfaro atrair biscoitos de todas as faixas na linha horizontal do cachorro:**
+  - Corrigir a lógica de atração do **Superfaro** para que ele **não** se restrinja à mesma faixa (`lane`) atual do cachorro[cite: 1, 2, 3].
+  - O **Superfaro** deve atrair biscoitos elegíveis **de todas as faixas (esquerda, centro e direita) na linha horizontal do cachorro** (dentro do raio/alcance horizontal e vertical configurado em torno da posição do cachorro, sem atravessar muros sólidos ou caminhões)[cite: 1, 2, 3].
+  - Adicionar teste unitário/headless verificando que o **Superfaro** atrai biscoitos localizados em faixas adjacentes/outras faixas na linha horizontal do cachorro.
+  
 ---
 
 ### D. Passo 7 — Testes Automatizados, Documentação e Capturas no Ubuntu

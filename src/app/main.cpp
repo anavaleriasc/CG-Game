@@ -445,7 +445,13 @@ void runShowcaseCapture(AppContext& app, const std::string& outDir) {
     app.game.openMenuScreen(paw::MenuScreen::Main);
     captureBackbufferToBmp(app, outDir + "/01_start_menu.bmp");
 
-    // 2-4. Tela de Instrucoes (3 abas ilustradas)
+    // Selecao de modo e pagina dedicada de personagens
+    app.game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    captureBackbufferToBmp(app, outDir + "/02_mode_select.bmp");
+    app.game.openMenuScreen(paw::MenuScreen::CharacterSelect);
+    captureBackbufferToBmp(app, outDir + "/02b_character_select.bmp");
+
+    // Instrucoes (3 abas ilustradas)
     app.game.openMenuScreen(paw::MenuScreen::Instructions);
     app.game.setInstructionsTab(0);
     captureBackbufferToBmp(app, outDir + "/02_instructions_tab1_controls.bmp");
@@ -523,16 +529,18 @@ void activateMenuSelection() {
         if (opt == 0) {
             gApp->game.openMenuScreen(paw::MenuScreen::ModeSelect);
         } else if (opt == 1) {
-            gApp->game.openMenuScreen(paw::MenuScreen::Instructions);
+            gApp->game.openMenuScreen(paw::MenuScreen::CharacterSelect);
         } else if (opt == 2) {
-            gApp->game.openMenuScreen(paw::MenuScreen::Records);
+            gApp->game.openMenuScreen(paw::MenuScreen::Instructions);
         } else if (opt == 3) {
+            gApp->game.openMenuScreen(paw::MenuScreen::Records);
+        } else if (opt == 4) {
             gApp->game.openMenuScreen(paw::MenuScreen::Achievements);
         } else {
             requestCleanExit();
         }
     } else if (screen == paw::MenuScreen::ModeSelect) {
-        gApp->game.confirmModeSelection();
+        gApp->game.startSelectedMode();
     } else if (screen == paw::MenuScreen::DogSelect) {
         gApp->game.confirmDogSelection(true);
         gApp->lastTickTime = SteadyClock::now();
@@ -818,14 +826,16 @@ void onPassiveMouseMotion(int x, int y) {
     if (gApp->game.state() == paw::GameState::Menu) {
         if (hit == paw::HudHitAction::MainPlay) {
             gApp->game.setMenuSelectedOption(0);
-        } else if (hit == paw::HudHitAction::MainInstructions) {
+        } else if (hit == paw::HudHitAction::MainCharacters) {
             gApp->game.setMenuSelectedOption(1);
-        } else if (hit == paw::HudHitAction::MainRecords) {
+        } else if (hit == paw::HudHitAction::MainInstructions) {
             gApp->game.setMenuSelectedOption(2);
-        } else if (hit == paw::HudHitAction::MainAchievements) {
+        } else if (hit == paw::HudHitAction::MainRecords) {
             gApp->game.setMenuSelectedOption(3);
-        } else if (hit == paw::HudHitAction::MainExit) {
+        } else if (hit == paw::HudHitAction::MainAchievements) {
             gApp->game.setMenuSelectedOption(4);
+        } else if (hit == paw::HudHitAction::MainExit) {
+            gApp->game.setMenuSelectedOption(5);
         } else if (hit == paw::HudHitAction::ModeEscape) {
             gApp->game.setModeSelectedOption(0);
         } else if (hit == paw::HudHitAction::ModeRescue) {
@@ -917,28 +927,26 @@ void onMouseButton(int button, int state, int x, int y) {
             gApp->game.setMenuSelectedOption(0);
             gApp->game.openMenuScreen(paw::MenuScreen::ModeSelect);
             break;
-        case paw::HudHitAction::MainInstructions:
+        case paw::HudHitAction::MainCharacters:
             gApp->game.setMenuSelectedOption(1);
+            gApp->game.openMenuScreen(paw::MenuScreen::CharacterSelect);
+            break;
+        case paw::HudHitAction::MainInstructions:
+            gApp->game.setMenuSelectedOption(2);
             gApp->game.openMenuScreen(paw::MenuScreen::Instructions);
             break;
         case paw::HudHitAction::MainRecords:
-            gApp->game.setMenuSelectedOption(2);
+            gApp->game.setMenuSelectedOption(3);
             gApp->game.openMenuScreen(paw::MenuScreen::Records);
             break;
         case paw::HudHitAction::MainAchievements:
-            gApp->game.setMenuSelectedOption(3);
+            gApp->game.setMenuSelectedOption(4);
             gApp->game.openMenuScreen(paw::MenuScreen::Achievements);
             break;
         case paw::HudHitAction::MainExit:
-            gApp->game.setMenuSelectedOption(4);
+            gApp->game.setMenuSelectedOption(5);
             requestCleanExit();
             return;
-        case paw::HudHitAction::MainQuickEscape:
-            gApp->game.setQuickPlayModeAndOpenSelect(paw::GameMode::Escape);
-            break;
-        case paw::HudHitAction::MainQuickRescue:
-            gApp->game.setQuickPlayModeAndOpenSelect(paw::GameMode::Rescue);
-            break;
         case paw::HudHitAction::InstrTab0:
             gApp->game.setInstructionsTab(0);
             break;
@@ -954,11 +962,11 @@ void onMouseButton(int button, int state, int x, int y) {
             break;
         case paw::HudHitAction::ModeEscape:
             gApp->game.setModeSelectedOption(0);
-            gApp->game.confirmModeSelection();
+            gApp->game.startSelectedMode();
             break;
         case paw::HudHitAction::ModeRescue:
             gApp->game.setModeSelectedOption(1);
-            gApp->game.confirmModeSelection();
+            gApp->game.startSelectedMode();
             break;
         case paw::HudHitAction::DogPrev:
             gApp->game.setCharacterSelectFocus(0);

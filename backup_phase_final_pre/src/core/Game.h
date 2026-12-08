@@ -1,0 +1,239 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "core/DogCatalog.h"
+#include "core/OwnerCatalog.h"
+#include "core/FixedTimestep.h"
+#include "core/GameConfig.h"
+#include "core/GameState.h"
+#include "core/HighScore.h"
+#include "gameplay/Camera.h"
+#include "gameplay/Collision.h"
+#include "gameplay/DogAI.h"
+#include "gameplay/OwnerAI.h"
+#include "gameplay/Player.h"
+#include "gameplay/World.h"
+#include "math/MathTypes.h"
+
+namespace paw {
+
+class Game {
+public:
+    explicit Game(
+        const std::string& highScorePath = config::kHighScoreFilePath,
+        const std::string& rescueRecordPath = ""
+    );
+
+    // Inicializa no estado Menu (padrao: Modo Fuga pre-selecionado para compatibilidade)
+    void init(std::uint32_t seed = config::kDefaultWorldSeed);
+
+    // Selecao e controle de modos (independentes do estado global da aplicacao)
+    void setGameMode(GameMode mode);
+    void startGame();
+    void startGame(GameMode mode);
+    void startGameWithSeed(std::uint32_t seed);
+    void startGameWithSeed(GameMode mode, std::uint32_t seed);
+    void startGameWithIntro();
+    void startGameWithIntro(GameMode mode);
+    void startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed);
+    void skipIntroCutscene();
+    void reset();
+    void resetWithSeed(std::uint32_t seed);
+    void returnToMenu();
+    void shutdown();
+
+    // Navegacao do Menu inicial (Main: 0=Jogar, 1=Instrucoes, 2=Recordes, 3=Sair;
+    // ModeSelect: 0=Modo Fuga, 1=Modo Resgate; DogSelect: catalogo de cachorros)
+    void menuMoveSelection(int delta);
+    void menuMoveVertical(int delta);
+    void menuMoveHorizontal(int delta);
+    bool setMenuSelectedOption(int option);
+    bool setModeSelectedOption(int option);
+    void openMenuScreen(MenuScreen screen);
+    void confirmModeSelection();
+    void confirmDogSelection(bool playIntro = false);
+    void menuGoBack();
+    void toggleMenuInstructions();
+    void closeSubMenu();
+    MenuScreen menuScreen() const { return menuScreen_; }
+    int menuSelectedOption() const { return menuSelectedOption_; }
+    int modeSelectedOption() const { return modeSelectedOption_; }
+    bool showMenuInstructions() const { return menuScreen_ == MenuScreen::Instructions; }
+
+    // Catalogo e selecao cosmetica do cachorro (compartilhada entre Fuga e Resgate)
+    const DogCatalog& dogCatalog() const { return dogCatalog_; }
+    DogCatalog& mutableDogCatalogForTest() { return dogCatalog_; }
+    DogBreed selectedDogBreed() const;
+    const DogAppearance& selectedDogAppearance() const;
+    bool selectDogBreed(DogBreed breed);
+    DogBreed cycleSelectedDog(int delta);
+
+    // Catalogo e selecao cosmetica do avatar da tutora (compartilhada entre Fuga e Resgate)
+    const OwnerCatalog& ownerCatalog() const { return ownerCatalog_; }
+    OwnerCatalog& mutableOwnerCatalogForTest() { return ownerCatalog_; }
+    OwnerAvatar selectedOwnerAvatar() const;
+    const OwnerAppearance& selectedOwnerAppearance() const;
+    bool selectOwnerAvatar(OwnerAvatar avatar);
+    OwnerAvatar cycleSelectedOwner(int delta);
+    int characterSelectFocus() const { return characterSelectFocus_; }
+    bool setCharacterSelectFocus(int focus);
+
+    // Avanca o game loop com delta bruto medido do quadro, aplicando passo fixo.
+    // Retorna quantos passos fixos foram executados.
+    int advanceFrame(float rawFrameDt);
+
+    // Executa exatamente um passo fixo deterministico (ativo somente em Playing).
+    void fixedUpdate(float dt);
+
+    // Comandos de controle do jogador (ativos somente em GameState::Playing)
+    bool movePlayerLeft();
+    bool movePlayerRight();
+    bool jumpPlayer();
+    bool duckOrFastFallPlayer();
+    bool activateMischiefMode();  // Modo Fuga (E)
+    bool offerTreat();            // Modo Resgate (E)
+    bool attemptManualCapture();  // Modo Resgate (F)
+
+    // Controles de estado, camera e depuracao
+    void setState(GameState state);
+    void togglePause();
+    CameraMode cycleCameraMode();
+    void setCameraMode(CameraMode mode);
+    void toggleLighting();
+    void toggleShadingMode();
+    void toggleDebugOverlay();
+    void toggleVerticalDebugCourse();
+    void setVerticalDebugCourseEnabled(bool enabled);
+    bool isVerticalDebugCourseEnabled() const { return world_.verticalDebugCourseEnabled(); }
+    void toggleTrampolineDebugCourse();
+    void setTrampolineDebugCourseEnabled(bool enabled);
+    bool isTrampolineDebugCourseEnabled() const { return world_.trampolineDebugCourseEnabled(); }
+    void onViewportResized(int width, int height);
+    void onWindowMinimized();
+
+    // Consultas somente leitura para Renderer, HUD e testes
+    GameMode gameMode() const { return gameMode_; }
+    CharacterType controlledCharacter() const;
+    GameState state() const { return state_; }
+    GameOverReason gameOverReason() const { return gameOverReason_; }
+    bool isNewRecord() const { return isNewRecord_; }
+
+    const Player& player() const { return player_; }
+    const OwnerAI& owner() const { return owner_; }
+    const DogAI& dogAI() const { return dogAI_; }
+    const World& world() const { return world_; }
+    World& mutableWorldForTest() { return world_; }
+    Player& mutablePlayerForTest() { return player_; }
+    OwnerAI& mutableOwnerForTest() { return owner_; }
+    DogAI& mutableDogAIForTest() { return dogAI_; }
+    const Camera& camera() const { return camera_; }
+    const FixedTimestep& timestep() const { return timestep_; }
+    const CollisionFrameResult& lastCollisionResult() const { return lastCollisionResult_; }
+    ProxyEntityState playerProxy() const { return player_.proxySnapshot(); }
+    ProxyEntityState ownerProxy() const;
+    const RenderDebugOptions& renderOptions() const { return renderOptions_; }
+
+    // Relacoes espaciais (> 0 quando o cachorro esta a frente da tutora nos dois modos)
+    float chaseDistance() const;
+    float lateralDistance() const;
+    bool canCaptureDogNow(bool* outBlockedByObstacle = nullptr) const;
+    bool isDogWithinTreatRange() const;
+
+    float distanceTraveled() const { return distanceTraveled_; }
+    float matchElapsedTime() const { return matchElapsedTime_; }
+    int biscuitsCollected() const { return biscuitsCollected_; }
+    int treatsCollectedTotal() const { return treatsCollectedTotal_; }
+    int treatsUsedTotal() const { return treatsUsedTotal_; }
+    int score() const;
+    int highScore() const { return highScore_.bestScore(); }
+    bool hasRescueRecord() const { return rescueRecord_.hasRecord(); }
+    float rescueBestTime() const { return rescueRecord_.bestTimeSeconds(); }
+    float difficultyFactor() const;
+    float progressiveBaseSpeed() const;
+    int totalCollisions() const { return totalCollisions_; }
+    float biscuitAnimTime() const { return biscuitAnimTime_; }
+    float gameOverAnimTime() const { return gameOverAnimTime_; }
+    float introAnimTime() const { return introAnimTime_; }
+    bool isIntroCutsceneActive() const { return state_ == GameState::IntroCutscene; }
+    IntroStimulusRenderState introStimulusRenderState() const;
+    bool isCapturePickupCutsceneActive() const {
+        return (state_ == GameState::GameOver && gameMode_ == GameMode::Escape) ||
+               (state_ == GameState::Victory && gameMode_ == GameMode::Rescue);
+    }
+    bool isRescueGameOverCutsceneActive() const {
+        return state_ == GameState::GameOver && gameMode_ == GameMode::Rescue;
+    }
+    bool isEndCutsceneActive() const {
+        return isCapturePickupCutsceneActive() || isRescueGameOverCutsceneActive();
+    }
+    bool isGameOverCaptureCutsceneActive() const {
+        return isCapturePickupCutsceneActive();
+    }
+
+    // Estados visuais e AABBs desacoplados do controlador (para Renderer e depuracao F3)
+    DogRenderState dogRenderState() const;
+    OwnerRenderState ownerRenderState() const;
+    AABB dogBounds() const;
+    AABB ownerBounds() const;
+    AABB playerProxyBounds() const { return player_.bounds(); }
+    AABB ownerProxyBounds() const { return ownerBounds(); }
+    DebugHudSnapshot hudSnapshot() const;
+
+private:
+    void resetMatchEntities(std::uint32_t seed);
+    void fixedUpdateEscape(float dt);
+    void fixedUpdateRescue(float dt);
+    void triggerGameOver(GameOverReason reason);
+    void triggerVictory();
+    void setRescueFeedback(const char* text);
+    void saveDirtyRecords();
+
+    GameMode gameMode_;
+    GameState state_;
+    GameOverReason gameOverReason_;
+    bool isNewRecord_;
+    int highScoreAtRunStart_;
+    bool hadRescueRecordAtRunStart_;
+    float rescueBestTimeAtRunStart_;
+
+    MenuScreen menuScreen_;
+    int menuSelectedOption_;
+    int lastMainSecondaryOption_;
+    int modeSelectedOption_;
+
+    DogCatalog dogCatalog_;
+    DogBreed selectedDogBreed_;
+    OwnerCatalog ownerCatalog_;
+    OwnerAvatar selectedOwnerAvatar_;
+    int characterSelectFocus_;
+
+    FixedTimestep timestep_;
+    Player player_;
+    OwnerAI owner_;
+    DogAI dogAI_;
+    World world_;
+    CollisionSystem collision_;
+    CollisionFrameResult lastCollisionResult_;
+    Camera camera_;
+    HighScore highScore_;
+    RescueRecord rescueRecord_;
+    RenderDebugOptions renderOptions_;
+
+    std::uint32_t worldSeed_;
+    float distanceTraveled_;
+    float matchElapsedTime_;
+    int biscuitsCollected_;
+    int treatsCollectedTotal_;
+    int treatsUsedTotal_;
+    int totalCollisions_;
+    float biscuitAnimTime_;
+    float gameOverAnimTime_;
+    float introAnimTime_;
+    float smoothedFps_;
+    float rescueFeedbackTimer_;
+    std::string rescueFeedbackMessage_;
+};
+
+} // namespace paw

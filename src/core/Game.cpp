@@ -614,6 +614,7 @@ Game::Game(
       lastMainSecondaryOption_(1),
       modeSelectedOption_(0),
       instructionsTab_(0),
+    characterSelectFromMain_(false),
       dogCatalog_(DogCatalog::createDefault()),
       selectedDogBreed_(dogCatalog_.defaultBreed()),
       ownerCatalog_(OwnerCatalog::createDefault()),
@@ -888,6 +889,7 @@ void Game::openMenuScreen(MenuScreen screen) {
         return;
     }
     menuScreen_ = screen;
+    characterSelectFromMain_ = (screen == MenuScreen::CharacterSelect);
 }
 
 void Game::confirmModeSelection() {
@@ -904,12 +906,37 @@ void Game::confirmModeSelection() {
     menuScreen_ = MenuScreen::DogSelect;
 }
 
+void Game::startSelectedMode() {
+    if (state_ != GameState::Menu || menuScreen_ != MenuScreen::ModeSelect) {
+        return;
+    }
+    const GameMode chosen = (modeSelectedOption_ == 1)
+        ? GameMode::Rescue
+        : GameMode::Escape;
+    setGameMode(chosen);
+    selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
+    const bool shouldEnableOnboarding =
+        !progression_.hasCompletedOnboarding(chosen) || tutorialReplayRequested_;
+    startGameWithIntro(chosen);
+    if (shouldEnableOnboarding) {
+        enableOnboardingForRun(false);
+        tutorialReplayRequested_ = false;
+    }
+}
+
 void Game::confirmDogSelection(bool playIntro) {
     if (state_ != GameState::Menu || menuScreen_ != MenuScreen::DogSelect) {
         return;
     }
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
     selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    if (characterSelectFromMain_) {
+        characterSelectFromMain_ = false;
+        menuScreen_ = MenuScreen::Main;
+        return;
+    }
     const bool shouldEnableOnboarding =
         playIntro && (!progression_.hasCompletedOnboarding(gameMode_) || tutorialReplayRequested_);
     if (playIntro) {
@@ -928,7 +955,8 @@ void Game::menuGoBack() {
         return;
     }
     if (menuScreen_ == MenuScreen::DogSelect) {
-        menuScreen_ = MenuScreen::ModeSelect;
+        menuScreen_ = characterSelectFromMain_ ? MenuScreen::Main : MenuScreen::ModeSelect;
+        characterSelectFromMain_ = false;
     } else {
         menuScreen_ = MenuScreen::Main;
     }
@@ -1388,6 +1416,8 @@ void Game::syncProgressionFrame() {
 void Game::fixedUpdateEscape(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
+    const bool onboardingProtection = onboardingActive_ &&
+        onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None;
     const bool hadCollarBefore = player_.isProtectiveCollarActive();
     const bool hadBootsBefore = player_.isSuperJumpActive();
     const bool hadScentBefore = player_.isSuperScentActive();
@@ -1483,7 +1513,7 @@ void Game::fixedUpdateEscape(float dt) {
     if (lastCollisionResult_.hitUnderside) {
         player_.applyUndersideBump(lastCollisionResult_.undersideCeilingY);
     }
-    if (lastCollisionResult_.hitLateralBounce) {
+    if (lastCollisionResult_.hitLateralBounce && !player_.isMischiefActive() && !onboardingProtection) {
         player_.applyLateralBounce(
             lastCollisionResult_.lateralBounceLane,
             lastCollisionResult_.lateralBounceDirection,
@@ -1493,12 +1523,56 @@ void Game::fixedUpdateEscape(float dt) {
 
     // 4b. Efeitos ambientais leves (lama, aspersor, folhas)
     if (lastCollisionResult_.hitMudPuddle) {
-        player_.applyMudSlow(config::kMudSlowDuration);
         particles_.spawnMudSplash(lastCollisionResult_.mudPuddlePos);
+        bool destroyedByMischief = false;
+        if (player_.isMischiefActive()) {
+            std::vector<Segment>& segments = world_.mutableSegments();
+            for (std::size_t s = 0; s < segments.size(); ++s) {
+                for (std::size_t d = 0; d < segments[s].dynamicProps.size(); ++d) {
+                    DynamicProp& prop = segments[s].dynamicProps[d];
+                    if (prop.type == DynamicPropType::MudPuddle && !prop.destroyed &&
+                        std::fabs(prop.position.x - lastCollisionResult_.mudPuddlePos.x) < 0.001f &&
+                        std::fabs(prop.position.z - lastCollisionResult_.mudPuddlePos.z) < 0.001f) {
+                        prop.destroyed = true;
+                        prop.activeHazard = false;
+                        ++destroyedObjectsTotal_;
+                        combo_.registerValidAction();
+                        combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
+                        eventLog_.emit(GameplayEventType::ObjectDestroyed, prop.id);
+                        destroyedByMischief = true;
+                    }
+                }
+            }
+        }
+        if (!destroyedByMischief) {
+            player_.applyMudSlow(config::kMudSlowDuration);
+        }
     }
     if (lastCollisionResult_.hitWaterSprinkler) {
-        player_.applySprinklerSlow(config::kSprinklerSlowDuration);
         particles_.spawnWaterSpray(lastCollisionResult_.waterSprinklerPos);
+        bool destroyedByMischief = false;
+        if (player_.isMischiefActive()) {
+            std::vector<Segment>& segments = world_.mutableSegments();
+            for (std::size_t s = 0; s < segments.size(); ++s) {
+                for (std::size_t d = 0; d < segments[s].dynamicProps.size(); ++d) {
+                    DynamicProp& prop = segments[s].dynamicProps[d];
+                    if (prop.type == DynamicPropType::WaterSprinkler && !prop.destroyed &&
+                        std::fabs(prop.position.x - lastCollisionResult_.waterSprinklerPos.x) < 0.001f &&
+                        std::fabs(prop.position.z - lastCollisionResult_.waterSprinklerPos.z) < 0.001f) {
+                        prop.destroyed = true;
+                        prop.activeHazard = false;
+                        ++destroyedObjectsTotal_;
+                        combo_.registerValidAction();
+                        combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
+                        eventLog_.emit(GameplayEventType::ObjectDestroyed, prop.id);
+                        destroyedByMischief = true;
+                    }
+                }
+            }
+        }
+        if (!destroyedByMischief) {
+            player_.applySprinklerSlow(config::kSprinklerSlowDuration);
+        }
     }
     if (lastCollisionResult_.leafPilesScattered > 0) {
         particles_.spawnLeafScatter(lastCollisionResult_.lastLeafPilePos);
@@ -1536,8 +1610,12 @@ void Game::fixedUpdateEscape(float dt) {
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
             const ObstacleCollisionEvent& cev = lastCollisionResult_.enteredObstacles[i];
 
-            // Modo Travessura: destroi caixas de papelao e lixeiras interativas (ou rebate bolas) com particulas e pontos
-            if (cev.destructible && player_.isMischiefActive()) {
+            if (onboardingProtection) {
+                continue;
+            }
+
+            // Modo Travessura destroi qualquer obstaculo que registre contato no Modo Fuga.
+            if (player_.isMischiefActive()) {
                 std::vector<Segment>& segs = world_.mutableSegments();
                 for (std::size_t s = 0; s < segs.size(); ++s) {
                     if (cev.fromDynamicProp) {
@@ -1662,7 +1740,7 @@ void Game::fixedUpdateEscape(float dt) {
     // 7. Atualiza OwnerAI autonoma (FSM 5 estados, suavizada durante onboarding ativo)
     const bool softOnboarding = onboardingActive_ && (onboardingStep_ != OnboardingStep::Completed);
     const bool captured = owner_.update(dt, player_, world_, targetBaseSpeed, softOnboarding);
-    if (captured) {
+    if (captured && !softOnboarding) {
         triggerGameOver(GameOverReason::OwnerCapture);
         return;
     }
@@ -1701,6 +1779,8 @@ void Game::fixedUpdateEscape(float dt) {
 void Game::fixedUpdateRescue(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
+    const bool onboardingProtection = onboardingActive_ &&
+        onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None;
     const bool prevGrounded = player_.isGrounded();
     const std::uint64_t prevSurfaceId = player_.supportSurfaceId();
     const SurfaceType prevSurfaceType = player_.supportSurfaceType();
@@ -1756,7 +1836,7 @@ void Game::fixedUpdateRescue(float dt) {
     if (lastCollisionResult_.hitUnderside) {
         player_.applyUndersideBump(lastCollisionResult_.undersideCeilingY);
     }
-    if (lastCollisionResult_.hitLateralBounce) {
+    if (lastCollisionResult_.hitLateralBounce && !onboardingProtection) {
         player_.applyLateralBounce(
             lastCollisionResult_.lateralBounceLane,
             lastCollisionResult_.lateralBounceDirection,
@@ -1800,6 +1880,9 @@ void Game::fixedUpdateRescue(float dt) {
         int majorHits = 0;
         int minorHits = 0;
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
+            if (onboardingProtection) {
+                continue;
+            }
             const CollisionSeverity sev = lastCollisionResult_.enteredObstacles[i].severity;
             eventLog_.emit(
                 GameplayEventType::ObstacleCollision,

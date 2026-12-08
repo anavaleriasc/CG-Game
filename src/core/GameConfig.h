@@ -277,7 +277,7 @@ constexpr int kMischiefBiscuitsRequired = 10;
 constexpr const char* kHighScoreFilePath = "highscore.dat";
 constexpr const char* kRescueRecordFilePath = "rescue_record.dat";
 constexpr const char* kAchievementsFilePath = "achievements.dat";
-constexpr int kMainMenuOptionCount = 5; // Jogar, Instrucoes, Recordes, Conquistas, Sair
+constexpr int kMainMenuOptionCount = 6; // Jogar, Personagens, Instrucoes, Recordes, Conquistas, Sair
 
 // ============================================================================
 // Power-ups enxutos do Modo Fuga, Sistema de Combos e Efeitos Ambientais

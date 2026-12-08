@@ -22,6 +22,7 @@ struct HudRect {
 enum class HudHitAction {
     None,
     MainPlay,
+    MainCharacters,
     MainInstructions,
     MainRecords,
     MainAchievements,

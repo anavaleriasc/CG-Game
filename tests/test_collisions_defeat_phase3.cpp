@@ -345,8 +345,8 @@ PAW_TEST(Phase3_NarrowPassageSafePassAndUpperBarMinorHit) {
     }
 }
 
-PAW_TEST(Phase3_MischiefModeDoesNotPreventDefeat) {
-    // 1. Colisao grave durante Modo Travessura -> Game Over imediato
+PAW_TEST(Phase3_MischiefDestroysObstaclesWithoutDefeat) {
+    // Colisao grave durante Modo Travessura destroi o obstaculo sem Game Over.
     {
         paw::Game game("");
         setupCleanPlayingGame(game, 3113u);
@@ -364,11 +364,11 @@ PAW_TEST(Phase3_MischiefModeDoesNotPreventDefeat) {
             game.fixedUpdate(paw::config::kFixedTimeStep);
         }
 
-        PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
-        PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::MajorCollision);
+        PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+        PAW_EXPECT_TRUE(game.eventLog().countForRun(paw::GameplayEventType::ObjectDestroyed) >= 1);
     }
 
-    // 2. Duas colisoes leves durante Modo Travessura -> RepeatedMinorCollision Game Over
+    // Colisoes leves consecutivas durante Modo Travessura nao quebram a corrida.
     {
         paw::Game game("");
         setupCleanPlayingGame(game, 3114u);
@@ -391,8 +391,8 @@ PAW_TEST(Phase3_MischiefModeDoesNotPreventDefeat) {
             game.fixedUpdate(paw::config::kFixedTimeStep);
         }
 
-        PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
-        PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::RepeatedMinorCollision);
+        PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+        PAW_EXPECT_TRUE(game.eventLog().countForRun(paw::GameplayEventType::ObjectDestroyed) >= 2);
     }
 }
 
@@ -408,15 +408,15 @@ PAW_TEST(Phase3_PauseFreezesAllPhase3Timers) {
         )
     ));
 
-    // Avanca ate atingir o obstaculo leve (todos os 3 timers ativos simultaneamente)
-    for (int i = 0; i < 50 && game.totalCollisions() == 0; ++i) {
+    // Avanca ate destruir o obstaculo: Travessura nao aplica penalidade nem vulnerabilidade.
+    for (int i = 0; i < 50 && game.eventLog().countForRun(paw::GameplayEventType::ObjectDestroyed) == 0; ++i) {
         game.fixedUpdate(paw::config::kFixedTimeStep);
     }
     game.fixedUpdate(paw::config::kFixedTimeStep);
 
     PAW_EXPECT_TRUE(game.player().isMischiefActive());
-    PAW_EXPECT_TRUE(game.player().isRecovering());
-    PAW_EXPECT_TRUE(game.player().isVulnerable());
+    PAW_EXPECT_FALSE(game.player().isRecovering());
+    PAW_EXPECT_FALSE(game.player().isVulnerable());
 
     const float mischiefBefore = game.player().mischiefTimeRemaining();
     const float penaltyBefore = game.player().penaltyTimeRemaining();
@@ -439,8 +439,8 @@ PAW_TEST(Phase3_PauseFreezesAllPhase3Timers) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
     game.advanceFrame(paw::config::kFixedTimeStep);
     PAW_EXPECT_TRUE(game.player().mischiefTimeRemaining() < mischiefBefore);
-    PAW_EXPECT_TRUE(game.player().penaltyTimeRemaining() < penaltyBefore);
-    PAW_EXPECT_TRUE(game.player().vulnerabilityTimeRemaining() < vulnBefore);
+    PAW_EXPECT_NEAR(game.player().penaltyTimeRemaining(), penaltyBefore, 1e-6f);
+    PAW_EXPECT_NEAR(game.player().vulnerabilityTimeRemaining(), vulnBefore, 1e-6f);
 }
 
 PAW_TEST(Phase3_ResetClearsAllCollisionAndDefeatStates) {

@@ -30,7 +30,8 @@ enum class GameState {
 enum class MenuScreen {
     Main,
     ModeSelect,
-    DogSelect,
+    CharacterSelect,
+    DogSelect = CharacterSelect,
     Instructions,
     Records,
     Achievements

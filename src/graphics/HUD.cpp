@@ -417,38 +417,11 @@ void drawPillButton(const HudRect &rect, void *font, const char *label,
 }
 
 HudRect computeMenuCardRect(MenuScreen screen, int width, int height) {
-  float cardW = 560.0f;
-  float cardH = 374.0f;
-  if (screen == MenuScreen::Instructions) {
-    cardW = 800.0f;
-    cardH = 548.0f;
-  } else if (screen == MenuScreen::ModeSelect) {
-    cardW = 580.0f;
-    cardH = 290.0f;
-  } else if (screen == MenuScreen::DogSelect) {
-    cardW = 720.0f;
-    cardH = 424.0f;
-  } else if (screen == MenuScreen::Records) {
-    cardW = 540.0f;
-    cardH = 316.0f;
-  } else if (screen == MenuScreen::Achievements) {
-    cardW = 780.0f;
-    cardH = 496.0f;
-  }
-  const float cx = static_cast<float>(width) * 0.5f;
-  const float cy = static_cast<float>(height) * 0.5f;
-  return HudRect(cx - cardW * 0.5f, cy - cardH * 0.5f, cx + cardW * 0.5f,
-                 cy + cardH * 0.5f);
-}
-
-HudRect mainMenuQuickModeRect(const HudRect &card, int index) {
-  const float cx = (card.x0 + card.x1) * 0.5f;
-  const float boxW = 242.0f;
-  const float gap = 18.0f;
-  const float totalW = boxW * 2.0f + gap;
-  const float bx0 =
-      (cx - totalW * 0.5f) + static_cast<float>(index) * (boxW + gap);
-  return HudRect(bx0, card.y1 - 196.0f, bx0 + boxW, card.y1 - 92.0f);
+  (void)screen;
+  const float w = static_cast<float>((width > 0) ? width : 1);
+  const float h = static_cast<float>((height > 0) ? height : 1);
+  const float margin = clamp(((w < h) ? w : h) * 0.035f, 16.0f, 32.0f);
+  return HudRect(margin, margin, w - margin, h - margin);
 }
 
 HudRect mainMenuButtonRect(const HudRect &card, int index) {
@@ -457,9 +430,9 @@ HudRect mainMenuButtonRect(const HudRect &card, int index) {
     return HudRect(cx - 122.0f, card.y1 - 258.0f, cx + 122.0f,
                    card.y1 - 212.0f);
   }
-  const float btnW = 114.0f;
-  const float gap = 12.0f;
-  const float totalW = btnW * 4.0f + gap * 3.0f;
+  const float btnW = 96.0f;
+  const float gap = 8.0f;
+  const float totalW = btnW * 5.0f + gap * 4.0f;
   const float startX = cx - totalW * 0.5f;
   const float bx0 = startX + static_cast<float>(index - 1) * (btnW + gap);
   return HudRect(bx0, card.y0 + 26.0f, bx0 + btnW, card.y0 + 60.0f);
@@ -722,17 +695,11 @@ HudHitAction HUD::hitTest(const DebugHudSnapshot &snapshot, int viewportWidth,
     const HudRect card =
         computeMenuCardRect(snapshot.menuScreen, viewportWidth, viewportHeight);
     if (snapshot.menuScreen == MenuScreen::Main) {
-      if (mainMenuQuickModeRect(card, 0).contains(hudX, hudY)) {
-        return HudHitAction::MainQuickEscape;
-      }
-      if (mainMenuQuickModeRect(card, 1).contains(hudX, hudY)) {
-        return HudHitAction::MainQuickRescue;
-      }
-      const HudHitAction actions[5] = {
-          HudHitAction::MainPlay, HudHitAction::MainInstructions,
-          HudHitAction::MainRecords, HudHitAction::MainAchievements,
-          HudHitAction::MainExit};
-      for (int i = 0; i < 5; ++i) {
+      const HudHitAction actions[6] = {
+          HudHitAction::MainPlay, HudHitAction::MainCharacters,
+          HudHitAction::MainInstructions, HudHitAction::MainRecords,
+          HudHitAction::MainAchievements, HudHitAction::MainExit};
+      for (int i = 0; i < 6; ++i) {
         if (mainMenuButtonRect(card, i).contains(hudX, hudY)) {
           return actions[i];
         }
@@ -1078,9 +1045,6 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   const float y1 = card.y1;
   const float cx = (x0 + x1) * 0.5f;
 
-  drawCozyPanel(card, 16.0f, 0.08f, 0.11f, 0.16f, 0.92f, 0.98f, 0.80f, 0.42f,
-                0.78f);
-
   if (snapshot.menuScreen != MenuScreen::Instructions) {
     drawCenteredStrokeTitle(cx, y1 - 44.0f, 24.0f, 2.5f, "PEGA TOT\xC3\x93!",
                             1.0f, 0.88f, 0.46f);
@@ -1385,16 +1349,20 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
            0.96f}};
       const float kItemW = ((contentX1 - contentX0) - 32.0f) / 4.0f;
       for (int k = 0; k < 4; ++k) {
-        const float kx = contentX0 + 16.0f + static_cast<float>(k) * kItemW;
-        drawKeyCap(kx, keysTop - 72.0f, kx + 92.0f, keysTop - 40.0f,
+        const float itemX0 =
+          contentX0 + 16.0f + static_cast<float>(k) * kItemW;
+        const float itemX1 = itemX0 + kItemW;
+        const float keyX0 = itemX0 + (kItemW - 92.0f) * 0.5f;
+        drawKeyCap(keyX0, keysTop - 72.0f, keyX0 + 92.0f, keysTop - 40.0f,
                    kControls[k].key, kControls[k].r, kControls[k].g,
                    kControls[k].b);
-        drawBoldBitmapString(kx, keysTop - 92.0f, GLUT_BITMAP_HELVETICA_12,
-                             kControls[k].title, kControls[k].r, kControls[k].g,
-                             kControls[k].b);
+        drawCenteredBitmapString(
+          HudRect(itemX0, keysTop - 102.0f, itemX1, keysTop - 82.0f),
+          GLUT_BITMAP_HELVETICA_12, 0.0f, kControls[k].title);
         glColor3f(0.86f, 0.92f, 0.96f);
-        drawBitmapString(kx, keysTop - 110.0f, GLUT_BITMAP_HELVETICA_12,
-                         kControls[k].desc);
+        drawCenteredBitmapString(
+          HudRect(itemX0, keysTop - 120.0f, itemX1, keysTop - 104.0f),
+          GLUT_BITMAP_HELVETICA_12, 2.0f, kControls[k].desc);
       }
 
       // 3 cards visuais de pista vertical e eventos dinamicos
@@ -1511,7 +1479,7 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
 
         // Icone ilustrado no lado esquerdo
         const float iconCx = cx0 + 44.0f;
-        const float iconCy = 0.5f * (cy0 + cy1);
+        const float iconCy = cy1 - 44.0f;
         drawRoundedRect(cx0 + 16.0f, iconCy - 28.0f, cx0 + 72.0f,
                         iconCy + 28.0f, 12.0f, r * 0.25f, g * 0.25f, b * 0.25f,
                         0.92f);
@@ -1722,7 +1690,7 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
     return;
   }
 
-  // MenuScreen::Main (modos rapidos clicaveis + JOGAR + 4 opcoes)
+  // MenuScreen::Main (JOGAR + personagens e paginas dedicadas)
   if (snapshot.hasRescueRecord) {
     std::snprintf(
         line, sizeof(line),
@@ -1741,50 +1709,17 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   drawCenteredBitmapString(HudRect(x0, y1 - 80.0f, x1, y1 - 60.0f),
                            GLUT_BITMAP_HELVETICA_12, -4.0f, line);
 
-  for (int m = 0; m < 2; ++m) {
-    const HudRect qRect = mainMenuQuickModeRect(card, m);
-    const bool rescue = (m == 1);
-    const bool hov = rescue ? (hoveredAction == HudHitAction::MainQuickRescue)
-                            : (hoveredAction == HudHitAction::MainQuickEscape);
-    const HudRect box(qRect.x0, qRect.y0 + (hov ? 2.0f : 0.0f), qRect.x1,
-                      qRect.y1 + (hov ? 2.0f : 0.0f));
-    drawRoundedRect(box.x0, box.y0, box.x1, box.y1, 12.0f,
-                    rescue ? (hov ? 0.16f : 0.11f) : (hov ? 0.25f : 0.19f),
-                    rescue ? (hov ? 0.30f : 0.22f) : (hov ? 0.22f : 0.17f),
-                    rescue ? (hov ? 0.26f : 0.20f) : (hov ? 0.15f : 0.13f),
-                    0.94f);
-    drawRoundedRectOutline(box.x0, box.y0, box.x1, box.y1, 12.0f,
-                           rescue ? 0.36f : 1.00f, rescue ? 0.96f : 0.80f,
-                           rescue ? 0.64f : 0.30f, hov ? 0.98f : 0.72f,
-                           hov ? 1.8f : 1.3f);
-    drawCenteredBoldString(
-        HudRect(box.x0, box.y1 - 36.0f, box.x1, box.y1 - 12.0f),
-        GLUT_BITMAP_HELVETICA_18, -5.0f, rescue ? "MODO RESGATE" : "MODO FUGA",
-        rescue ? 0.44f : 1.00f, rescue ? 0.98f : 0.86f, rescue ? 0.68f : 0.38f);
-    glColor3f(0.92f, 0.95f, 0.98f);
-    drawCenteredBitmapString(
-        HudRect(box.x0 + 8.0f, box.y1 - 60.0f, box.x1 - 8.0f, box.y1 - 40.0f),
-        GLUT_BITMAP_HELVETICA_12, -4.0f,
-        rescue ? "Controle a Tutora (Capturar [F])"
-               : "Controle o Cachorro (Travessura [E])");
-    glColor3f(0.76f, 0.86f, 0.94f);
-    drawCenteredBitmapString(
-        HudRect(box.x0 + 8.0f, box.y0 + 10.0f, box.x1 - 8.0f, box.y0 + 32.0f),
-        GLUT_BITMAP_HELVETICA_12, -4.0f,
-        rescue ? "Petisco [E] + Brinquedo [T] + [Q]"
-               : "Coleira + Botinhas + Superfaro");
-  }
-
   drawPillButton(mainMenuButtonRect(card, 0), GLUT_BITMAP_HELVETICA_18, "JOGAR",
                  PillVariant::Primary, snapshot.menuSelectedOption == 0,
                  hoveredAction == HudHitAction::MainPlay);
 
-  const char *secondaryLabels[4] = {"Instrucoes", "Recordes", "Conquistas",
-                                    "Sair"};
-  const HudHitAction secondaryActions[4] = {
-      HudHitAction::MainInstructions, HudHitAction::MainRecords,
-      HudHitAction::MainAchievements, HudHitAction::MainExit};
-  for (int i = 0; i < 4; ++i) {
+    const char *secondaryLabels[5] = {"Personagens", "Instrucoes", "Recordes",
+                    "Conquistas", "Sair"};
+    const HudHitAction secondaryActions[5] = {
+      HudHitAction::MainCharacters, HudHitAction::MainInstructions,
+      HudHitAction::MainRecords, HudHitAction::MainAchievements,
+      HudHitAction::MainExit};
+    for (int i = 0; i < 5; ++i) {
     drawPillButton(mainMenuButtonRect(card, i + 1), GLUT_BITMAP_HELVETICA_12,
                    secondaryLabels[i], PillVariant::Ghost,
                    snapshot.menuSelectedOption == (i + 1),
@@ -2469,7 +2404,7 @@ void HUD::drawOnboardingOverlay(const DebugHudSnapshot &snapshot, int width,
                    cue);
 
   drawPillButton(playOnboardingSkipRect(width, height),
-                 GLUT_BITMAP_HELVETICA_12, "[TAB] Pular",
+                 GLUT_BITMAP_HELVETICA_12, "Pular >>",
                  PillVariant::Secondary, false,
                  hoveredAction == HudHitAction::PlaySkipOnboarding);
 }
@@ -3236,7 +3171,7 @@ void HUD::drawIntroCutsceneOverlay(const DebugHudSnapshot &snapshot, int width,
                        cue, cr, cg, cb);
 
   drawPillButton(introSkipButtonRect(width), GLUT_BITMAP_HELVETICA_12,
-                 "Pular >>", PillVariant::Secondary, false,
+                 "Pular >>", PillVariant::Primary, false,
                  hoveredAction == HudHitAction::IntroSkip);
 }
 
