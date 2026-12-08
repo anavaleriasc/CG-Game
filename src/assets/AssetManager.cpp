@@ -1,6 +1,7 @@
 #include "assets/AssetManager.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 
@@ -151,6 +152,148 @@ const DogBreedAssetSpec kDogBreedAssetSpecs[kDogBreedAssetCount] = {
     }
 };
 
+struct OwnerPartSpec {
+    OwnerPart part;
+    const char* id;
+    float localPivotX;
+    float localPivotY;
+    float localPivotZ;
+};
+
+struct OwnerAvatarAssetSpec {
+    OwnerAvatar avatar;
+    const char* displayName;
+    const char* partsDirRelativePath;
+    const char* texturesDirRelativePath;
+    OwnerPartSpec parts[static_cast<std::size_t>(OwnerPart::Count)];
+};
+
+// Hierarquia e pivos locais exatos em coordenadas OpenGL (+X dir, +Y cima, -Z frente)
+// provenientes de assets/models/characters/owner_<id>/metadata.json (crânio 1.675 m / total ~1.72 m)
+const OwnerAvatarAssetSpec kOwnerAvatarAssetSpecs[kOwnerAvatarAssetCount] = {
+    {
+        OwnerAvatar::Clara,
+        "Clara (Sueter Coral)",
+        "assets/models/characters/owner_clara/parts/",
+        "assets/models/characters/owner_clara/textures/",
+        {
+            {OwnerPart::Pelvis,    "pelvis",       0.000000f,  0.790221f,  0.000000f},
+            {OwnerPart::TreatBag,  "treat_bag",    0.169117f,  0.145964f, -0.022146f},
+            {OwnerPart::Torso,     "torso",        0.000000f,  0.140931f,  0.000000f},
+            {OwnerPart::Neck,      "neck",         0.000000f,  0.355348f, -0.004027f},
+            {OwnerPart::Head,      "head",         0.000000f,  0.074492f, -0.004027f},
+            {OwnerPart::Eyes,      "eyes",         0.000000f,  0.134891f, -0.107712f},
+            {OwnerPart::Hair,      "hair",         0.000000f,  0.179184f,  0.018120f},
+            {OwnerPart::Ponytail,  "ponytail",     0.000000f,  0.297969f,  0.094625f},
+            {OwnerPart::UpperArmL, "upper_arm_l", -0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmL,  "forearm_l",   -0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandL,     "hand_l",      -0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::UpperArmR, "upper_arm_r",  0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmR,  "forearm_r",    0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandR,     "hand_r",       0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::ThighL,    "thigh_l",     -0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinL,     "shin_l",      -0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootL,     "foot_l",      -0.002013f, -0.362395f,  0.005033f},
+            {OwnerPart::ThighR,    "thigh_r",      0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinR,     "shin_r",       0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootR,     "foot_r",       0.002013f, -0.362395f,  0.005033f}
+        }
+    },
+    {
+        OwnerAvatar::Maya,
+        "Maya (Jaqueta Menta)",
+        "assets/models/characters/owner_maya/parts/",
+        "assets/models/characters/owner_maya/textures/",
+        {
+            {OwnerPart::Pelvis,    "pelvis",       0.000000f,  0.790221f,  0.000000f},
+            {OwnerPart::TreatBag,  "treat_bag",    0.169117f,  0.145964f, -0.022146f},
+            {OwnerPart::Torso,     "torso",        0.000000f,  0.140931f,  0.000000f},
+            {OwnerPart::Neck,      "neck",         0.000000f,  0.355348f, -0.004027f},
+            {OwnerPart::Head,      "head",         0.000000f,  0.074492f, -0.004027f},
+            {OwnerPart::Eyes,      "eyes",         0.000000f,  0.134891f, -0.107712f},
+            {OwnerPart::Hair,      "hair",         0.000000f,  0.179184f,  0.018120f},
+            {OwnerPart::Ponytail,  "ponytail",     0.000000f,  0.251663f,  0.165091f},
+            {OwnerPart::UpperArmL, "upper_arm_l", -0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmL,  "forearm_l",   -0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandL,     "hand_l",      -0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::UpperArmR, "upper_arm_r",  0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmR,  "forearm_r",    0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandR,     "hand_r",       0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::ThighL,    "thigh_l",     -0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinL,     "shin_l",      -0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootL,     "foot_l",      -0.002013f, -0.362395f,  0.005033f},
+            {OwnerPart::ThighR,    "thigh_r",      0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinR,     "shin_r",       0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootR,     "foot_r",       0.002013f, -0.362395f,  0.005033f}
+        }
+    },
+    {
+        OwnerAvatar::Sofia,
+        "Sofia (Sueter Lavanda)",
+        "assets/models/characters/owner_sofia/parts/",
+        "assets/models/characters/owner_sofia/textures/",
+        {
+            {OwnerPart::Pelvis,    "pelvis",       0.000000f,  0.790221f,  0.000000f},
+            {OwnerPart::TreatBag,  "treat_bag",    0.169117f,  0.145964f, -0.022146f},
+            {OwnerPart::Torso,     "torso",        0.000000f,  0.140931f,  0.000000f},
+            {OwnerPart::Neck,      "neck",         0.000000f,  0.355348f, -0.004027f},
+            {OwnerPart::Head,      "head",         0.000000f,  0.074492f, -0.004027f},
+            {OwnerPart::Eyes,      "eyes",         0.000000f,  0.134891f, -0.107712f},
+            {OwnerPart::Hair,      "hair",         0.000000f,  0.179184f,  0.018120f},
+            {OwnerPart::Ponytail,  "ponytail",     0.000000f,  0.214417f,  0.140931f},
+            {OwnerPart::UpperArmL, "upper_arm_l", -0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmL,  "forearm_l",   -0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandL,     "hand_l",      -0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::UpperArmR, "upper_arm_r",  0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmR,  "forearm_r",    0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandR,     "hand_r",       0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::ThighL,    "thigh_l",     -0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinL,     "shin_l",      -0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootL,     "foot_l",      -0.002013f, -0.362395f,  0.005033f},
+            {OwnerPart::ThighR,    "thigh_r",      0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinR,     "shin_r",       0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootR,     "foot_r",       0.002013f, -0.362395f,  0.005033f}
+        }
+    },
+    {
+        OwnerAvatar::Lia,
+        "Lia (Moletom Mostarda)",
+        "assets/models/characters/owner_lia/parts/",
+        "assets/models/characters/owner_lia/textures/",
+        {
+            {OwnerPart::Pelvis,    "pelvis",       0.000000f,  0.790221f,  0.000000f},
+            {OwnerPart::TreatBag,  "treat_bag",    0.169117f,  0.145964f, -0.022146f},
+            {OwnerPart::Torso,     "torso",        0.000000f,  0.140931f,  0.000000f},
+            {OwnerPart::Neck,      "neck",         0.000000f,  0.355348f, -0.004027f},
+            {OwnerPart::Head,      "head",         0.000000f,  0.074492f, -0.004027f},
+            {OwnerPart::Eyes,      "eyes",         0.000000f,  0.134891f, -0.107712f},
+            {OwnerPart::Hair,      "hair",         0.000000f,  0.189250f,  0.023153f},
+            {OwnerPart::Ponytail,  "ponytail",     0.000000f,  0.259716f,  0.108718f},
+            {OwnerPart::UpperArmL, "upper_arm_l", -0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmL,  "forearm_l",   -0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandL,     "hand_l",      -0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::UpperArmR, "upper_arm_r",  0.167104f,  0.292935f,  0.005033f},
+            {OwnerPart::ForearmR,  "forearm_r",    0.103159f, -0.231698f,  0.005073f},
+            {OwnerPart::HandR,     "hand_r",       0.094972f, -0.213310f,  0.004670f},
+            {OwnerPart::ThighL,    "thigh_l",     -0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinL,     "shin_l",      -0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootL,     "foot_l",      -0.002013f, -0.362395f,  0.005033f},
+            {OwnerPart::ThighR,    "thigh_r",      0.095632f,  0.000000f,  0.000000f},
+            {OwnerPart::ShinR,     "shin_r",       0.003020f, -0.301995f, -0.005033f},
+            {OwnerPart::FootR,     "foot_r",       0.002013f, -0.362395f,  0.005033f}
+        }
+    }
+};
+
+Vec3 linearToSrgbColor(const Vec3& lin) {
+    const float invGamma = 1.0f / 2.2f;
+    return Vec3(
+        std::pow(clamp(lin.x, 0.0f, 1.0f), invGamma),
+        std::pow(clamp(lin.y, 0.0f, 1.0f), invGamma),
+        std::pow(clamp(lin.z, 0.0f, 1.0f), invGamma)
+    );
+}
+
 std::string extractFileBaseName(const std::string& path) {
     const std::size_t slash = path.find_last_of("/\\");
     return (slash == std::string::npos) ? path : path.substr(slash + 1u);
@@ -202,6 +345,7 @@ AssetManager::AssetManager()
       truckModels_(),
       sceneryProps_(),
       dogModels_(),
+      ownerModels_(),
       envTextures_(),
       characterTextures_(),
       paletteTextureId_(0u),
@@ -218,6 +362,16 @@ int AssetManager::breedToAssetIndex(DogBreed breed) {
         case DogBreed::Husky:  return 2;
         case DogBreed::Beagle: return 3;
         default:               return -1;
+    }
+}
+
+int AssetManager::ownerToAssetIndex(OwnerAvatar avatar) {
+    switch (avatar) {
+        case OwnerAvatar::Clara: return 0;
+        case OwnerAvatar::Maya:  return 1;
+        case OwnerAvatar::Sofia: return 2;
+        case OwnerAvatar::Lia:   return 3;
+        default:                 return -1;
     }
 }
 
@@ -375,8 +529,9 @@ bool AssetManager::init() {
     loadVehicleModels();
     loadSceneryProps();
     loadAllDogModels();
+    loadAllOwnerModels();
 
-    return hasHouseModels() || hasTreeModels() || hasCarModels() || hasVanModels() || hasTruckModels() || (sceneryPropCount() > 0) || hasAnyDogModel();
+    return hasHouseModels() || hasTreeModels() || hasCarModels() || hasVanModels() || hasTruckModels() || (sceneryPropCount() > 0) || hasAnyDogModel() || hasAnyOwnerModel();
 }
 
 void AssetManager::loadHouseModels() {
@@ -813,6 +968,158 @@ void AssetManager::loadAllDogModels() {
     loadDogModel(DogBreed::Beagle);
 }
 
+void AssetManager::clearOwnerModelAssets(int avatarIndex) {
+    if (avatarIndex < 0 || avatarIndex >= static_cast<int>(ownerModels_.size())) {
+        return;
+    }
+    OwnerModelAsset& model = ownerModels_[static_cast<std::size_t>(avatarIndex)];
+    for (std::size_t i = 0; i < model.parts.size(); ++i) {
+        CharacterPartAsset& part = model.parts[i];
+        for (std::size_t s = 0; s < part.subMeshes.size(); ++s) {
+            if (part.subMeshes[s].displayList != 0u) {
+                glDeleteLists(part.subMeshes[s].displayList, 1);
+                part.subMeshes[s].displayList = 0u;
+            }
+        }
+        part.subMeshes.clear();
+        part.triangleCount = 0;
+    }
+    model.loaded = false;
+    model.triangleCount = 0;
+}
+
+void AssetManager::clearAllOwnerAssets() {
+    for (int a = 0; a < static_cast<int>(ownerModels_.size()); ++a) {
+        clearOwnerModelAssets(a);
+    }
+}
+
+void AssetManager::loadOwnerModel(OwnerAvatar avatar) {
+    const int avatarIdx = ownerToAssetIndex(avatar);
+    if (avatarIdx < 0 || avatarIdx >= static_cast<int>(kOwnerAvatarAssetCount)) {
+        return;
+    }
+
+    clearOwnerModelAssets(avatarIdx);
+    const OwnerAvatarAssetSpec& avatarSpec = kOwnerAvatarAssetSpecs[static_cast<std::size_t>(avatarIdx)];
+    OwnerModelAsset& model = ownerModels_[static_cast<std::size_t>(avatarIdx)];
+
+    int compiledTris = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(OwnerPart::Count); ++i) {
+        const OwnerPartSpec& spec = avatarSpec.parts[i];
+        const std::string relObj = std::string(avatarSpec.partsDirRelativePath) + spec.id + ".obj";
+        const std::string resolvedObj = resolveRelativeAssetPath(relObj);
+
+        ObjMesh mesh;
+        std::vector<ObjMaterialGroup> groups;
+        std::vector<MtlMaterial> materials;
+        std::string objErr;
+        if (!loadObjMeshWithMaterials(resolvedObj, mesh, groups, materials, &objErr)) {
+            std::fprintf(
+                stderr,
+                "[AssetManager] Aviso: falha ao carregar parte '%s' de %s (%s). Usando proxy geometrico de fallback.\n",
+                spec.id,
+                avatarSpec.displayName,
+                objErr.c_str()
+            );
+            clearOwnerModelAssets(avatarIdx);
+            return;
+        }
+
+        CharacterPartAsset partAsset;
+        partAsset.id = spec.id;
+        partAsset.localPivot = Vec3(spec.localPivotX, spec.localPivotY, spec.localPivotZ);
+
+        if (groups.empty()) {
+            ObjMaterialGroup fallbackGrp;
+            fallbackGrp.materialName = "Mat_Shirt";
+            fallbackGrp.startVertex = 0u;
+            fallbackGrp.vertexCount = mesh.vertexCount();
+            groups.push_back(fallbackGrp);
+        }
+
+        partAsset.subMeshes.reserve(groups.size());
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            const ObjMaterialGroup& grp = groups[g];
+            const GLuint listId = compileMeshRangeToDisplayList(mesh, grp.startVertex, grp.vertexCount);
+            if (listId == 0u) {
+                std::fprintf(
+                    stderr,
+                    "[AssetManager] Aviso: falha ao compilar Display List para '%s' de %s (%s). Usando proxy de fallback.\n",
+                    spec.id,
+                    avatarSpec.displayName,
+                    grp.materialName.c_str()
+                );
+                clearOwnerModelAssets(avatarIdx);
+                return;
+            }
+
+            CharacterMaterialSubMesh sub;
+            sub.displayList = listId;
+            sub.triangleCount = static_cast<int>(grp.vertexCount / 3u);
+
+            const MtlMaterial* mtl = findMtlByName(materials, grp.materialName);
+            const std::string& mName = grp.materialName;
+            // Reaproveita isFur para sinalizar partes que aceitam tint de flash/approach (camiseta/jaqueta/moletom)
+            sub.isFur = (mName == "Mat_Shirt");
+            sub.isCollar = false;
+
+            if (mtl != nullptr && !mtl->mapKd.empty()) {
+                const std::string bmpFile = replaceExtensionWithBmp(extractFileBaseName(mtl->mapKd));
+                const std::string bmpRel = std::string(avatarSpec.texturesDirRelativePath) + bmpFile;
+                sub.textureId = loadOrGetCharacterTexture(bmpRel);
+            }
+
+            if (sub.textureId != 0u) {
+                sub.diffuseColor = Vec3(1.0f, 1.0f, 1.0f);
+                if (mName == "Mat_Hair" || mName == "Mat_TreatBag") {
+                    sub.specularColor = Vec3(0.14f, 0.12f, 0.10f);
+                    sub.shininess = 18.0f;
+                } else {
+                    sub.specularColor = Vec3(0.06f, 0.06f, 0.06f);
+                    sub.shininess = 10.0f;
+                }
+            } else if (mName == "Mat_Eyes" || mName == "Mat_Eye_Pupil") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse)
+                    ? linearToSrgbColor(mtl->diffuse)
+                    : Vec3(0.12f, 0.06f, 0.04f);
+                sub.specularColor = Vec3(0.85f, 0.85f, 0.85f);
+                sub.shininess = 96.0f;
+            } else if (mName == "Mat_Eye_White") {
+                sub.diffuseColor = Vec3(0.985f, 0.980f, 0.968f);
+                sub.specularColor = Vec3(0.55f, 0.55f, 0.55f);
+                sub.shininess = 64.0f;
+            } else if (mtl != nullptr && mtl->hasDiffuse) {
+                sub.diffuseColor = linearToSrgbColor(mtl->diffuse);
+                sub.specularColor = Vec3(0.10f, 0.10f, 0.10f);
+                sub.shininess = 14.0f;
+            } else {
+                sub.diffuseColor = Vec3(0.90f, 0.85f, 0.80f);
+                sub.specularColor = Vec3(0.08f, 0.08f, 0.08f);
+                sub.shininess = 12.0f;
+            }
+
+            partAsset.triangleCount += sub.triangleCount;
+            partAsset.subMeshes.push_back(sub);
+        }
+
+        compiledTris += partAsset.triangleCount;
+        model.parts[i] = partAsset;
+    }
+
+    model.loaded = true;
+    model.triangleCount = compiledTris;
+    totalCompiledTriangles_ += compiledTris;
+}
+
+void AssetManager::loadAllOwnerModels() {
+    clearAllOwnerAssets();
+    loadOwnerModel(OwnerAvatar::Clara);
+    loadOwnerModel(OwnerAvatar::Maya);
+    loadOwnerModel(OwnerAvatar::Sofia);
+    loadOwnerModel(OwnerAvatar::Lia);
+}
+
 void AssetManager::clearEnvironmentTextures() {
     for (std::size_t i = 0; i < envTextures_.size(); ++i) {
         if (envTextures_[i] != 0u) {
@@ -951,6 +1258,7 @@ void AssetManager::shutdown() {
     truckModels_.clear();
 
     clearSceneryProps();
+    clearAllOwnerAssets();
     clearAllDogAssets();
     clearEnvironmentTextures();
 
@@ -1183,6 +1491,104 @@ void AssetManager::drawDogPart(
     }
 
     // Restaura estado padrao do Renderer para nao vazar brilho/textura ao restante da cena
+    glBindTexture(GL_TEXTURE_2D, 0u);
+    glDisable(GL_TEXTURE_2D);
+    const GLfloat defaultSpecular[4] = {0.18f, 0.18f, 0.18f, 1.0f};
+    glMaterialfv(GL_FRONT, GL_SPECULAR, defaultSpecular);
+    glMaterialf(GL_FRONT, GL_SHININESS, 18.0f);
+}
+
+bool AssetManager::hasOwnerModel(OwnerAvatar avatar) const {
+    const int idx = ownerToAssetIndex(avatar);
+    if (idx < 0 || idx >= static_cast<int>(ownerModels_.size())) {
+        return false;
+    }
+    return ownerModels_[static_cast<std::size_t>(idx)].loaded;
+}
+
+bool AssetManager::hasAnyOwnerModel() const {
+    for (std::size_t i = 0; i < ownerModels_.size(); ++i) {
+        if (ownerModels_[i].loaded) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int AssetManager::ownerTriangleCount(OwnerAvatar avatar) const {
+    const int idx = ownerToAssetIndex(avatar);
+    if (idx < 0 || idx >= static_cast<int>(ownerModels_.size())) {
+        return 0;
+    }
+    return ownerModels_[static_cast<std::size_t>(idx)].triangleCount;
+}
+
+Vec3 AssetManager::ownerPartLocalPivot(OwnerAvatar avatar, OwnerPart part) const {
+    const int avatarIdx = ownerToAssetIndex(avatar);
+    const std::size_t idx = static_cast<std::size_t>(part);
+    if (avatarIdx < 0 || avatarIdx >= static_cast<int>(kOwnerAvatarAssetCount) ||
+        idx >= static_cast<std::size_t>(OwnerPart::Count)) {
+        return Vec3(0.0f, 0.0f, 0.0f);
+    }
+    const OwnerModelAsset& model = ownerModels_[static_cast<std::size_t>(avatarIdx)];
+    if (model.loaded) {
+        return model.parts[idx].localPivot;
+    }
+    const OwnerPartSpec& spec = kOwnerAvatarAssetSpecs[static_cast<std::size_t>(avatarIdx)].parts[idx];
+    return Vec3(spec.localPivotX, spec.localPivotY, spec.localPivotZ);
+}
+
+void AssetManager::drawOwnerPart(
+    OwnerAvatar avatar,
+    OwnerPart part,
+    const Vec3& topTint
+) const {
+    const int avatarIdx = ownerToAssetIndex(avatar);
+    if (avatarIdx < 0 || avatarIdx >= static_cast<int>(ownerModels_.size())) {
+        return;
+    }
+    const OwnerModelAsset& model = ownerModels_[static_cast<std::size_t>(avatarIdx)];
+    if (!model.loaded) {
+        return;
+    }
+    const std::size_t idx = static_cast<std::size_t>(part);
+    if (idx >= model.parts.size()) {
+        return;
+    }
+
+    const CharacterPartAsset& asset = model.parts[idx];
+    for (std::size_t i = 0; i < asset.subMeshes.size(); ++i) {
+        const CharacterMaterialSubMesh& sub = asset.subMeshes[i];
+        if (sub.displayList == 0u) {
+            continue;
+        }
+
+        const GLfloat spec[4] = {sub.specularColor.x, sub.specularColor.y, sub.specularColor.z, 1.0f};
+        glMaterialfv(GL_FRONT, GL_SPECULAR, spec);
+        glMaterialf(GL_FRONT, GL_SHININESS, sub.shininess);
+
+        if (sub.textureId != 0u) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, sub.textureId);
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, 0u);
+            glDisable(GL_TEXTURE_2D);
+        }
+
+        Vec3 c = sub.diffuseColor;
+        if (sub.isFur) {
+            c = Vec3(
+                clamp(c.x * topTint.x, 0.0f, 1.0f),
+                clamp(c.y * topTint.y, 0.0f, 1.0f),
+                clamp(c.z * topTint.z, 0.0f, 1.0f)
+            );
+        }
+        glColor3f(c.x, c.y, c.z);
+
+        glCallList(sub.displayList);
+    }
+
     glBindTexture(GL_TEXTURE_2D, 0u);
     glDisable(GL_TEXTURE_2D);
     const GLfloat defaultSpecular[4] = {0.18f, 0.18f, 0.18f, 1.0f};

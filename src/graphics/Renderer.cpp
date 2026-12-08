@@ -243,7 +243,11 @@ void Renderer::render(const Game& game) const {
         (assets_.hasDogModel(DogBreed::Poodle) ? 1 : 0) +
         (assets_.hasDogModel(DogBreed::Corgi) ? 1 : 0) +
         (assets_.hasDogModel(DogBreed::Husky) ? 1 : 0) +
-        (assets_.hasDogModel(DogBreed::Beagle) ? 1 : 0);
+        (assets_.hasDogModel(DogBreed::Beagle) ? 1 : 0) +
+        (assets_.hasOwnerModel(OwnerAvatar::Clara) ? 1 : 0) +
+        (assets_.hasOwnerModel(OwnerAvatar::Maya) ? 1 : 0) +
+        (assets_.hasOwnerModel(OwnerAvatar::Sofia) ? 1 : 0) +
+        (assets_.hasOwnerModel(OwnerAvatar::Lia) ? 1 : 0);
     frameStats_.loadedTextures = assets_.loadedTextureCount();
 
     const RenderDebugOptions& options = game.renderOptions();
@@ -3361,6 +3365,13 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     );
 
     setupLighting(game.renderOptions());
+    // Iluminacao frontal suave de estudio exclusiva da vitrine 3D (isolada por GL_LIGHTING_BIT)
+    if (game.renderOptions().lightingEnabled) {
+        const GLfloat previewKeyPos[4] = {1.5f, 2.2f, -2.6f, 0.0f};
+        const GLfloat previewFillPos[4] = {-1.8f, 1.1f, -1.6f, 0.0f};
+        glLightfv(GL_LIGHT0, GL_POSITION, previewKeyPos);
+        glLightfv(GL_LIGHT1, GL_POSITION, previewFillPos);
+    }
 
     // Pedestal circular aconchegante para destaque do cachorro selecionado
     glPushMatrix();
@@ -3452,12 +3463,21 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     glPushMatrix();
     glLoadIdentity();
     gluLookAt(
-        1.32, 1.24, -2.42,
-        0.00, 0.86,  0.00,
+        1.14, 1.16, -2.14,
+        0.00, 0.88,  0.00,
         0.00, 1.00,  0.00
     );
 
     setupLighting(game.renderOptions());
+    // Iluminacao frontal suave de estudio para destacar rosto, cabelo e roupas das 4 tutoras
+    if (game.renderOptions().lightingEnabled) {
+        const GLfloat previewKeyPos[4] = {1.5f, 2.3f, -2.8f, 0.0f};
+        const GLfloat previewFillPos[4] = {-1.8f, 1.2f, -1.8f, 0.0f};
+        const GLfloat previewFillDiff[4] = {0.42f, 0.44f, 0.48f, 1.0f};
+        glLightfv(GL_LIGHT0, GL_POSITION, previewKeyPos);
+        glLightfv(GL_LIGHT1, GL_POSITION, previewFillPos);
+        glLightfv(GL_LIGHT1, GL_DIFFUSE, previewFillDiff);
+    }
 
     glPushMatrix();
         glColor3f(0.28f, 0.44f, 0.42f);
@@ -3637,6 +3657,19 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
         }
         glRotatef(slideYaw, 0.0f, 1.0f, 0.0f);
 
+        if (assets_.hasOwnerModel(owner.avatar)) {
+            drawArticulatedOwner(
+                owner,
+                slideT,
+                defeatSitT,
+                stride,
+                limbAngle,
+                forwardLean,
+                crouchDrop,
+                legHeightScale,
+                recoverFlash
+            );
+        } else {
         // Quadril / cintura em jeans para manter emenda continua entre tronco reclinado e pernas
         glColor3f(pantsR, pantsG, pantsB);
         glPushMatrix();
@@ -3896,12 +3929,297 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
                 }
             glPopMatrix();
         glPopMatrix();
+        }
     glPopMatrix();
 
     // Estrelinhas douradas girando acima da cabeca da tutora no tombo de Game Over
     if (owner.dizzyActive) {
         drawDizzyStars(pos.x, pos.y + hipY + 1.04f, pos.z - 0.08f, owner.dizzyPhase, 0.30f);
     }
+}
+
+void Renderer::drawArticulatedOwner(
+    const OwnerRenderState& owner,
+    float slideT,
+    float defeatSitT,
+    float stride,
+    float limbAngle,
+    float forwardLean,
+    float crouchDrop,
+    float legHeightScale,
+    bool recoverFlash
+) const {
+    const OwnerAvatar avatar = owner.avatar;
+    const bool isIdleShowcase =
+        (owner.grounded && !owner.capturing && !owner.celebrating && !owner.approaching &&
+         !owner.recovering && !owner.pickupAnimActive && !owner.defeatAnimActive &&
+         !owner.introWalkAnimActive && !owner.boostedJump && slideT < 0.01f &&
+         std::fabs(owner.animPhase) < 1e-4f);
+
+    const float effectiveLean = isIdleShowcase ? 0.0f : forwardLean;
+    const Vec3 topTint = recoverFlash
+        ? Vec3(1.00f, 0.70f, 0.32f)
+        : (owner.approaching ? Vec3(1.00f, 0.90f, 0.86f) : Vec3(1.00f, 1.00f, 1.00f));
+
+    const Vec3 pelvisPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Pelvis);
+    const float baseHipY = pelvisPivot.y;
+    float hipY = lerp(baseHipY, 0.22f, slideT);
+    if (owner.defeatAnimActive) {
+        hipY = owner.defeatSeated ? lerp(baseHipY, 0.21f, defeatSitT) : (baseHipY - crouchDrop);
+    } else if (owner.pickupAnimActive) {
+        hipY = baseHipY - crouchDrop;
+    }
+
+    // 1. Pelve + bolsa de petiscos no quadril direito
+    const float pelvisPitch = isIdleShowcase ? 0.0f : clamp(effectiveLean * 0.28f, -8.0f, 18.0f);
+    glPushMatrix();
+        glTranslatef(pelvisPivot.x, hipY, pelvisPivot.z);
+        glRotatef(pelvisPitch, 1.0f, 0.0f, 0.0f);
+        assets_.drawOwnerPart(avatar, OwnerPart::Pelvis, topTint);
+
+        const Vec3 treatBagPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::TreatBag);
+        glPushMatrix();
+            glTranslatef(treatBagPivot.x, treatBagPivot.y, treatBagPivot.z);
+            const float bagBounce = isIdleShowcase ? 0.0f : (-3.5f * std::fabs(stride) * (1.0f - slideT));
+            glRotatef(bagBounce, 0.0f, 0.0f, 1.0f);
+            assets_.drawOwnerPart(avatar, OwnerPart::TreatBag, topTint);
+        glPopMatrix();
+    glPopMatrix();
+
+    // 2. Pernas articuladas em 3 partes (coxa -> canela -> tenis) mantendo sola em Y = 0.000 m
+    const OwnerPart thighParts[2] = {OwnerPart::ThighL, OwnerPart::ThighR};
+    const OwnerPart shinParts[2]  = {OwnerPart::ShinL,  OwnerPart::ShinR};
+    const OwnerPart footParts[2]  = {OwnerPart::FootL,  OwnerPart::FootR};
+    for (int idx = 0; idx < 2; ++idx) {
+        const int side = (idx == 0) ? -1 : 1;
+        const bool pickupIdleLegs = (owner.pickupAnimActive && !owner.approaching);
+        const float runHipPitch = (pickupIdleLegs || isIdleShowcase) ? 0.0f : (limbAngle * static_cast<float>(side));
+
+        float runKneeBend = 0.0f;
+        if (!pickupIdleLegs && !isIdleShowcase) {
+            if (!owner.grounded) {
+                runKneeBend = 26.0f;
+            } else if (runHipPitch < 0.0f) {
+                runKneeBend = clamp(-runHipPitch * 0.85f, 0.0f, 38.0f);
+            } else {
+                runKneeBend = clamp(runHipPitch * 0.28f, 0.0f, 14.0f);
+            }
+        }
+
+        float hipPitch = 0.0f;
+        float hipRoll = 0.0f;
+        float kneeBend = 0.0f;
+        if (owner.defeatAnimActive) {
+            if (owner.defeatSeated) {
+                hipPitch = lerp(0.0f, 87.0f, defeatSitT);
+                hipRoll = lerp(0.0f, 15.0f * static_cast<float>(side), defeatSitT);
+                kneeBend = lerp(0.0f, 8.0f, defeatSitT);
+            } else {
+                hipPitch = 0.0f;
+                hipRoll = 4.0f * static_cast<float>(side);
+                kneeBend = (crouchDrop > 0.02f) ? 14.0f : 0.0f;
+            }
+        } else {
+            const float slideHipPitch = (side > 0) ? 85.0f : 62.0f;
+            const float slideHipRoll = (side > 0) ? 5.0f : -42.0f;
+            const float slideKneeBend = (side > 0) ? 10.0f : 104.0f;
+
+            hipPitch = lerp(runHipPitch, slideHipPitch, slideT);
+            hipRoll = lerp(0.0f, slideHipRoll, slideT);
+            kneeBend = lerp(runKneeBend, slideKneeBend, slideT);
+        }
+
+        const Vec3 thighPivot = assets_.ownerPartLocalPivot(avatar, thighParts[idx]);
+        const Vec3 shinPivot = assets_.ownerPartLocalPivot(avatar, shinParts[idx]);
+        const Vec3 footPivot = assets_.ownerPartLocalPivot(avatar, footParts[idx]);
+
+        glPushMatrix();
+            glTranslatef(pelvisPivot.x + thighPivot.x, hipY + thighPivot.y, pelvisPivot.z + thighPivot.z);
+            glRotatef(hipRoll, 0.0f, 0.0f, 1.0f);
+            glRotatef(hipPitch, 1.0f, 0.0f, 0.0f);
+            glScalef(1.0f, legHeightScale, 1.0f);
+            assets_.drawOwnerPart(avatar, thighParts[idx], topTint);
+
+            glPushMatrix();
+                glTranslatef(shinPivot.x, shinPivot.y, shinPivot.z);
+                glRotatef(-kneeBend, 1.0f, 0.0f, 0.0f);
+                assets_.drawOwnerPart(avatar, shinParts[idx], topTint);
+
+                glPushMatrix();
+                    glTranslatef(footPivot.x, footPivot.y, footPivot.z);
+                    assets_.drawOwnerPart(avatar, footParts[idx], topTint);
+                glPopMatrix();
+            glPopMatrix();
+        glPopMatrix();
+    }
+
+    // 3. Tronco + Bracos articulados + Pescoco + Cabeca + Olhos + Cabelo + Movimento secundario
+    const Vec3 torsoPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Torso);
+    glPushMatrix();
+        glTranslatef(pelvisPivot.x, hipY, pelvisPivot.z);
+        glRotatef(owner.pickupAnimActive ? owner.pickupSwayDegrees : 0.0f, 0.0f, 0.0f, 1.0f);
+        glRotatef(effectiveLean, 1.0f, 0.0f, 0.0f);
+        glTranslatef(torsoPivot.x, torsoPivot.y, torsoPivot.z);
+        assets_.drawOwnerPart(avatar, OwnerPart::Torso, topTint);
+
+        const OwnerPart upperArmParts[2] = {OwnerPart::UpperArmL, OwnerPart::UpperArmR};
+        const OwnerPart forearmParts[2]  = {OwnerPart::ForearmL,  OwnerPart::ForearmR};
+        const OwnerPart handParts[2]     = {OwnerPart::HandL,     OwnerPart::HandR};
+        const float aPoseComp = isIdleShowcase ? 4.0f : 14.0f;
+
+        for (int idx = 0; idx < 2; ++idx) {
+            const int side = (idx == 0) ? -1 : 1;
+            const float s = static_cast<float>(side);
+            float runArmPitch = isIdleShowcase ? 0.0f : (-limbAngle * s);
+            float runArmSpread = 0.0f;
+            float runElbowFlex = isIdleShowcase ? 6.0f : 26.0f;
+
+            if (owner.defeatAnimActive) {
+                runArmPitch = owner.defeatArmPitch;
+                runArmSpread = owner.defeatArmSpread * s;
+                runElbowFlex = owner.defeatElbowFlex;
+            } else if (owner.introWalkAnimActive) {
+                if (side > 0) {
+                    runArmPitch = owner.introRightArmPitch;
+                    runArmSpread = owner.introRightArmSpread;
+                    runElbowFlex = owner.introRightElbowFlex;
+                } else {
+                    runArmPitch = owner.introLeftArmPitch;
+                    runArmSpread = owner.introLeftArmSpread;
+                    runElbowFlex = owner.introLeftElbowFlex;
+                }
+            } else if (owner.pickupAnimActive) {
+                runArmPitch = owner.pickupArmPitch;
+                if (owner.approaching) {
+                    runArmPitch += -limbAngle * 0.55f * s;
+                }
+                runArmSpread = -owner.pickupArmHug * s;
+                runElbowFlex = 12.0f;
+            } else if (owner.celebrating) {
+                runArmPitch = 148.0f;
+                runArmSpread = 18.0f * s;
+                runElbowFlex = 6.0f;
+            } else if (owner.capturing) {
+                runArmPitch = 74.0f;
+                runElbowFlex = 14.0f;
+            } else if (owner.recovering) {
+                runArmPitch = 28.0f;
+                runArmSpread = 34.0f * s;
+                runElbowFlex = 24.0f;
+            } else if (owner.approaching) {
+                runArmPitch = 24.0f - limbAngle * 0.75f * s;
+                runElbowFlex = 28.0f;
+            } else if (owner.boostedJump) {
+                runArmPitch = 128.0f;
+                runArmSpread = 18.0f * s;
+                runElbowFlex = 18.0f;
+            }
+
+            const float slideArmPitch = (side > 0) ? 66.0f : -18.0f;
+            const float slideArmSpread = (side > 0) ? 22.0f : -28.0f;
+            const float slideElbowFlex = (side > 0) ? 24.0f : 26.0f;
+
+            const bool lockPoseArms =
+                (owner.pickupAnimActive || owner.defeatAnimActive || owner.introWalkAnimActive);
+            const float armPitch = lockPoseArms ? runArmPitch : lerp(runArmPitch, slideArmPitch, slideT);
+            const float armSpread = lockPoseArms ? runArmSpread : lerp(runArmSpread, slideArmSpread, slideT);
+            const float elbowFlex = lockPoseArms ? runElbowFlex : lerp(runElbowFlex, slideElbowFlex, slideT);
+
+            const Vec3 upperPivot = assets_.ownerPartLocalPivot(avatar, upperArmParts[idx]);
+            const Vec3 forePivot = assets_.ownerPartLocalPivot(avatar, forearmParts[idx]);
+            const Vec3 handPivot = assets_.ownerPartLocalPivot(avatar, handParts[idx]);
+
+            glPushMatrix();
+                glTranslatef(upperPivot.x, upperPivot.y, upperPivot.z);
+                glRotatef(armSpread, 0.0f, 0.0f, 1.0f);
+                glRotatef(armPitch, 1.0f, 0.0f, 0.0f);
+                // Compensa a A-pose neutra (24 deg) da malha mantendo movimento limpo sem tocar no quadril
+                glRotatef(-aPoseComp * s, 0.0f, 0.0f, 1.0f);
+                assets_.drawOwnerPart(avatar, upperArmParts[idx], topTint);
+
+                glPushMatrix();
+                    glTranslatef(forePivot.x, forePivot.y, forePivot.z);
+                    // Eixo anatomico ortogonal ao braco em A-pose 24 deg -> flexao sagital pura em -Z
+                    glRotatef(elbowFlex, 0.913545f, s * 0.406737f, 0.0f);
+                    assets_.drawOwnerPart(avatar, forearmParts[idx], topTint);
+
+                    glPushMatrix();
+                        glTranslatef(handPivot.x, handPivot.y, handPivot.z);
+                        assets_.drawOwnerPart(avatar, handParts[idx], topTint);
+                    glPopMatrix();
+                glPopMatrix();
+            glPopMatrix();
+        }
+
+        const Vec3 neckPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Neck);
+        const Vec3 headPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Head);
+        const Vec3 eyesPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Eyes);
+        const Vec3 hairPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Hair);
+        const Vec3 ponyPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Ponytail);
+
+        glPushMatrix();
+            glTranslatef(neckPivot.x, neckPivot.y, neckPivot.z);
+            if (!owner.defeatAnimActive && !owner.introWalkAnimActive && !isIdleShowcase) {
+                glRotatef(-effectiveLean * 0.16f, 1.0f, 0.0f, 0.0f);
+            }
+            assets_.drawOwnerPart(avatar, OwnerPart::Neck, topTint);
+
+            glPushMatrix();
+                glTranslatef(headPivot.x, headPivot.y, headPivot.z);
+                if (owner.defeatAnimActive) {
+                    glRotatef(owner.defeatHeadYaw, 0.0f, 1.0f, 0.0f);
+                    glRotatef(owner.defeatHeadPitch, 1.0f, 0.0f, 0.0f);
+                } else if (owner.introWalkAnimActive) {
+                    glRotatef(owner.introHeadYaw, 0.0f, 1.0f, 0.0f);
+                    glRotatef(owner.introHeadPitch, 1.0f, 0.0f, 0.0f);
+                } else {
+                    glRotatef(-38.0f * slideT, 1.0f, 0.0f, 0.0f);
+                    glRotatef(14.0f * slideT, 0.0f, 1.0f, 0.0f);
+                    if (!isIdleShowcase) {
+                        glRotatef(owner.leanDegrees * 0.16f, 0.0f, 0.0f, 1.0f);
+                    }
+                }
+                assets_.drawOwnerPart(avatar, OwnerPart::Head, topTint);
+
+                glPushMatrix();
+                    glTranslatef(eyesPivot.x, eyesPivot.y, eyesPivot.z);
+                    assets_.drawOwnerPart(avatar, OwnerPart::Eyes, topTint);
+                glPopMatrix();
+
+                glPushMatrix();
+                    glTranslatef(hairPivot.x, hairPivot.y, hairPivot.z);
+                    assets_.drawOwnerPart(avatar, OwnerPart::Hair, topTint);
+                glPopMatrix();
+
+                glPushMatrix();
+                    glTranslatef(ponyPivot.x, ponyPivot.y, ponyPivot.z);
+                    if (!isIdleShowcase) {
+                        const float runEnergy = std::fabs(stride) * (1.0f - slideT);
+                        const float airLift = owner.grounded ? 0.0f : 1.0f;
+                        if (owner.hairStyle == OwnerHairStyle::Ponytail) {
+                            const float ponyPitch = -10.0f - 13.0f * runEnergy - 15.0f * airLift + 16.0f * slideT;
+                            const float ponyYaw = -owner.leanDegrees * 0.65f + 6.5f * stride * (1.0f - slideT);
+                            glRotatef(ponyYaw, 0.0f, 1.0f, 0.0f);
+                            glRotatef(ponyPitch, 1.0f, 0.0f, 0.0f);
+                        } else if (owner.hairStyle == OwnerHairStyle::ShortBob) {
+                            const float bobPitch = -4.0f - 5.5f * runEnergy - 8.0f * airLift;
+                            glRotatef(bobPitch, 1.0f, 0.0f, 0.0f);
+                        } else if (owner.hairStyle == OwnerHairStyle::HighBun) {
+                            const float bunPitch = -4.5f * runEnergy - 6.0f * airLift + 5.0f * slideT;
+                            glRotatef(-owner.leanDegrees * 0.25f, 0.0f, 0.0f, 1.0f);
+                            glRotatef(bunPitch, 1.0f, 0.0f, 0.0f);
+                        } else {
+                            const float afroPitch = -3.0f * runEnergy - 4.0f * airLift;
+                            glRotatef(afroPitch, 1.0f, 0.0f, 0.0f);
+                        }
+                    }
+                    assets_.drawOwnerPart(avatar, OwnerPart::Ponytail, topTint);
+                glPopMatrix();
+            glPopMatrix();
+        glPopMatrix();
+    glPopMatrix();
+
+    ++frameStats_.renderedObjects;
 }
 
 void Renderer::drawGroundRing(float x, float z, float radius, float r, float g, float b, float a, float surfaceY) const {

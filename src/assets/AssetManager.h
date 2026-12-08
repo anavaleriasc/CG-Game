@@ -7,6 +7,7 @@
 #include <GL/freeglut.h>
 
 #include "core/DogCatalog.h"
+#include "core/OwnerCatalog.h"
 #include "math/MathTypes.h"
 
 namespace paw {
@@ -30,6 +31,33 @@ enum class DogPart : int {
 
 using PoodlePart = DogPart;
 constexpr std::size_t kDogBreedAssetCount = 4u;
+
+// Partes articuladas compartilhadas pelos modelos 3D das 4 tutoras (assets/models/characters/owner_<id>/parts/).
+enum class OwnerPart : int {
+    Pelvis = 0,
+    TreatBag = 1,
+    Torso = 2,
+    Neck = 3,
+    Head = 4,
+    Eyes = 5,
+    Hair = 6,
+    Ponytail = 7,
+    UpperArmL = 8,
+    ForearmL = 9,
+    HandL = 10,
+    UpperArmR = 11,
+    ForearmR = 12,
+    HandR = 13,
+    ThighL = 14,
+    ShinL = 15,
+    FootL = 16,
+    ThighR = 17,
+    ShinR = 18,
+    FootR = 19,
+    Count = 20
+};
+
+constexpr std::size_t kOwnerAvatarAssetCount = 4u;
 
 enum class EnvironmentTexture : int {
     Asphalt = 0,
@@ -232,6 +260,16 @@ public:
         drawDogPart(DogBreed::Poodle, part, furTint, overrideCollarColor, collarOverrideColor);
     }
 
+    bool hasOwnerModel(OwnerAvatar avatar) const;
+    bool hasAnyOwnerModel() const;
+    int ownerTriangleCount(OwnerAvatar avatar) const;
+    Vec3 ownerPartLocalPivot(OwnerAvatar avatar, OwnerPart part) const;
+    void drawOwnerPart(
+        OwnerAvatar avatar,
+        OwnerPart part,
+        const Vec3& topTint = Vec3(1.0f, 1.0f, 1.0f)
+    ) const;
+
     bool hasPaletteTexture() const { return paletteTextureId_ != 0u; }
     bool usingFallbackTexture() const { return usingFallbackTexture_; }
     GLuint environmentTextureId(EnvironmentTexture tex) const;
@@ -270,8 +308,17 @@ private:
         DogModelAsset() : parts(), loaded(false), triangleCount(0) {}
     };
 
+    struct OwnerModelAsset {
+        std::array<CharacterPartAsset, static_cast<std::size_t>(OwnerPart::Count)> parts;
+        bool loaded;
+        int triangleCount;
+
+        OwnerModelAsset() : parts(), loaded(false), triangleCount(0) {}
+    };
+
     static std::string resolveRelativeAssetPath(const std::string& relativePath);
     static int breedToAssetIndex(DogBreed breed);
+    static int ownerToAssetIndex(OwnerAvatar avatar);
     static GLuint compileMeshToDisplayList(const struct ObjMesh& mesh);
     static GLuint compileMeshRangeToDisplayList(
         const struct ObjMesh& mesh,
@@ -282,6 +329,8 @@ private:
     void drawTexturedDisplayList(GLuint displayList) const;
     void clearDogModelAssets(int breedIndex);
     void clearAllDogAssets();
+    void clearOwnerModelAssets(int avatarIndex);
+    void clearAllOwnerAssets();
 
     void loadHouseModels();
     void loadTreeModels();
@@ -290,6 +339,8 @@ private:
     void clearSceneryProps();
     void loadDogModel(DogBreed breed);
     void loadAllDogModels();
+    void loadOwnerModel(OwnerAvatar avatar);
+    void loadAllOwnerModels();
     void loadEnvironmentTextures();
     void clearEnvironmentTextures();
 
@@ -300,6 +351,7 @@ private:
     std::vector<VehicleModelAsset> truckModels_;
     std::array<SceneryPropAsset, static_cast<std::size_t>(SceneryPropKind::Count)> sceneryProps_;
     std::array<DogModelAsset, kDogBreedAssetCount> dogModels_;
+    std::array<OwnerModelAsset, kOwnerAvatarAssetCount> ownerModels_;
     std::array<GLuint, static_cast<std::size_t>(EnvironmentTexture::Count)> envTextures_;
     std::vector<NamedTexture> characterTextures_;
     GLuint paletteTextureId_;

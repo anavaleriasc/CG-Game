@@ -101,6 +101,7 @@ void runVisualReviewCaptureSequence() {
 
     // 1. Escape mode - ground run (fixed seed, clear track + houses + obstacles + HUD)
     gApp->game.selectDogBreed(paw::DogBreed::Poodle);
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Clara);
     gApp->game.setVerticalDebugCourseEnabled(false);
     gApp->game.setTrampolineDebugCourseEnabled(false);
     gApp->game.startGameWithSeed(paw::GameMode::Escape, kReviewSeed);
@@ -208,6 +209,36 @@ void runVisualReviewCaptureSequence() {
         gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
     }
     renderAndSave("rescue_mode");
+
+    // 7. Rescue mode - mid-slide articulation check (Maya com rabo de cavalo)
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Maya);
+    gApp->game.duckOrFastFallPlayer();
+    for (int i = 0; i < 12; ++i) {
+        if (gApp->game.state() != paw::GameState::Playing) {
+            break;
+        }
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    renderAndSave("rescue_slide");
+
+    // 8. Character select 3D showcase - todas as 4 tutoras + 4 racas em vista 3/4 frontal
+    gApp->game.returnToMenu();
+    gApp->game.openMenuScreen(paw::MenuScreen::DogSelect);
+    gApp->game.selectDogBreed(paw::DogBreed::Poodle);
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Clara);
+    renderAndSave("select_clara");
+
+    gApp->game.selectDogBreed(paw::DogBreed::Corgi);
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Maya);
+    renderAndSave("select_maya");
+
+    gApp->game.selectDogBreed(paw::DogBreed::Husky);
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Sofia);
+    renderAndSave("select_sofia");
+
+    gApp->game.selectDogBreed(paw::DogBreed::Beagle);
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Lia);
+    renderAndSave("select_lia");
 
     requestCleanExit();
 }

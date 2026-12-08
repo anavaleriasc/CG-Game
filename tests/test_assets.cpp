@@ -600,4 +600,122 @@ PAW_TEST(Assets_LoadCuratedNonBuildingSceneryPropsAndDeterministicPlacement) {
     PAW_EXPECT_TRUE(activeYardProps >= 3);
 }
 
+PAW_TEST(Assets_LoadArticulatedFourOwnersPartsMtlAndTextures) {
+    struct OwnerCheck {
+        const char* slug;
+        float hairWorldY;
+        float ponytailWorldY;
+    };
+    // Pivos mundiais Y em OpenGL de metadata.json (base comum para todas as 4 tutoras)
+    const OwnerCheck kOwners[4] = {
+        {"owner_clara", 1.360992f + 0.179184f, 1.360992f + 0.297969f},
+        {"owner_maya",  1.360992f + 0.179184f, 1.360992f + 0.251663f},
+        {"owner_sofia", 1.360992f + 0.179184f, 1.360992f + 0.214417f},
+        {"owner_lia",   1.360992f + 0.189250f, 1.360992f + 0.259716f}
+    };
+
+    struct OwnerPartCheck {
+        const char* id;
+        float worldPivotY; // -1.0f sinaliza uso do campo especifico do avatar (hair/ponytail)
+    };
+    const OwnerPartCheck kParts[20] = {
+        {"pelvis",      0.790221f},
+        {"treat_bag",   0.936185f},
+        {"torso",       0.931152f},
+        {"neck",        1.286500f},
+        {"head",        1.360992f},
+        {"eyes",        1.495883f},
+        {"hair",       -1.0f},
+        {"ponytail",   -2.0f},
+        {"upper_arm_l", 1.224087f},
+        {"forearm_l",   0.992389f},
+        {"hand_l",      0.779079f},
+        {"upper_arm_r", 1.224087f},
+        {"forearm_r",   0.992389f},
+        {"hand_r",      0.779079f},
+        {"thigh_l",     0.790221f},
+        {"shin_l",      0.488226f},
+        {"foot_l",      0.125831f},
+        {"thigh_r",     0.790221f},
+        {"shin_r",      0.488226f},
+        {"foot_r",      0.125831f}
+    };
+
+    const char* kTextures[7] = {
+        "shirt_diffuse.bmp",
+        "jeans_diffuse.bmp",
+        "hair_diffuse.bmp",
+        "skin_diffuse.bmp",
+        "head_skin_diffuse.bmp",
+        "sneaker_diffuse.bmp",
+        "treat_bag_diffuse.bmp"
+    };
+
+    for (int o = 0; o < 4; ++o) {
+        const OwnerCheck& owner = kOwners[o];
+        const std::string baseDir = std::string("assets/models/characters/") + owner.slug + "/";
+        std::string err;
+
+        // 1. Biblioteca MTL completa (15 materiais, 7 mapeados com textura difusa)
+        std::vector<MtlMaterial> completeMtls;
+        PAW_EXPECT_TRUE(loadMtlLibrary(baseDir + owner.slug + "_complete.mtl", completeMtls, &err));
+        PAW_EXPECT_EQ(static_cast<int>(completeMtls.size()), 15);
+
+        int mappedCount = 0;
+        for (std::size_t i = 0; i < completeMtls.size(); ++i) {
+            if (!completeMtls[i].mapKd.empty()) {
+                ++mappedCount;
+            }
+        }
+        PAW_EXPECT_EQ(mappedCount, 7);
+
+        // 2. Carregamento das 20 partes articuladas preservando pivos, UVs e grupos de material
+        std::size_t totalTris = 0u;
+        float minY = 1e9f;
+        float maxY = -1e9f;
+        for (int p = 0; p < 20; ++p) {
+            const std::string partPath = baseDir + "parts/" + kParts[p].id + ".obj";
+            ObjMesh mesh;
+            std::vector<ObjMaterialGroup> groups;
+            std::vector<MtlMaterial> mtls;
+            PAW_EXPECT_TRUE(loadObjMeshWithMaterials(partPath, mesh, groups, mtls, &err));
+            PAW_EXPECT_FALSE(mesh.empty());
+            PAW_EXPECT_TRUE(hasValidNormalizedUVs(mesh, 0.10f));
+            PAW_EXPECT_FALSE(groups.empty());
+            PAW_EXPECT_FALSE(mtls.empty());
+
+            std::size_t groupedVerts = 0u;
+            for (std::size_t g = 0; g < groups.size(); ++g) {
+                groupedVerts += groups[g].vertexCount;
+            }
+            PAW_EXPECT_EQ(groupedVerts, mesh.vertexCount());
+
+            totalTris += mesh.triangleCount();
+            float worldY = kParts[p].worldPivotY;
+            if (worldY < -1.5f) {
+                worldY = owner.ponytailWorldY;
+            } else if (worldY < -0.5f) {
+                worldY = owner.hairWorldY;
+            }
+            const float partMinY = mesh.boundsMin.y + worldY;
+            const float partMaxY = mesh.boundsMax.y + worldY;
+            if (partMinY < minY) minY = partMinY;
+            if (partMaxY > maxY) maxY = partMaxY;
+        }
+
+        PAW_EXPECT_TRUE(totalTris >= 12000u && totalTris <= 20000u);
+        PAW_EXPECT_NEAR(minY, 0.0f, 1e-3f);
+        PAW_EXPECT_TRUE(maxY >= 1.68f && maxY <= 1.82f);
+
+        // 3. Todas as 7 texturas BMP 512x512 difusas para OpenGL 1.1
+        for (int t = 0; t < 7; ++t) {
+            ImageData img;
+            PAW_EXPECT_TRUE(loadBmp24(baseDir + "textures/" + kTextures[t], img, &err));
+            PAW_EXPECT_TRUE(img.valid());
+            PAW_EXPECT_EQ(img.width, 512);
+            PAW_EXPECT_EQ(img.height, 512);
+        }
+    }
+}
+
 } // namespace

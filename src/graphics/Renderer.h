@@ -101,6 +101,17 @@ private:
     ) const;
     void drawDogSelectPreview3D(const Game& game) const;
     void drawOwnerProxy(const OwnerRenderState& owner) const;
+    void drawArticulatedOwner(
+        const OwnerRenderState& owner,
+        float slideT,
+        float defeatSitT,
+        float stride,
+        float limbAngle,
+        float forwardLean,
+        float crouchDrop,
+        float legHeightScale,
+        bool recoverFlash
+    ) const;
     void drawIntroLeash(const Vec3& handPos, const Vec3& collarPos, const Vec3& collarColor) const;
     void drawIntroStimulus(const IntroStimulusRenderState& stimulus) const;
     void drawContactShadow(
