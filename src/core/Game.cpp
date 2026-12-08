@@ -1125,7 +1125,18 @@ void Game::fixedUpdateEscape(float dt) {
     } else if (currentChase < 4.6f) {
         pursuitTension = clamp((4.6f - currentChase) / 1.8f, 0.0f, 1.0f);
     }
-    camera_.update(dt, player_.position(), player_.supportHeight(), pursuitTension, player_.isBoostedJumping());
+    const float speedFovFactor = player_.isMischiefActive() ? 1.0f : 0.0f;
+    if (!lastCollisionResult_.enteredObstacles.empty() || lastCollisionResult_.hitLateralBounce) {
+        bool isMajorHit = false;
+        for (std::size_t ci = 0; ci < lastCollisionResult_.enteredObstacles.size(); ++ci) {
+            if (lastCollisionResult_.enteredObstacles[ci].severity == CollisionSeverity::Major) {
+                isMajorHit = true;
+                break;
+            }
+        }
+        camera_.triggerShake(isMajorHit ? 0.11f : 0.07f, 0.22f);
+    }
+    camera_.update(dt, player_.position(), player_.supportHeight(), pursuitTension, player_.isBoostedJumping(), speedFovFactor);
 }
 
 void Game::fixedUpdateRescue(float dt) {
@@ -1267,7 +1278,18 @@ void Game::fixedUpdateRescue(float dt) {
     );
 
     // 10. Atualiza camera vinculada a tutora (suavizacao de altura de sustentacao + saltos impulsionados)
-    camera_.update(dt, player_.position(), player_.supportHeight(), 0.0f, player_.isBoostedJumping());
+    const float rescueFovFactor = 0.0f;
+    if (!lastCollisionResult_.enteredObstacles.empty() || lastCollisionResult_.hitLateralBounce) {
+        bool isMajorHit = false;
+        for (std::size_t ci = 0; ci < lastCollisionResult_.enteredObstacles.size(); ++ci) {
+            if (lastCollisionResult_.enteredObstacles[ci].severity == CollisionSeverity::Major) {
+                isMajorHit = true;
+                break;
+            }
+        }
+        camera_.triggerShake(isMajorHit ? 0.11f : 0.07f, 0.22f);
+    }
+    camera_.update(dt, player_.position(), player_.supportHeight(), 0.0f, player_.isBoostedJumping(), rescueFovFactor);
 }
 
 bool Game::movePlayerLeft() {

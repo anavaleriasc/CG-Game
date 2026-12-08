@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <fstream>
 
+#include <GL/glu.h>
+
 #include "assets/ImageLoader.h"
 #include "assets/ObjLoader.h"
 
@@ -14,7 +16,162 @@ namespace {
 const char* const kHousePackObjRelativePath = "assets/models/LowPoly_House_20_Pack_obj.obj";
 const char* const kTreePackObjRelativePath = "assets/models/LowPoly_Tree_Collection_01_obj.obj";
 const char* const kCarPackObjRelativePath = "assets/models/LowPoly_Cars_01_obj.obj";
+const char* const kCuratedCityPropsObjRelativePath = "assets/models/LowPoly_City_Props_Curated.obj";
 const char* const kPaletteBmpRelativePath = "assets/textures/houses/color_512x512.bmp";
+
+struct SceneryPropSpec {
+    SceneryPropKind kind;
+    const char* objectName;
+    float targetHeight;
+};
+
+// Apenas mobiliario urbano, jardim, cercas e baloes (nenhuma nova construcao/edificio)
+const SceneryPropSpec kSceneryPropSpecs[static_cast<std::size_t>(SceneryPropKind::Count)] = {
+    {SceneryPropKind::Bench,       "prop_bench",        0.92f},
+    {SceneryPropKind::MailboxTall, "prop_mailbox_tall", 1.32f},
+    {SceneryPropKind::MailboxPost, "prop_mailbox_post", 1.12f},
+    {SceneryPropKind::StreetSign,  "prop_streetsign",   3.35f},
+    {SceneryPropKind::CafeTable,   "prop_cafe_table",   1.12f},
+    {SceneryPropKind::Lawnmower,   "prop_lawnmower",    0.86f},
+    {SceneryPropKind::Crate,       "prop_crate",        0.68f},
+    {SceneryPropKind::Barrel,      "prop_barrel",       0.84f},
+    {SceneryPropKind::FenceWood,   "prop_fence_wood",   0.92f},
+    {SceneryPropKind::FencePicket, "prop_fence_picket", 0.96f},
+    {SceneryPropKind::SkyBalloonA, "sky_balloon_a",     8.60f},
+    {SceneryPropKind::SkyBalloonB, "sky_balloon_b",     7.20f}
+};
+
+const char* const kEnvTexturePaths[static_cast<std::size_t>(EnvironmentTexture::Count)] = {
+    "assets/textures/environment/asphalt_diffuse.bmp",
+    "assets/textures/environment/sidewalk_diffuse.bmp",
+    "assets/textures/environment/grass_diffuse.bmp",
+    "assets/textures/environment/driveway_diffuse.bmp",
+    "assets/textures/environment/blob_shadow_rgba.bmp",
+    "assets/textures/environment/cloud_stylized_rgba.bmp"
+};
+
+struct DogPartSpec {
+    DogPart part;
+    const char* id;
+    float localPivotX;
+    float localPivotY;
+    float localPivotZ;
+};
+
+struct DogBreedAssetSpec {
+    DogBreed breed;
+    const char* displayName;
+    const char* partsDirRelativePath;
+    const char* texturesDirRelativePath;
+    DogPartSpec parts[static_cast<std::size_t>(DogPart::Count)];
+};
+
+// Hierarquia e pivos locais exatos em coordenadas OpenGL (+X dir, +Y cima, -Z frente)
+// provenientes de assets/models/characters/<raca>/metadata.json (altura 0.6500 m)
+const DogBreedAssetSpec kDogBreedAssetSpecs[kDogBreedAssetCount] = {
+    {
+        DogBreed::Poodle,
+        "Bela (Poodle)",
+        "assets/models/characters/poodle/parts/",
+        "assets/models/characters/poodle/textures/",
+        {
+            {DogPart::Body,          "body",             0.000000f,  0.000000f,  0.000000f},
+            {DogPart::Neck,          "neck",             0.000000f,  0.330945f, -0.119631f},
+            {DogPart::Head,          "head",             0.000000f,  0.075766f, -0.017945f},
+            {DogPart::EarLeft,       "ear_left",        -0.103680f,  0.093711f, -0.005982f},
+            {DogPart::EarRight,      "ear_right",        0.103680f,  0.093711f, -0.005982f},
+            {DogPart::FrontLegLeft,  "front_leg_left",  -0.063803f,  0.225271f, -0.105674f},
+            {DogPart::FrontLegRight, "front_leg_right",  0.063803f,  0.225271f, -0.105674f},
+            {DogPart::RearLegLeft,   "rear_leg_left",   -0.067791f,  0.229259f,  0.144554f},
+            {DogPart::RearLegRight,  "rear_leg_right",   0.067791f,  0.229259f,  0.144554f},
+            {DogPart::Tail,          "tail",             0.000000f,  0.307019f,  0.209354f},
+            {DogPart::Collar,        "collar",           0.000000f,  0.037883f, -0.011963f},
+            {DogPart::CollarTag,     "collar_tag",       0.000000f, -0.032898f, -0.072775f}
+        }
+    },
+    {
+        DogBreed::Corgi,
+        "Pipoca (Corgi)",
+        "assets/models/characters/corgi/parts/",
+        "assets/models/characters/corgi/textures/",
+        {
+            {DogPart::Body,          "body",             0.000000f,  0.000000f,  0.000000f},
+            {DogPart::Neck,          "neck",             0.000000f,  0.299678f, -0.162386f},
+            {DogPart::Head,          "head",             0.000000f,  0.085907f, -0.017810f},
+            {DogPart::EarLeft,       "ear_left",        -0.079622f,  0.115242f, -0.003143f},
+            {DogPart::EarRight,      "ear_right",        0.079622f,  0.115242f, -0.003143f},
+            {DogPart::FrontLegLeft,  "front_leg_left",  -0.071240f,  0.186531f, -0.136195f},
+            {DogPart::FrontLegRight, "front_leg_right",  0.071240f,  0.186531f, -0.136195f},
+            {DogPart::RearLegLeft,   "rear_leg_left",   -0.075431f,  0.188626f,  0.204292f},
+            {DogPart::RearLegRight,  "rear_leg_right",   0.075431f,  0.188626f,  0.204292f},
+            {DogPart::Tail,          "tail",             0.000000f,  0.274534f,  0.276580f},
+            {DogPart::Collar,        "collar",           0.000000f,  0.041906f, -0.010477f},
+            {DogPart::CollarTag,     "collar_tag",       0.000000f, -0.036391f, -0.084860f}
+        }
+    },
+    {
+        DogBreed::Husky,
+        "Thor (Husky)",
+        "assets/models/characters/husky/parts/",
+        "assets/models/characters/husky/textures/",
+        {
+            {DogPart::Body,          "body",             0.000000f,  0.000000f,  0.000000f},
+            {DogPart::Neck,          "neck",             0.000000f,  0.341636f, -0.132459f},
+            {DogPart::Head,          "head",             0.000000f,  0.074569f, -0.016680f},
+            {DogPart::EarLeft,       "ear_left",        -0.060833f,  0.115779f,  0.000000f},
+            {DogPart::EarRight,      "ear_right",        0.060833f,  0.115779f,  0.000000f},
+            {DogPart::FrontLegLeft,  "front_leg_left",  -0.062795f,  0.235669f, -0.115779f},
+            {DogPart::FrontLegRight, "front_leg_right",  0.062795f,  0.235669f, -0.115779f},
+            {DogPart::RearLegLeft,   "rear_leg_left",   -0.066720f,  0.239594f,  0.152083f},
+            {DogPart::RearLegRight,  "rear_leg_right",   0.066720f,  0.239594f,  0.152083f},
+            {DogPart::Tail,          "tail",             0.000000f,  0.310239f,  0.213897f},
+            {DogPart::Collar,        "collar",           0.000000f,  0.039247f, -0.008831f},
+            {DogPart::CollarTag,     "collar_tag",       0.000000f, -0.033482f, -0.077513f}
+        }
+    },
+    {
+        DogBreed::Beagle,
+        "Mel (Beagle)",
+        "assets/models/characters/beagle/parts/",
+        "assets/models/characters/beagle/textures/",
+        {
+            {DogPart::Body,          "body",             0.000000f,  0.000000f,  0.000000f},
+            {DogPart::Neck,          "neck",             0.000000f,  0.354936f, -0.139419f},
+            {DogPart::Head,          "head",             0.000000f,  0.082384f, -0.016899f},
+            {DogPart::EarLeft,       "ear_left",        -0.107733f,  0.107733f, -0.004225f},
+            {DogPart::EarRight,      "ear_right",        0.107733f,  0.107733f, -0.004225f},
+            {DogPart::FrontLegLeft,  "front_leg_left",  -0.067597f,  0.245090f, -0.121464f},
+            {DogPart::FrontLegRight, "front_leg_right",  0.067597f,  0.245090f, -0.121464f},
+            {DogPart::RearLegLeft,   "rear_leg_left",   -0.071822f,  0.249315f,  0.160544f},
+            {DogPart::RearLegRight,  "rear_leg_right",   0.071822f,  0.249315f,  0.160544f},
+            {DogPart::Tail,          "tail",             0.000000f,  0.323249f,  0.227085f},
+            {DogPart::Collar,        "collar",           0.000000f,  0.038023f, -0.006337f},
+            {DogPart::CollarTag,     "collar_tag",       0.000000f, -0.035396f, -0.081328f}
+        }
+    }
+};
+
+std::string extractFileBaseName(const std::string& path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    return (slash == std::string::npos) ? path : path.substr(slash + 1u);
+}
+
+std::string replaceExtensionWithBmp(const std::string& fileName) {
+    const std::size_t dot = fileName.find_last_of('.');
+    if (dot == std::string::npos) {
+        return fileName + ".bmp";
+    }
+    return fileName.substr(0u, dot) + ".bmp";
+}
+
+const MtlMaterial* findMtlByName(const std::vector<MtlMaterial>& materials, const std::string& name) {
+    for (std::size_t i = 0; i < materials.size(); ++i) {
+        if (materials[i].name == name) {
+            return &materials[i];
+        }
+    }
+    return nullptr;
+}
 
 // Metas de escala para encaixe harmonioso das casas na calcada/gramado sem sobreposicao
 constexpr float kTargetHouseMaxHeight = 6.20f;
@@ -43,10 +200,26 @@ AssetManager::AssetManager()
       carModels_(),
       vanModels_(),
       truckModels_(),
+      sceneryProps_(),
+      dogModels_(),
+      envTextures_(),
+      characterTextures_(),
       paletteTextureId_(0u),
       usingFallbackTexture_(false),
       totalCompiledTriangles_(0),
-      initialized_(false) {}
+      initialized_(false) {
+    envTextures_.fill(0u);
+}
+
+int AssetManager::breedToAssetIndex(DogBreed breed) {
+    switch (breed) {
+        case DogBreed::Poodle: return 0;
+        case DogBreed::Corgi:  return 1;
+        case DogBreed::Husky:  return 2;
+        case DogBreed::Beagle: return 3;
+        default:               return -1;
+    }
+}
 
 AssetManager::~AssetManager() {
     // shutdown() deve ser invocado explicitamente antes da destruicao do contexto OpenGL.
@@ -69,8 +242,12 @@ std::string AssetManager::resolveRelativeAssetPath(const std::string& relativePa
     return relativePath;
 }
 
-GLuint AssetManager::compileMeshToDisplayList(const ObjMesh& mesh) {
-    if (mesh.empty()) {
+GLuint AssetManager::compileMeshRangeToDisplayList(
+    const ObjMesh& mesh,
+    std::size_t startVertex,
+    std::size_t vertexCount
+) {
+    if (mesh.empty() || vertexCount == 0u || (startVertex + vertexCount) > mesh.vertexCount()) {
         return 0u;
     }
     const GLuint listId = glGenLists(1);
@@ -80,8 +257,8 @@ GLuint AssetManager::compileMeshToDisplayList(const ObjMesh& mesh) {
 
     glNewList(listId, GL_COMPILE);
     glBegin(GL_TRIANGLES);
-    const std::size_t vCount = mesh.vertexCount();
-    for (std::size_t v = 0; v < vCount; ++v) {
+    const std::size_t endVertex = startVertex + vertexCount;
+    for (std::size_t v = startVertex; v < endVertex; ++v) {
         glNormal3fv(&mesh.normals[v * 3u]);
         glTexCoord2fv(&mesh.texCoords[v * 2u]);
         glVertex3fv(&mesh.positions[v * 3u]);
@@ -89,6 +266,61 @@ GLuint AssetManager::compileMeshToDisplayList(const ObjMesh& mesh) {
     glEnd();
     glEndList();
     return listId;
+}
+
+GLuint AssetManager::compileMeshToDisplayList(const ObjMesh& mesh) {
+    return compileMeshRangeToDisplayList(mesh, 0u, mesh.vertexCount());
+}
+
+GLuint AssetManager::loadOrGetCharacterTexture(const std::string& relativeBmpPath) {
+    if (relativeBmpPath.empty()) {
+        return 0u;
+    }
+    for (std::size_t i = 0; i < characterTextures_.size(); ++i) {
+        if (characterTextures_[i].path == relativeBmpPath) {
+            return characterTextures_[i].textureId;
+        }
+    }
+
+    ImageData img;
+    std::string imgErr;
+    const std::string resolved = resolveRelativeAssetPath(relativeBmpPath);
+    if (!loadBmp24(resolved, img, &imgErr) || !img.valid()) {
+        std::fprintf(stderr, "[AssetManager] Aviso: %s. Usando cor difusa solida de fallback.\n", imgErr.c_str());
+        return 0u;
+    }
+
+    GLuint texId = 0u;
+    glGenTextures(1, &texId);
+    if (texId == 0u) {
+        return 0u;
+    }
+
+    glBindTexture(GL_TEXTURE_2D, texId);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glTexImage2D(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGB,
+        img.width,
+        img.height,
+        0,
+        GL_RGB,
+        GL_UNSIGNED_BYTE,
+        &img.rgb[0]
+    );
+    glBindTexture(GL_TEXTURE_2D, 0u);
+
+    NamedTexture entry;
+    entry.path = relativeBmpPath;
+    entry.textureId = texId;
+    characterTextures_.push_back(entry);
+    return texId;
 }
 
 bool AssetManager::init() {
@@ -134,12 +366,17 @@ bool AssetManager::init() {
         }
     }
 
-    // 2. Carrega cada pack OBJ de forma independente (falha em um nao impede os demais)
+    // 2. Carrega texturas estilizadas de ambiente com mipmaps (e fallback seguro)
+    loadEnvironmentTextures();
+
+    // 3. Carrega cada pack OBJ de forma independente (falha em um nao impede os demais)
     loadHouseModels();
     loadTreeModels();
     loadVehicleModels();
+    loadSceneryProps();
+    loadAllDogModels();
 
-    return hasHouseModels() || hasTreeModels() || hasCarModels() || hasVanModels() || hasTruckModels();
+    return hasHouseModels() || hasTreeModels() || hasCarModels() || hasVanModels() || hasTruckModels() || (sceneryPropCount() > 0) || hasAnyDogModel();
 }
 
 void AssetManager::loadHouseModels() {
@@ -332,6 +569,342 @@ void AssetManager::loadVehicleModels() {
     }
 }
 
+void AssetManager::clearDogModelAssets(int breedIndex) {
+    if (breedIndex < 0 || breedIndex >= static_cast<int>(dogModels_.size())) {
+        return;
+    }
+    DogModelAsset& model = dogModels_[static_cast<std::size_t>(breedIndex)];
+    for (std::size_t i = 0; i < model.parts.size(); ++i) {
+        for (std::size_t j = 0; j < model.parts[i].subMeshes.size(); ++j) {
+            if (model.parts[i].subMeshes[j].displayList != 0u) {
+                glDeleteLists(model.parts[i].subMeshes[j].displayList, 1);
+                model.parts[i].subMeshes[j].displayList = 0u;
+            }
+        }
+        model.parts[i] = CharacterPartAsset();
+    }
+    model.loaded = false;
+    model.triangleCount = 0;
+}
+
+void AssetManager::clearAllDogAssets() {
+    for (int b = 0; b < static_cast<int>(dogModels_.size()); ++b) {
+        clearDogModelAssets(b);
+    }
+    for (std::size_t i = 0; i < characterTextures_.size(); ++i) {
+        if (characterTextures_[i].textureId != 0u) {
+            glDeleteTextures(1, &characterTextures_[i].textureId);
+            characterTextures_[i].textureId = 0u;
+        }
+    }
+    characterTextures_.clear();
+}
+
+void AssetManager::loadDogModel(DogBreed breed) {
+    const int breedIdx = breedToAssetIndex(breed);
+    if (breedIdx < 0 || breedIdx >= static_cast<int>(kDogBreedAssetCount)) {
+        return;
+    }
+
+    clearDogModelAssets(breedIdx);
+    const DogBreedAssetSpec& breedSpec = kDogBreedAssetSpecs[static_cast<std::size_t>(breedIdx)];
+    DogModelAsset& model = dogModels_[static_cast<std::size_t>(breedIdx)];
+
+    int compiledTris = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(DogPart::Count); ++i) {
+        const DogPartSpec& spec = breedSpec.parts[i];
+        const std::string relObj = std::string(breedSpec.partsDirRelativePath) + spec.id + ".obj";
+        const std::string resolvedObj = resolveRelativeAssetPath(relObj);
+
+        ObjMesh mesh;
+        std::vector<ObjMaterialGroup> groups;
+        std::vector<MtlMaterial> materials;
+        std::string objErr;
+        if (!loadObjMeshWithMaterials(resolvedObj, mesh, groups, materials, &objErr)) {
+            std::fprintf(
+                stderr,
+                "[AssetManager] Aviso: falha ao carregar parte '%s' de %s (%s). Usando proxy geometrico de fallback.\n",
+                spec.id,
+                breedSpec.displayName,
+                objErr.c_str()
+            );
+            clearDogModelAssets(breedIdx);
+            return;
+        }
+
+        CharacterPartAsset partAsset;
+        partAsset.id = spec.id;
+        partAsset.localPivot = Vec3(spec.localPivotX, spec.localPivotY, spec.localPivotZ);
+
+        if (groups.empty()) {
+            ObjMaterialGroup fallbackGrp;
+            fallbackGrp.materialName = "Mat_Coat";
+            fallbackGrp.startVertex = 0u;
+            fallbackGrp.vertexCount = mesh.vertexCount();
+            groups.push_back(fallbackGrp);
+        }
+
+        partAsset.subMeshes.reserve(groups.size());
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            const ObjMaterialGroup& grp = groups[g];
+            const GLuint listId = compileMeshRangeToDisplayList(mesh, grp.startVertex, grp.vertexCount);
+            if (listId == 0u) {
+                std::fprintf(
+                    stderr,
+                    "[AssetManager] Aviso: falha ao compilar Display List para '%s' de %s (%s). Usando proxy de fallback.\n",
+                    spec.id,
+                    breedSpec.displayName,
+                    grp.materialName.c_str()
+                );
+                clearDogModelAssets(breedIdx);
+                return;
+            }
+
+            CharacterMaterialSubMesh sub;
+            sub.displayList = listId;
+            sub.triangleCount = static_cast<int>(grp.vertexCount / 3u);
+
+            const MtlMaterial* mtl = findMtlByName(materials, grp.materialName);
+            const std::string& mName = grp.materialName;
+            sub.isCollar = (mName == "Mat_Collar");
+            sub.isFur = (
+                mName == "Mat_Coat" ||
+                mName == "Mat_Fur_Primary" ||
+                mName == "Mat_Fur_Secondary" ||
+                mName == "Mat_Ear_Inner"
+            );
+
+            if (mtl != nullptr && !mtl->mapKd.empty()) {
+                const std::string bmpFile = replaceExtensionWithBmp(extractFileBaseName(mtl->mapKd));
+                const std::string bmpRel = std::string(breedSpec.texturesDirRelativePath) + bmpFile;
+                sub.textureId = loadOrGetCharacterTexture(bmpRel);
+            }
+
+            // Cores difusas canonicas + resposta especular calibrada para OpenGL 1.1
+            if (mName == "Mat_Coat") {
+                sub.diffuseColor = (sub.textureId != 0u)
+                    ? Vec3(1.0f, 1.0f, 1.0f)
+                    : ((mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.92f, 0.88f, 0.82f));
+                sub.specularColor = Vec3(0.05f, 0.05f, 0.05f);
+                sub.shininess = 8.0f;
+            } else if (mName == "Mat_Fur_Primary") {
+                sub.diffuseColor = (sub.textureId != 0u) ? Vec3(1.0f, 1.0f, 1.0f) : Vec3(0.94f, 0.90f, 0.83f);
+                sub.specularColor = Vec3(0.04f, 0.04f, 0.04f);
+                sub.shininess = 6.0f;
+            } else if (mName == "Mat_Fur_Secondary") {
+                sub.diffuseColor = (sub.textureId != 0u) ? Vec3(1.0f, 1.0f, 1.0f) : Vec3(0.88f, 0.77f, 0.63f);
+                sub.specularColor = Vec3(0.04f, 0.04f, 0.04f);
+                sub.shininess = 6.0f;
+            } else if (mName == "Mat_Ear_Inner") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.835f, 0.675f, 0.560f);
+                sub.specularColor = Vec3(0.04f, 0.04f, 0.04f);
+                sub.shininess = 6.0f;
+            } else if (mName == "Mat_Eyes") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.032f, 0.018f, 0.014f);
+                sub.specularColor = Vec3(0.85f, 0.85f, 0.85f);
+                sub.shininess = 96.0f;
+            } else if (mName == "Mat_Eye_Iris") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.38f, 0.78f, 0.98f);
+                sub.specularColor = Vec3(0.85f, 0.90f, 0.95f);
+                sub.shininess = 96.0f;
+            } else if (mName == "Mat_Eye_White") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.98f, 0.98f, 0.99f);
+                sub.specularColor = Vec3(0.60f, 0.60f, 0.60f);
+                sub.shininess = 64.0f;
+            } else if (mName == "Mat_Nose") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.068f, 0.044f, 0.036f);
+                sub.specularColor = Vec3(0.65f, 0.65f, 0.65f);
+                sub.shininess = 72.0f;
+            } else if (mName == "Mat_Mouth") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.145f, 0.088f, 0.068f);
+                sub.specularColor = Vec3(0.08f, 0.08f, 0.08f);
+                sub.shininess = 12.0f;
+            } else if (mName == "Mat_Collar") {
+                sub.diffuseColor = (sub.textureId != 0u)
+                    ? Vec3(1.0f, 1.0f, 1.0f)
+                    : ((mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.92f, 0.36f, 0.62f));
+                sub.specularColor = Vec3(0.30f, 0.25f, 0.25f);
+                sub.shininess = 32.0f;
+            } else if (mName == "Mat_Tag_Gold") {
+                sub.diffuseColor = (mtl != nullptr && mtl->hasDiffuse) ? mtl->diffuse : Vec3(0.95f, 0.72f, 0.16f);
+                sub.specularColor = Vec3(0.95f, 0.85f, 0.45f);
+                sub.shininess = 84.0f;
+            } else if (mtl != nullptr) {
+                sub.diffuseColor = mtl->hasDiffuse ? mtl->diffuse : Vec3(0.94f, 0.90f, 0.83f);
+                sub.specularColor = mtl->specular;
+                sub.shininess = clamp(mtl->shininess * 0.128f, 2.0f, 128.0f);
+            }
+
+            partAsset.triangleCount += sub.triangleCount;
+            partAsset.subMeshes.push_back(sub);
+        }
+
+        compiledTris += partAsset.triangleCount;
+        model.parts[i] = partAsset;
+    }
+
+    model.loaded = true;
+    model.triangleCount = compiledTris;
+    totalCompiledTriangles_ += compiledTris;
+}
+
+void AssetManager::clearSceneryProps() {
+    for (std::size_t i = 0; i < sceneryProps_.size(); ++i) {
+        if (sceneryProps_[i].displayList != 0u) {
+            glDeleteLists(sceneryProps_[i].displayList, 1);
+            sceneryProps_[i].displayList = 0u;
+        }
+        sceneryProps_[i] = SceneryPropAsset();
+    }
+}
+
+void AssetManager::loadSceneryProps() {
+    clearSceneryProps();
+
+    ObjPack pack;
+    std::string objErr;
+    const std::string resolvedObj = resolveRelativeAssetPath(kCuratedCityPropsObjRelativePath);
+    if (!loadObjPack(resolvedObj, pack, true, &objErr)) {
+        std::fprintf(stderr, "[AssetManager] Aviso: %s. Mantendo mobiliario urbano procedural.\n", objErr.c_str());
+        return;
+    }
+
+    for (std::size_t s = 0; s < static_cast<std::size_t>(SceneryPropKind::Count); ++s) {
+        const SceneryPropSpec& spec = kSceneryPropSpecs[s];
+        const ObjMesh* matched = nullptr;
+        for (std::size_t m = 0; m < pack.meshes.size(); ++m) {
+            if (pack.meshes[m].name == spec.objectName && !pack.meshes[m].empty()) {
+                matched = &pack.meshes[m];
+                break;
+            }
+        }
+        if (matched == nullptr) {
+            continue;
+        }
+
+        const GLuint listId = compileMeshToDisplayList(*matched);
+        if (listId == 0u) {
+            continue;
+        }
+
+        const Vec3 sz = matched->size();
+        const float scale = (sz.y > kEpsilon) ? (spec.targetHeight / sz.y) : 1.0f;
+
+        SceneryPropAsset asset;
+        asset.name = matched->name;
+        asset.displayList = listId;
+        asset.size = sz;
+        asset.recommendedScale = scale;
+        asset.scaledWidth = sz.x * scale;
+        asset.scaledHeight = sz.y * scale;
+        asset.scaledDepth = sz.z * scale;
+        asset.triangleCount = static_cast<int>(matched->triangleCount());
+
+        sceneryProps_[s] = asset;
+        totalCompiledTriangles_ += asset.triangleCount;
+    }
+}
+
+void AssetManager::loadAllDogModels() {
+    clearAllDogAssets();
+    loadDogModel(DogBreed::Poodle);
+    loadDogModel(DogBreed::Corgi);
+    loadDogModel(DogBreed::Husky);
+    loadDogModel(DogBreed::Beagle);
+}
+
+void AssetManager::clearEnvironmentTextures() {
+    for (std::size_t i = 0; i < envTextures_.size(); ++i) {
+        if (envTextures_[i] != 0u) {
+            glDeleteTextures(1, &envTextures_[i]);
+            envTextures_[i] = 0u;
+        }
+    }
+}
+
+void AssetManager::loadEnvironmentTextures() {
+    clearEnvironmentTextures();
+
+    for (std::size_t i = 0; i < envTextures_.size(); ++i) {
+        const EnvironmentTexture kind = static_cast<EnvironmentTexture>(i);
+        const bool isRgba = (kind == EnvironmentTexture::BlobShadow || kind == EnvironmentTexture::Cloud);
+        const std::string resolved = resolveRelativeAssetPath(kEnvTexturePaths[i]);
+
+        GLuint texId = 0u;
+        glGenTextures(1, &texId);
+        if (texId == 0u) {
+            continue;
+        }
+
+        glBindTexture(GL_TEXTURE_2D, texId);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        const GLint wrapMode = isRgba ? GL_CLAMP : GL_REPEAT;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapMode);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapMode);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+        if (isRgba) {
+            ImageDataRgba img;
+            std::string err;
+            if (!loadBmp32Rgba(resolved, img, &err) || !img.valid()) {
+                std::fprintf(stderr, "[AssetManager] Aviso: %s. Usando textura RGBA procedural de fallback.\n", err.c_str());
+                img = (kind == EnvironmentTexture::BlobShadow)
+                    ? createSoftBlobShadowTexture(128)
+                    : createStylizedCloudTexture(256, 128);
+            }
+            gluBuild2DMipmaps(
+                GL_TEXTURE_2D,
+                GL_RGBA,
+                img.width,
+                img.height,
+                GL_RGBA,
+                GL_UNSIGNED_BYTE,
+                &img.rgba[0]
+            );
+        } else {
+            ImageData img;
+            std::string err;
+            if (!loadBmp24(resolved, img, &err) || !img.valid()) {
+                std::fprintf(stderr, "[AssetManager] Aviso: %s. Usando textura de terreno procedural de fallback.\n", err.c_str());
+                img = createFallbackTerrainTexture(static_cast<int>(i));
+            }
+            gluBuild2DMipmaps(
+                GL_TEXTURE_2D,
+                GL_RGB,
+                img.width,
+                img.height,
+                GL_RGB,
+                GL_UNSIGNED_BYTE,
+                &img.rgb[0]
+            );
+        }
+
+        glBindTexture(GL_TEXTURE_2D, 0u);
+        envTextures_[i] = texId;
+    }
+}
+
+GLuint AssetManager::environmentTextureId(EnvironmentTexture tex) const {
+    const std::size_t idx = static_cast<std::size_t>(tex);
+    if (idx >= envTextures_.size()) {
+        return 0u;
+    }
+    return envTextures_[idx];
+}
+
+int AssetManager::loadedTextureCount() const {
+    int count = (paletteTextureId_ != 0u) ? 1 : 0;
+    for (std::size_t i = 0; i < envTextures_.size(); ++i) {
+        if (envTextures_[i] != 0u) {
+            ++count;
+        }
+    }
+    count += static_cast<int>(characterTextures_.size());
+    return count;
+}
+
 void AssetManager::shutdown() {
     if (!initialized_) {
         return;
@@ -376,6 +949,10 @@ void AssetManager::shutdown() {
         }
     }
     truckModels_.clear();
+
+    clearSceneryProps();
+    clearAllDogAssets();
+    clearEnvironmentTextures();
 
     if (paletteTextureId_ != 0u) {
         glDeleteTextures(1, &paletteTextureId_);
@@ -477,6 +1054,140 @@ void AssetManager::drawTruckModel(int variantIndex) const {
     if (asset != nullptr) {
         drawTexturedDisplayList(asset->displayList);
     }
+}
+
+bool AssetManager::hasSceneryProp(SceneryPropKind kind) const {
+    const std::size_t idx = static_cast<std::size_t>(kind);
+    return (idx < sceneryProps_.size()) && (sceneryProps_[idx].displayList != 0u);
+}
+
+int AssetManager::sceneryPropCount() const {
+    int count = 0;
+    for (std::size_t i = 0; i < sceneryProps_.size(); ++i) {
+        if (sceneryProps_[i].displayList != 0u) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+const SceneryPropAsset* AssetManager::sceneryProp(SceneryPropKind kind) const {
+    const std::size_t idx = static_cast<std::size_t>(kind);
+    if (idx >= sceneryProps_.size() || sceneryProps_[idx].displayList == 0u) {
+        return nullptr;
+    }
+    return &sceneryProps_[idx];
+}
+
+void AssetManager::drawSceneryProp(SceneryPropKind kind) const {
+    const SceneryPropAsset* asset = sceneryProp(kind);
+    if (asset != nullptr) {
+        drawTexturedDisplayList(asset->displayList);
+    }
+}
+
+bool AssetManager::hasDogModel(DogBreed breed) const {
+    const int breedIdx = breedToAssetIndex(breed);
+    if (breedIdx < 0 || breedIdx >= static_cast<int>(dogModels_.size())) {
+        return false;
+    }
+    return dogModels_[static_cast<std::size_t>(breedIdx)].loaded;
+}
+
+bool AssetManager::hasAnyDogModel() const {
+    for (std::size_t i = 0; i < dogModels_.size(); ++i) {
+        if (dogModels_[i].loaded) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int AssetManager::dogTriangleCount(DogBreed breed) const {
+    const int breedIdx = breedToAssetIndex(breed);
+    if (breedIdx < 0 || breedIdx >= static_cast<int>(dogModels_.size())) {
+        return 0;
+    }
+    return dogModels_[static_cast<std::size_t>(breedIdx)].triangleCount;
+}
+
+Vec3 AssetManager::dogPartLocalPivot(DogBreed breed, DogPart part) const {
+    const int breedIdx = breedToAssetIndex(breed);
+    const std::size_t idx = static_cast<std::size_t>(part);
+    if (breedIdx < 0 || breedIdx >= static_cast<int>(kDogBreedAssetCount) ||
+        idx >= static_cast<std::size_t>(DogPart::Count)) {
+        return Vec3(0.0f, 0.0f, 0.0f);
+    }
+    const DogModelAsset& model = dogModels_[static_cast<std::size_t>(breedIdx)];
+    if (model.loaded) {
+        return model.parts[idx].localPivot;
+    }
+    const DogPartSpec& spec = kDogBreedAssetSpecs[static_cast<std::size_t>(breedIdx)].parts[idx];
+    return Vec3(spec.localPivotX, spec.localPivotY, spec.localPivotZ);
+}
+
+void AssetManager::drawDogPart(
+    DogBreed breed,
+    DogPart part,
+    const Vec3& furTint,
+    bool overrideCollarColor,
+    const Vec3& collarOverrideColor
+) const {
+    const int breedIdx = breedToAssetIndex(breed);
+    if (breedIdx < 0 || breedIdx >= static_cast<int>(dogModels_.size())) {
+        return;
+    }
+    const DogModelAsset& model = dogModels_[static_cast<std::size_t>(breedIdx)];
+    if (!model.loaded) {
+        return;
+    }
+    const std::size_t idx = static_cast<std::size_t>(part);
+    if (idx >= model.parts.size()) {
+        return;
+    }
+
+    const CharacterPartAsset& asset = model.parts[idx];
+    for (std::size_t i = 0; i < asset.subMeshes.size(); ++i) {
+        const CharacterMaterialSubMesh& sub = asset.subMeshes[i];
+        if (sub.displayList == 0u) {
+            continue;
+        }
+
+        const GLfloat spec[4] = {sub.specularColor.x, sub.specularColor.y, sub.specularColor.z, 1.0f};
+        glMaterialfv(GL_FRONT, GL_SPECULAR, spec);
+        glMaterialf(GL_FRONT, GL_SHININESS, sub.shininess);
+
+        const bool useTexture = (sub.textureId != 0u) && !(sub.isCollar && overrideCollarColor);
+        if (useTexture) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, sub.textureId);
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, 0u);
+            glDisable(GL_TEXTURE_2D);
+        }
+
+        Vec3 c = sub.diffuseColor;
+        if (sub.isCollar && overrideCollarColor) {
+            c = collarOverrideColor;
+        } else if (sub.isFur) {
+            c = Vec3(
+                clamp(c.x * furTint.x, 0.0f, 1.0f),
+                clamp(c.y * furTint.y, 0.0f, 1.0f),
+                clamp(c.z * furTint.z, 0.0f, 1.0f)
+            );
+        }
+        glColor3f(c.x, c.y, c.z);
+
+        glCallList(sub.displayList);
+    }
+
+    // Restaura estado padrao do Renderer para nao vazar brilho/textura ao restante da cena
+    glBindTexture(GL_TEXTURE_2D, 0u);
+    glDisable(GL_TEXTURE_2D);
+    const GLfloat defaultSpecular[4] = {0.18f, 0.18f, 0.18f, 1.0f};
+    glMaterialfv(GL_FRONT, GL_SPECULAR, defaultSpecular);
+    glMaterialf(GL_FRONT, GL_SHININESS, 18.0f);
 }
 
 } // namespace paw

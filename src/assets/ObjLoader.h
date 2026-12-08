@@ -38,6 +38,53 @@ struct ObjPack {
     bool empty() const { return meshes.empty(); }
 };
 
+// Material Wavefront (.mtl) puro em CPU (ZERO dependencia de OpenGL/Windows).
+struct MtlMaterial {
+    std::string name;
+    Vec3 diffuse;     // Kd
+    Vec3 specular;    // Ks
+    float shininess;  // Ns (escala Wavefront 0..1000)
+    std::string mapKd;
+    bool hasDiffuse;
+
+    MtlMaterial()
+        : name(),
+          diffuse(0.92f, 0.88f, 0.80f),
+          specular(0.08f, 0.08f, 0.08f),
+          shininess(12.0f),
+          mapKd(),
+          hasDiffuse(false) {}
+};
+
+// Intervalo contiguo de vertices dentro de um ObjMesh associado a um `usemtl`.
+struct ObjMaterialGroup {
+    std::string materialName;
+    std::size_t startVertex;
+    std::size_t vertexCount;
+
+    ObjMaterialGroup()
+        : materialName(),
+          startVertex(0u),
+          vertexCount(0u) {}
+};
+
+// Carrega uma biblioteca Wavefront .mtl (newmtl, Kd, Ks, Ns, map_Kd).
+bool loadMtlLibrary(
+    const std::string& mtlPath,
+    std::vector<MtlMaterial>& outMaterials,
+    std::string* outError = nullptr
+);
+
+// Carrega um arquivo .obj preservando exatamente o pivo local original (sem recentralizar)
+// e separando os grupos de material (`usemtl`) + biblioteca `mtllib` associada.
+bool loadObjMeshWithMaterials(
+    const std::string& objPath,
+    ObjMesh& outMesh,
+    std::vector<ObjMaterialGroup>& outGroups,
+    std::vector<MtlMaterial>& outMaterials,
+    std::string* outError = nullptr
+);
+
 // Carrega um arquivo Wavefront .obj contendo um ou varios objetos ('o' / 'g').
 // Suporta triangulos, quads e n-gonos (incluindo poligonos concavos via ear-clipping 2D).
 // Quando recenterEachObjectToBase == true, translada cada objeto para que sua base fique

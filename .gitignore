@@ -22,6 +22,8 @@ backup_phase3_mvp/
 backup_phase3_1/
 backup_phase3_2/
 backup_phase3_3/
+backup_pre_visual_polish/
+backup_checkpoint_visual_polish_props/
 
 # Logs e arquivos temporários
 *.log
@@ -29,6 +31,8 @@ backup_phase3_3/
 *.bak
 *.swp
 *~
+__pycache__/
+*.pyc
 
 # IDEs e editores
 .vscode/

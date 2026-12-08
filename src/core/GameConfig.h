@@ -129,9 +129,9 @@ constexpr int kMinSegmentsBetweenHighWalls = 3;         // Espacamento minimo (3
 constexpr float kLandingImpactAnimDuration = 0.30f;
 constexpr float kCamBoostedAirDampUp = 3.6f;
 constexpr float kCamBoostedAirDampDown = 2.6f;
-constexpr float kCamBoostedOffsetY = 0.85f;
-constexpr float kCamBoostedOffsetZ = 1.85f;
-constexpr float kCamBoostedLookYBonus = 0.55f;
+constexpr float kCamBoostedOffsetY = 1.18f;
+constexpr float kCamBoostedOffsetZ = 1.95f;
+constexpr float kCamBoostedLookYBonus = 0.78f;
 
 // ============================================================================
 // Velocidades, movimentacao e progressao — Modo Fuga (Player = Cachorro)
@@ -375,9 +375,11 @@ constexpr float kRescueCaptureAnimDuration = 0.30f;
 // ============================================================================
 // Camera tridimensional (projecao perspectiva em 3a pessoa + 2 modos debug [C])
 // ============================================================================
-constexpr float kCameraFovY = 58.0f;
+constexpr float kCameraFovY = 52.0f;
+constexpr float kCameraSpeedFovBonus = 3.5f;   // Abertura suave durante aceleracao / Modo Travessura
+constexpr float kCameraFovDamp = 4.5f;
 constexpr float kCameraNearPlane = 0.2f;
-constexpr float kCameraFarPlane = 165.0f;
+constexpr float kCameraFarPlane = 175.0f;
 constexpr float kCameraPosDampX = 7.5f;
 constexpr float kCameraPosDampY = 4.5f;   // Suavizacao vertical para evitar oscilacoes em saltos
 constexpr float kCameraSupportDampY = 5.5f; // Suavizacao dedicada para subida/descida de rampas e plataformas
@@ -396,12 +398,12 @@ constexpr float kCamRescueSupportYScale = 0.94f;
 constexpr float kCamSideSupportYScale = 0.72f;
 constexpr float kCamHighSupportYScale = 0.55f;
 
-// Camera principal do Modo Fuga (aprovada na Fase 2 — destaca o cachorro)
+// Camera principal do Modo Fuga (enquadra o cachorro ~17-19% da altura util preservando 3 faixas)
 constexpr float kCamThirdPersonOffsetX = 0.0f;
-constexpr float kCamThirdPersonOffsetY = 2.65f;
-constexpr float kCamThirdPersonOffsetZ = 5.00f;
-constexpr float kCamThirdPersonLookAheadZ = 12.0f;
-constexpr float kCamThirdPersonLookY = 0.55f;
+constexpr float kCamThirdPersonOffsetY = 2.02f;
+constexpr float kCamThirdPersonOffsetZ = 3.55f;
+constexpr float kCamThirdPersonLookAheadZ = 11.5f;
+constexpr float kCamThirdPersonLookY = 0.62f;
 constexpr float kCamThirdPersonFollowXScale = 0.62f;
 constexpr float kCamThirdPersonFollowYScale = 0.20f;
 constexpr float kCamThirdPersonTargetXScale = 0.45f;
@@ -409,10 +411,10 @@ constexpr float kCamThirdPersonTargetYScale = 0.12f;
 
 // Camera principal do Modo Resgate (atras e acima da tutora, mostrando cachorro e obstaculos a frente)
 constexpr float kCamRescueOffsetX = 0.0f;
-constexpr float kCamRescueOffsetY = 3.55f;
-constexpr float kCamRescueOffsetZ = 6.20f;
-constexpr float kCamRescueLookAheadZ = 14.5f;
-constexpr float kCamRescueLookY = 1.05f;
+constexpr float kCamRescueOffsetY = 3.25f;
+constexpr float kCamRescueOffsetZ = 5.55f;
+constexpr float kCamRescueLookAheadZ = 14.2f;
+constexpr float kCamRescueLookY = 1.08f;
 constexpr float kCamRescueFollowXScale = 0.58f;
 constexpr float kCamRescueFollowYScale = 0.18f;
 constexpr float kCamRescueTargetXScale = 0.42f;
@@ -449,10 +451,10 @@ constexpr float kIntroPhase2BreakEnd = 1.90f;
 constexpr float kIntroCutsceneDuration = 3.00f;
 
 // ============================================================================
-// Iluminacao e atmosfera cozy
+// Iluminacao e atmosfera cozy (horizontes calibrados para visibilidade de gameplay >= 3s)
 // ============================================================================
-constexpr float kFogStart = 76.0f;
-constexpr float kFogEnd = 152.0f;
+constexpr float kFogStart = 62.0f;
+constexpr float kFogEnd = 148.0f;
 
 } // namespace config
 } // namespace paw

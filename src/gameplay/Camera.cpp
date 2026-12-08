@@ -1,5 +1,7 @@
 #include "gameplay/Camera.h"
 
+#include <cmath>
+
 namespace paw {
 
 Camera::Camera()
@@ -15,6 +17,10 @@ Camera::Camera()
       aspect_(static_cast<float>(config::kWindowWidth) / static_cast<float>(config::kWindowHeight)),
       nearPlane_(config::kCameraNearPlane),
       farPlane_(config::kCameraFarPlane),
+      shakeTimer_(0.0f),
+      shakeDuration_(0.0f),
+      shakeAmplitude_(0.0f),
+      shakePhase_(0.0f),
       initialized_(false) {}
 
 void Camera::reset(const Vec3& playerPos, float supportHeight) {
@@ -25,8 +31,35 @@ void Camera::snapToTarget(const Vec3& playerPos, float supportHeight) {
     smoothedSupportY_ = isFiniteFloat(supportHeight) ? clamp(supportHeight, 0.0f, 12.0f) : 0.0f;
     pursuitTension_ = 0.0f;
     boostedAirFactor_ = 0.0f;
+    fovY_ = config::kCameraFovY;
+    shakeTimer_ = 0.0f;
+    shakeDuration_ = 0.0f;
+    shakeAmplitude_ = 0.0f;
+    shakePhase_ = 0.0f;
     computeDesiredPose(playerPos, smoothedSupportY_, position_, target_);
     initialized_ = true;
+}
+
+void Camera::triggerShake(float amplitude, float duration) {
+    if (!isFiniteFloat(amplitude) || !isFiniteFloat(duration) || amplitude <= 0.0f || duration <= 0.0f) {
+        return;
+    }
+    shakeAmplitude_ = clamp(amplitude, 0.0f, 0.16f);
+    shakeDuration_ = clamp(duration, 0.05f, 0.45f);
+    shakeTimer_ = shakeDuration_;
+}
+
+Vec3 Camera::shakeOffset() const {
+    if (shakeTimer_ <= 0.0f || shakeDuration_ <= kEpsilon || shakeAmplitude_ <= 0.0f) {
+        return Vec3(0.0f, 0.0f, 0.0f);
+    }
+    const float fade = clamp(shakeTimer_ / shakeDuration_, 0.0f, 1.0f);
+    const float amp = shakeAmplitude_ * fade * fade;
+    return Vec3(
+        std::sin(shakePhase_ * 42.0f) * amp,
+        std::cos(shakePhase_ * 54.0f) * amp * 0.65f,
+        0.0f
+    );
 }
 
 void Camera::setMode(CameraMode mode) {
@@ -58,20 +91,31 @@ void Camera::update(
     const Vec3& playerPos,
     float supportHeight,
     float pursuitTensionTarget,
-    bool boostedJump
+    bool boostedJump,
+    float speedFovFactor
 ) {
     const float safeSupportY = isFiniteFloat(supportHeight) ? clamp(supportHeight, 0.0f, 12.0f) : 0.0f;
     const float safePursuit = isFiniteFloat(pursuitTensionTarget) ? clamp(pursuitTensionTarget, 0.0f, 1.0f) : 0.0f;
+    const float safeFovFactor = isFiniteFloat(speedFovFactor) ? clamp(speedFovFactor, 0.0f, 1.0f) : 0.0f;
     const float targetBoostFactor = boostedJump ? 1.0f : 0.0f;
+    const float desiredFov = config::kCameraFovY + safeFovFactor * config::kCameraSpeedFovBonus;
+
+    if (shakeTimer_ > 0.0f && dt > 0.0f) {
+        shakeTimer_ = (shakeTimer_ > dt) ? (shakeTimer_ - dt) : 0.0f;
+        shakePhase_ += dt;
+    }
+
     if (!initialized_) {
         smoothedSupportY_ = safeSupportY;
         pursuitTension_ = safePursuit;
         boostedAirFactor_ = targetBoostFactor;
+        fovY_ = desiredFov;
     } else {
         smoothedSupportY_ = expDamp(smoothedSupportY_, safeSupportY, config::kCameraSupportDampY, dt);
         pursuitTension_ = expDamp(pursuitTension_, safePursuit, config::kCameraPursuitDamp, dt);
         const float boostRate = boostedJump ? config::kCamBoostedAirDampUp : config::kCamBoostedAirDampDown;
         boostedAirFactor_ = expDamp(boostedAirFactor_, targetBoostFactor, boostRate, dt);
+        fovY_ = expDamp(fovY_, desiredFov, config::kCameraFovDamp, dt);
     }
 
     Vec3 desiredPos;

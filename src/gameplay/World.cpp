@@ -2225,6 +2225,11 @@ void World::populateDecor(Segment& seg) const {
     seg.leftHouse.roofColorIndex = static_cast<int>(hashSegmentSeed(id, 101u) % 4u);
     seg.leftHouse.modelVariant = static_cast<int>(hashSegmentSeed(id, 241u) % 20u);
     seg.leftHouse.hasChimney = (hashSegmentSeed(id, 113u) % 2u) == 0u;
+    seg.leftHouse.yardSetback = 2.15f + 1.20f * hashUnitFloat(id, 601u);
+    seg.leftHouse.hasDriveway = (hashSegmentSeed(id, 607u) % 3u) != 0u;
+    seg.leftHouse.drivewayLocalZ = clamp(seg.leftHouse.localZ + 2.95f, -segmentLength_ + 2.4f, -2.4f);
+    seg.leftHouse.walkwayLocalZ = clamp(seg.leftHouse.localZ - 0.35f, -segmentLength_ + 2.2f, -2.2f);
+    seg.leftHouse.fenceStyle = static_cast<int>(hashSegmentSeed(id, 613u) % 3u);
 
     // Casa do lado direito (variante sempre distinta da casa esquerda no mesmo segmento)
     seg.rightHouse.localZ = -segmentLength_ * (0.42f + 0.16f * hashUnitFloat(id, 127u));
@@ -2240,6 +2245,35 @@ void World::populateDecor(Segment& seg) const {
     }
     seg.rightHouse.modelVariant = rightVariant;
     seg.rightHouse.hasChimney = (hashSegmentSeed(id, 227u) % 2u) == 0u;
+    seg.rightHouse.yardSetback = 2.15f + 1.20f * hashUnitFloat(id, 619u);
+    seg.rightHouse.hasDriveway = (hashSegmentSeed(id, 631u) % 3u) != 0u;
+    seg.rightHouse.drivewayLocalZ = clamp(seg.rightHouse.localZ - 2.95f, -segmentLength_ + 2.4f, -2.4f);
+    seg.rightHouse.walkwayLocalZ = clamp(seg.rightHouse.localZ + 0.35f, -segmentLength_ + 2.2f, -2.2f);
+    seg.rightHouse.fenceStyle = static_cast<int>(hashSegmentSeed(id, 641u) % 3u);
+
+    // Arbustos e canteiros decorativos nos jardins frontais (fora das faixas e sem atravessar casas/caminhos)
+    for (int b = 0; b < 3; ++b) {
+        const unsigned int bs = static_cast<unsigned int>(700 + b * 23);
+        float lz = -segmentLength_ * (0.12f + 0.36f * static_cast<float>(b) + 0.06f * hashUnitFloat(id, bs + 1u));
+        if (std::fabs(lz - seg.leftHouse.walkwayLocalZ) < 1.35f) {
+            lz = clamp(lz - 1.55f, -segmentLength_ + 1.2f, -1.2f);
+        }
+        seg.leftBushes[static_cast<std::size_t>(b)].localZ = lz;
+        seg.leftBushes[static_cast<std::size_t>(b)].offsetFromSidewalk = 0.85f + 0.85f * hashUnitFloat(id, bs + 3u);
+        seg.leftBushes[static_cast<std::size_t>(b)].radius = 0.42f + 0.26f * hashUnitFloat(id, bs + 5u);
+        seg.leftBushes[static_cast<std::size_t>(b)].colorIndex = static_cast<int>(hashSegmentSeed(id, bs + 7u) % 3u);
+        seg.leftBushes[static_cast<std::size_t>(b)].hasFlowers = (hashSegmentSeed(id, bs + 11u) % 3u) == 0u;
+
+        float rz = -segmentLength_ * (0.14f + 0.35f * static_cast<float>(b) + 0.06f * hashUnitFloat(id, bs + 13u));
+        if (std::fabs(rz - seg.rightHouse.walkwayLocalZ) < 1.35f) {
+            rz = clamp(rz + 1.55f, -segmentLength_ + 1.2f, -1.2f);
+        }
+        seg.rightBushes[static_cast<std::size_t>(b)].localZ = rz;
+        seg.rightBushes[static_cast<std::size_t>(b)].offsetFromSidewalk = 0.85f + 0.85f * hashUnitFloat(id, bs + 15u);
+        seg.rightBushes[static_cast<std::size_t>(b)].radius = 0.42f + 0.26f * hashUnitFloat(id, bs + 17u);
+        seg.rightBushes[static_cast<std::size_t>(b)].colorIndex = static_cast<int>(hashSegmentSeed(id, bs + 19u) % 3u);
+        seg.rightBushes[static_cast<std::size_t>(b)].hasFlowers = (hashSegmentSeed(id, bs + 21u) % 3u) == 0u;
+    }
 
     // Arvores estilizadas em ambos os lados
     for (int t = 0; t < 2; ++t) {
@@ -2279,6 +2313,79 @@ void World::populateDecor(Segment& seg) const {
     seg.hasFenceRight = (hashSegmentSeed(id, 521u) % 4u) != 0u;
     seg.hasLampLeft = (id % 2) == 0;
     seg.hasLampRight = (id % 2) != 0;
+    seg.hasCrosswalk = (id >= 0) && ((id % 4) == 1);
+    seg.hasStormDrainLeft = (hashSegmentSeed(id, 787u) % 2u) == 0u;
+    seg.hasStormDrainRight = (hashSegmentSeed(id, 797u) % 2u) == 0u;
+
+    // Mobiliario urbano 3D na borda externa da calcada (bancos, caixas de correio, placas)
+    // Posicionados longe de entradas de garagem, caminhos e postes (zero interferencia na pista)
+    auto pickSidewalkProp = [&](bool isLeft, const HouseProp& hProp, bool hasLamp, unsigned int salt) {
+        SceneryPropPlacement p;
+        const std::uint32_t roll = hashSegmentSeed(id, salt);
+        if ((roll % 5u) == 0u) {
+            return p; // Alguns trechos livres para ritmo visual natural
+        }
+        // Prioriza placa de rua perto de faixas de pedestres; senao alterna banco e caixas de correio
+        int kind = static_cast<int>((roll / 5u) % 3u); // 0=Bench, 1=MailboxTall, 2=MailboxPost
+        if (seg.hasCrosswalk && isLeft) {
+            kind = 3; // StreetSign na esquina da faixa de pedestres
+        }
+        float lz = -segmentLength_ * (0.20f + 0.58f * hashUnitFloat(id, salt + 7u));
+        // Evita sobreposicao com garagem, caminho de entrada e poste central
+        if (hProp.hasDriveway && std::fabs(lz - hProp.drivewayLocalZ) < 2.2f) {
+            lz = (hProp.drivewayLocalZ > -segmentLength_ * 0.5f) ? (-segmentLength_ * 0.78f) : (-segmentLength_ * 0.20f);
+        }
+        if (std::fabs(lz - hProp.walkwayLocalZ) < 1.5f) {
+            lz = clamp(lz + 2.2f, -segmentLength_ + 1.6f, -1.6f);
+        }
+        if (hasLamp && std::fabs(lz + segmentLength_ * 0.5f) < 1.4f) {
+            lz = clamp(lz - 2.1f, -segmentLength_ + 1.6f, -1.6f);
+        }
+        p.active = true;
+        p.kind = kind;
+        p.localZ = lz;
+        // Encostado na borda externa da calcada (largura 2.6m) para manter calcada ampla e limpa
+        p.offsetFromRoadEdge = (kind == 3) ? 0.55f : 2.02f;
+        if (kind == 2) {
+            // MailboxPost frente em +Z -> gira para encarar a rua
+            p.yawDeg = isLeft ? 90.0f : -90.0f;
+        } else if (kind == 3) {
+            p.yawDeg = isLeft ? 0.0f : 180.0f;
+        } else {
+            // Bench e MailboxTall frente em +X -> 0 deg no lado esquerdo, 180 deg no lado direito
+            p.yawDeg = isLeft ? 0.0f : 180.0f;
+        }
+        return p;
+    };
+
+    seg.leftSidewalkProp = pickSidewalkProp(true, seg.leftHouse, seg.hasLampLeft, 811u);
+    seg.rightSidewalkProp = pickSidewalkProp(false, seg.rightHouse, seg.hasLampRight, 829u);
+
+    // Itens de jardim e patio 3D nos terrenos residenciais (mesinhas de jardim, cortador de grama, caixotes, barris)
+    auto pickYardProp = [&](bool isLeft, const HouseProp& hProp, unsigned int salt) {
+        SceneryPropPlacement p;
+        const std::uint32_t roll = hashSegmentSeed(id, salt);
+        if ((roll % 4u) == 0u) {
+            return p;
+        }
+        const int kind = 4 + static_cast<int>((roll / 4u) % 4u); // 4=CafeTable, 5=Lawnmower, 6=Crate, 7=Barrel
+        float lz = (hProp.localZ > -segmentLength_ * 0.5f)
+            ? (-segmentLength_ * (0.72f + 0.14f * hashUnitFloat(id, salt + 11u)))
+            : (-segmentLength_ * (0.16f + 0.14f * hashUnitFloat(id, salt + 11u)));
+        if (hProp.hasDriveway && std::fabs(lz - hProp.drivewayLocalZ) < 1.8f) {
+            lz = clamp(lz + (lz > -segmentLength_ * 0.5f ? -2.6f : 2.6f), -segmentLength_ + 1.8f, -1.8f);
+        }
+        p.active = true;
+        p.kind = kind;
+        p.localZ = lz;
+        // Dentro do jardim frontal (entre a cerca em 2.95m e a fachada da casa em ~4.8m+)
+        p.offsetFromRoadEdge = config::kSidewalkWidth + 1.35f + 0.55f * hashUnitFloat(id, salt + 19u);
+        p.yawDeg = (isLeft ? 25.0f : -155.0f) + 70.0f * (hashUnitFloat(id, salt + 23u) - 0.5f);
+        return p;
+    };
+
+    seg.leftYardProp = pickYardProp(true, seg.leftHouse, 853u);
+    seg.rightYardProp = pickYardProp(false, seg.rightHouse, 877u);
 }
 
 } // namespace paw

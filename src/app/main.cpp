@@ -1,8 +1,15 @@
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
 
 #include <GL/freeglut.h>
 
+#include "assets/ImageLoader.h"
 #include "core/Game.h"
 #include "core/GameConfig.h"
 #include "graphics/Renderer.h"
@@ -18,6 +25,10 @@ struct AppContext {
     bool clockInitialized;
     bool windowVisible;
     bool closing;
+    bool visualReviewMode;
+    bool visualReviewCompleted;
+    std::string reviewTag;
+    std::string reviewOutDir;
     std::array<bool, 256> normalKeyHeld;
     std::array<bool, 256> specialKeyHeld;
 
@@ -28,6 +39,10 @@ struct AppContext {
           clockInitialized(false),
           windowVisible(true),
           closing(false),
+          visualReviewMode(false),
+          visualReviewCompleted(false),
+          reviewTag(),
+          reviewOutDir(),
           normalKeyHeld(),
           specialKeyHeld() {
         normalKeyHeld.fill(false);
@@ -53,8 +68,156 @@ void requestCleanExit() {
     }
 }
 
+void captureBackbufferBmp(const std::string& path, int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    glFinish();
+    glReadBuffer(GL_FRONT);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3u);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, &rgb[0]);
+    std::string err;
+    if (!paw::saveBmp24(path, width, height, &rgb[0], &err)) {
+        std::fprintf(stderr, "[VisualReview] Erro ao salvar %s: %s\n", path.c_str(), err.c_str());
+    }
+}
+
+void runVisualReviewCaptureSequence() {
+    if (gApp == nullptr || gApp->visualReviewCompleted) {
+        return;
+    }
+    gApp->visualReviewCompleted = true;
+
+    const int w = paw::config::kWindowWidth;
+    const int h = paw::config::kWindowHeight;
+    const std::string base = gApp->reviewOutDir + "/" + gApp->reviewTag;
+    const std::uint32_t kReviewSeed = 20261208u;
+
+    auto renderAndSave = [&](const std::string& suffix) {
+        gApp->renderer.render(gApp->game);
+        captureBackbufferBmp(base + "_" + suffix + ".bmp", w, h);
+    };
+
+    // 1. Escape mode - ground run (fixed seed, clear track + houses + obstacles + HUD)
+    gApp->game.selectDogBreed(paw::DogBreed::Poodle);
+    gApp->game.setVerticalDebugCourseEnabled(false);
+    gApp->game.setTrampolineDebugCourseEnabled(false);
+    gApp->game.startGameWithSeed(paw::GameMode::Escape, kReviewSeed);
+    for (int i = 0; i < 165; ++i) {
+        if (gApp->game.state() != paw::GameState::Playing) {
+            break;
+        }
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    renderAndSave("escape_ground");
+
+    // 2. Benchmark 120 real OpenGL rendered frames in Escape mode
+    std::vector<double> frameMs;
+    frameMs.reserve(120u);
+    for (int i = 0; i < 120; ++i) {
+        const SteadyClock::time_point t0 = SteadyClock::now();
+        if (gApp->game.state() == paw::GameState::Playing) {
+            gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        gApp->renderer.render(gApp->game);
+        glFinish();
+        const SteadyClock::time_point t1 = SteadyClock::now();
+        const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        frameMs.push_back(ms);
+    }
+
+    double sumMs = 0.0;
+    for (std::size_t i = 0; i < frameMs.size(); ++i) {
+        sumMs += frameMs[i];
+    }
+    const double avgMs = frameMs.empty() ? 0.0 : (sumMs / static_cast<double>(frameMs.size()));
+    const double avgFps = (avgMs > 1e-6) ? (1000.0 / avgMs) : 0.0;
+    std::sort(frameMs.begin(), frameMs.end());
+    const double p95Ms = frameMs.empty() ? 0.0 : frameMs[(frameMs.size() * 95u) / 100u];
+    const paw::RenderFrameStats stats = gApp->renderer.lastFrameStats();
+
+    {
+        std::ofstream mf((base + "_metrics.txt").c_str(), std::ios::out);
+        if (mf.is_open()) {
+            mf << "tag=" << gApp->reviewTag << "\n"
+               << "avg_fps=" << avgFps << "\n"
+               << "avg_frame_ms=" << avgMs << "\n"
+               << "p95_frame_ms=" << p95Ms << "\n"
+               << "rendered_objects=" << stats.renderedObjects << "\n"
+               << "culled_objects=" << stats.culledObjects << "\n"
+               << "loaded_textures=" << stats.loadedTextures << "\n"
+               << "loaded_models=" << stats.loadedModels << "\n"
+               << "active_particles=" << stats.activeParticles << "\n";
+        }
+    }
+
+    // 3. Escape mode - mid-jump shot
+    gApp->game.startGameWithSeed(paw::GameMode::Escape, kReviewSeed);
+    for (int i = 0; i < 95; ++i) {
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    gApp->game.jumpPlayer();
+    for (int i = 0; i < 18; ++i) {
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    renderAndSave("escape_jump");
+
+    // 4. Escape mode - F4 vertical course on top of a parked truck
+    gApp->game.setTrampolineDebugCourseEnabled(false);
+    gApp->game.setVerticalDebugCourseEnabled(true);
+    gApp->game.startGameWithSeed(paw::GameMode::Escape, kReviewSeed);
+    for (int i = 0; i < 360; ++i) {
+        if (gApp->game.state() != paw::GameState::Playing) {
+            break;
+        }
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+        if (gApp->game.player().isGrounded() && gApp->game.player().supportHeight() >= 2.0f) {
+            break;
+        }
+    }
+    renderAndSave("escape_truck");
+
+    // 5. Escape mode - F5 trampoline course during boosted launch
+    gApp->game.setVerticalDebugCourseEnabled(false);
+    gApp->game.setTrampolineDebugCourseEnabled(true);
+    gApp->game.startGameWithSeed(paw::GameMode::Escape, kReviewSeed);
+    int postBoostSteps = 0;
+    for (int i = 0; i < 420; ++i) {
+        if (gApp->game.state() != paw::GameState::Playing) {
+            break;
+        }
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+        if (gApp->game.player().isBoostedJumping()) {
+            ++postBoostSteps;
+            if (postBoostSteps >= 22) {
+                break;
+            }
+        }
+    }
+    renderAndSave("escape_trampoline");
+
+    // 6. Rescue mode - Tutora chasing Bela
+    gApp->game.setVerticalDebugCourseEnabled(false);
+    gApp->game.setTrampolineDebugCourseEnabled(false);
+    gApp->game.startGameWithSeed(paw::GameMode::Rescue, kReviewSeed);
+    for (int i = 0; i < 140; ++i) {
+        if (gApp->game.state() != paw::GameState::Playing) {
+            break;
+        }
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    renderAndSave("rescue_mode");
+
+    requestCleanExit();
+}
+
 void onDisplay() {
     if (gApp == nullptr || gApp->closing || !gApp->windowVisible) {
+        return;
+    }
+    if (gApp->visualReviewMode && !gApp->visualReviewCompleted) {
+        runVisualReviewCaptureSequence();
         return;
     }
     gApp->renderer.render(gApp->game);
@@ -564,6 +727,15 @@ void onClose() {
 int main(int argc, char** argv) {
     AppContext app;
     gApp = &app;
+
+    for (int i = 1; i + 2 < argc; ++i) {
+        if (std::strcmp(argv[i], "--visual-review") == 0) {
+            app.visualReviewMode = true;
+            app.reviewTag = argv[i + 1];
+            app.reviewOutDir = argv[i + 2];
+            break;
+        }
+    }
 
     glutInit(&argc, argv);
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);

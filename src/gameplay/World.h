@@ -22,6 +22,11 @@ struct HouseProp {
     int roofColorIndex;
     int modelVariant;
     bool hasChimney;
+    float yardSetback;
+    bool hasDriveway;
+    float drivewayLocalZ;
+    float walkwayLocalZ;
+    int fenceStyle; // 0 = cerca branca quente, 1 = madeira cedro, 2 = sebe viva aparada
 
     HouseProp()
         : localZ(0.0f),
@@ -32,7 +37,44 @@ struct HouseProp {
           wallColorIndex(0),
           roofColorIndex(0),
           modelVariant(0),
-          hasChimney(false) {}
+          hasChimney(false),
+          yardSetback(2.45f),
+          hasDriveway(false),
+          drivewayLocalZ(0.0f),
+          walkwayLocalZ(0.0f),
+          fenceStyle(0) {}
+};
+
+struct BushProp {
+    float localZ;
+    float offsetFromSidewalk;
+    float radius;
+    int colorIndex;
+    bool hasFlowers;
+
+    BushProp()
+        : localZ(0.0f),
+          offsetFromSidewalk(1.1f),
+          radius(0.55f),
+          colorIndex(0),
+          hasFlowers(false) {}
+};
+
+// Mobiliario urbano e itens de jardim 3D (0=Bench, 1=MailboxTall, 2=MailboxPost, 3=StreetSign,
+// 4=CafeTable, 5=Lawnmower, 6=Crate, 7=Barrel; puramente decorativos fora da pista)
+struct SceneryPropPlacement {
+    int kind;
+    float localZ;
+    float offsetFromRoadEdge;
+    float yawDeg;
+    bool active;
+
+    SceneryPropPlacement()
+        : kind(0),
+          localZ(0.0f),
+          offsetFromRoadEdge(2.0f),
+          yawDeg(0.0f),
+          active(false) {}
 };
 
 struct TreeProp {
@@ -163,10 +205,19 @@ struct Segment {
     HouseProp rightHouse;
     std::array<TreeProp, 2> leftTrees;
     std::array<TreeProp, 2> rightTrees;
+    std::array<BushProp, 3> leftBushes;
+    std::array<BushProp, 3> rightBushes;
+    SceneryPropPlacement leftSidewalkProp;
+    SceneryPropPlacement rightSidewalkProp;
+    SceneryPropPlacement leftYardProp;
+    SceneryPropPlacement rightYardProp;
     bool hasFenceLeft;
     bool hasFenceRight;
     bool hasLampLeft;
     bool hasLampRight;
+    bool hasCrosswalk;
+    bool hasStormDrainLeft;
+    bool hasStormDrainRight;
 
     // Conteudo jogavel reutilizado no pool do segmento (sem crescimento ilimitado)
     bool hasGameplayRows;
@@ -185,10 +236,19 @@ struct Segment {
           rightHouse(),
           leftTrees(),
           rightTrees(),
+          leftBushes(),
+          rightBushes(),
+          leftSidewalkProp(),
+          rightSidewalkProp(),
+          leftYardProp(),
+          rightYardProp(),
           hasFenceLeft(true),
           hasFenceRight(true),
           hasLampLeft(false),
           hasLampRight(false),
+          hasCrosswalk(false),
+          hasStormDrainLeft(false),
+          hasStormDrainRight(false),
           hasGameplayRows(false),
           verticalPattern(VerticalPatternType::Conventional),
           rowSafeLanes(),
