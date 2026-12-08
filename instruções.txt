@@ -1,0 +1,90 @@
+Continue a execução do plano a partir do **Passo 5** (`implement destructible, dynamic props, and routers paused`), considerando que os 4 primeiros passos já estão concluídos e validados (`create backup and adapt linux makefile`, `generate upbge meshes and load assets`, `implement events, speed composer, and progression`, `implement power-ups, combos, and natural dogai`).
+
+Siga todas as diretrizes do arquivo `Expansão final de gameplay.md` para os passos restantes (Passos 5, 6 e 7), aplicando também os **requisitos específicos abaixo** de compatibilidade multiplataforma (Linux + Windows), interface, tipografia, fluxo de seleção e Modo Travessura:
+
+---
+
+### A. Compatibilidade Multiplataforma (Linux + Windows)
+- O projeto **deve compilar e rodar nativamente tanto em Linux (Ubuntu) quanto em Windows (MinGW/MSYS2)**.
+- **Makefile multiplataforma:**
+  - Detecte o sistema operacional automaticamente (ex.: `ifeq ($(OS),Windows_NT)` vs `uname -s` Linux):
+    - No **Linux**: use `g++`, `-lglut -lGLU -lGL`, `mkdir -p`, `rm -rf`, binários `build/fur_away`, `build/fur_away_release`, `build/fur_away_tests`.
+    - No **Windows**: suporte `g++` (MinGW), `-DFREEGLUT_STATIC` (ou dinâmico conforme ambiente) `-lfreeglut -lglu32 -lopengl32 -lwinmm -lgdi32`, comandos seguros de criação/limpeza e binários `.exe` equivalentes (`build/fur_away.exe`, `build/fur_away_release.exe`, `build/fur_away_tests.exe`).
+- **Código-fonte portátil (C++14):**
+  - Evite dependências exclusivas de um único SO fora de blocos `#ifdef _WIN32` / `#else` bem isolados (ex.: manipulação de diretórios/screenshots, fallback de caminhos de fontes do sistema e includes OpenGL/FreeGLUT).
+  - Respeite rigorosamente *case-sensitivity* nos `#include` e nos caminhos de `assets/` para funcionar sem falhas tanto no Linux quanto no Windows.
+
+---
+
+### B. Passo 5 — Obstáculos Destrutíveis (Modo Travessura Total), Props Dinâmicos e Rotas
+- **Modo Travessura destrói TODOS os obstáculos (no Modo Fuga):**
+  - Diferente da restrição anterior de destruir apenas caixas/lixeiras/folhas, enquanto o **Modo Travessura** estiver ativo, **TODOS os obstáculos** do percurso devem ser destruídos ao contato com o cachorro:
+    - Obstáculos baixos, médios e altos (`HIGH_BLOCKING`, `OVERHEAD_DUCKABLE`, `NARROW_PASSAGE`),
+    - Muros altos (`HIGH_WALL`),
+    - Veículos estacionados e estruturas (`PARKED_TRUCK`, `PARKED_VAN`, `LOADING_TRAILER`, `CONSTRUCTION_PLATFORM`, `ACCESS_RAMP`),
+    - Obstáculos dinâmicos (poça de lama, irrigador, bola rolante, cancela temporizada).
+  - Ao colidir com qualquer obstáculo durante o Modo Travessura:
+    - Não aplicar dano, tropeço leve, perda de combo ou `GameOver`;
+    - Destruir/desativar o obstáculo imediatamente, emitir o evento `ObjectDestroyed` (contabilizando para pontos, combos, missões e conquistas), gerar partículas/estilhaços proporcionais ao tamanho do objeto e manter o cachorro correndo continuamente sem travar nem ser empurrado de faixa.
+- **Obstáculos dinâmicos e rotas:**
+  - Implementar os obstáculos dinâmicos essenciais do documento (poça de lama, aspersores de água com aviso prévio, bolas atravessando a pista e portões temporizados) e as rotas de risco/recompensa (segura, elevada, arriscada) + eventos leves (*Festival de Biscoitos*, *Dia de Mudança*).
+
+---
+
+### C. Passo 6 — Cutscene, Onboarding, Nova Tipografia, Tela Inicial Full-Screen e Fluxo de Menus
+
+#### 1. Troca de Fonte e Alta Legibilidade (Linux + Windows)
+- **Substituir a tipografia atual** (`glutBitmapCharacter` de difícil leitura) por uma renderização de texto nítida, moderna e proporcional à janela.
+- Implementar **renderização TrueType rasterizada em atlas de textura OpenGL 1.1** (ex.: via `stb_truetype` header-only em `third_party/` ou `src/ui/`), carregando uma fonte `.ttf` limpa e legível incluída em `assets/fonts/` (ex.: DejaVu Sans / Liberation Sans / Open Sans livre) com fallback multiplataforma (`/usr/share/fonts/truetype/...` no Linux e `C:/Windows/Fonts/segoeui.ttf` ou `arial.ttf` no Windows) e fallback seguro em modo *headless* sem contexto GL.
+- Garantir hierarquia clara de tamanhos (títulos, subtítulos, corpo, botões, badges), espaçamento adequado, sombra/contorno sutil sobre o 3D e centralização precisa baseada nas métricas reais dos glifos.
+
+#### 2. Tela Inicial Completa (Full-Screen) e Páginas Próprias
+- **Substituir o pop-up/modal da tela inicial** por uma composição de **tela cheia (full-screen)**:
+  - Renderizar o cenário 3D vivo ao fundo (câmera orbital/panorâmica suave mostrando o bairro, o cachorro e a tutora em cena) e distribuir a UI limpa diretamente sobre o viewport inteiro (`1280×720` e redimensionável), sem caixa de diálogo centralizada com aparência de pop-up.
+  - Exibir o título **Pega Totó!** em destaque no topo/lateral com identidade visual forte.
+- **Menu principal limpo (sem seleção de modo na tela inicial):**
+  - **Remover completamente** os cartões/botões de escolha de modo (`Modo Fuga` / `Modo Resgate`) da tela inicial.
+  - Exibir na tela inicial apenas as opções principais:
+    1. **Jogar** (botão primário em destaque)
+    2. **Personagens** (abre a página dedicada de escolha do cachorro e da tutora)
+    3. **Instruções** (abre página própria full-screen)
+    4. **Recordes** (abre página própria full-screen)
+    5. **Conquistas** (abre página própria full-screen)
+    6. **Sair** (visualmente distinto das demais opções: separado por espaçamento/divisor ou posicionado no canto inferior, com estilo neutro/secundário discreto para não competir com os botões de jogo).
+- **Páginas dedicadas em tela cheia:**
+  - **Instruções** (com ilustrações/ícones didáticos em abas + botão *Rever Guia Lento*), **Recordes** e **Conquistas** devem abrir como **páginas próprias full-screen** (nunca pop-ups estreitos sobre o menu), cada uma com cabeçalho próprio, layout espaçado e botão `< Voltar` (além de `ESC` e clique direito).
+
+#### 3. Fluxo de Escolha de Modo Apenas ao Clicar em "Jogar"
+- Ao clicar em **Jogar** na tela inicial, abrir a página dedicada **Seleção de Modo (`ModeSelect`)**, mostrando os dois modos (**Modo Fuga** e **Modo Resgate**), seus objetivos e controles principais, além do botão `< Voltar` para a tela inicial.
+- Ao escolher um modo em `ModeSelect`, iniciar a partida diretamente (cutscene da borboleta → onboarding/corrida) usando o cachorro e a tutora já selecionados, **sem pedir escolha de personagem no início de cada partida**.
+
+#### 4. Página Dedicada de Escolha do Cachorro e da Tutora (Persistente na Sessão)
+- Criar a página dedicada full-screen **`CharacterSelect`**, acessada pelo botão **Personagens** no menu principal (e opcionalmente por um botão discreto na tela `ModeSelect`, nunca como etapa obrigatória antes de jogar).
+- Nessa página:
+  - Permitir escolher tanto o **Cachorro** (`DogCatalog`) quanto a **Tutora** (`OwnerCatalog`) lado a lado em dois painéis simultâneos, com preview 3D animado/rotativo de ambos na tela e controles `<` / `>` independentes para cada um.
+  - Mostrar nome, estilo/aparência e confirmação visual da dupla selecionada, com botão **Confirmar / Voltar**.
+  - Manter a dupla escolhida ativa durante toda a sessão (em ambos os modos e ao reiniciar com `Jogar Novamente` ou `R`).
+
+#### 5. Cutscene, Onboarding e HUD
+- Concluir a cutscene inicial da borboleta (~5 s, 4 etapas, pulável), o onboarding mais lento na primeira vez de cada modo (pulável com `Tab` ou clique), o destaque visual das zonas clicáveis/interativas e o HUD enxuto mantendo os modelos 3D originais intactos.
+
+### 6. Botão/Rótulo de Pular (`Pular >>`) e Imunidade + Ritmo Lento no Guia Inicial (Onboarding)
+- **Rótulo de pular em toda a interface (cutscene e guia inicial):**
+  - Substituir qualquer ocorrência de `Pular [Espaço]` (ou `[TAB] Pular` na dica de pular) por **`Pular >>`**, mantendo o atalho de teclado/clique funcionando de forma clara e consistente na cutscene inicial e no guia inicial.
+- **Proteção contra morte e ritmo lento contínuo até completar o guia inicial:**
+  - Enquanto o **guia inicial (onboarding)** estiver ativo (e ainda não tiver sido concluído ou pulado pelo jogador):
+    - **Impedir a morte do jogador:** colisões com obstáculos, quedas/falhas ou aproximação da tutora/fuga não devem causar `GameOver` nem perda de vida/derrota durante o guia inicial; aplicar apenas feedback suave/resolução segura para que o jogador possa aprender sem frustração.
+    - **Manter o modo lento ativo até a conclusão:** o ritmo reduzido do guia inicial (`0,72×` ou o fator lento configurado) deve permanecer ativo **enquanto o guia não for concluído** (independentemente de temporizadores curtos fixos), só iniciando a transição gradual de volta à velocidade normal (`1,0×`) **após** o jogador concluir todas as etapas do guia inicial (ou acionar `Pular >>`).
+
+### 7. Cor Diferenciada para o Botão "Pular >>" na Cutscene Inicial
+- Na **cutscene inicial** (da borboleta)[cite: 1, 2], o botão/controle **`Pular >>`** deve ter **cor própria e destacada** em relação aos demais elementos/botões da interface (por exemplo, preenchimento e borda contrastantes com destaque no estado *hover*/foco e texto de alta legibilidade), facilitando a identificação imediata pelo jogador sem competir com a leitura da cena.
+
+---
+
+### D. Passo 7 — Testes Automatizados, Documentação e Capturas no Ubuntu
+- Atualizar e expandir os testes *headless* (`tests/`) cobrindo:
+  1. Novo fluxo de estados (`Main` → `ModeSelect` → `Playing` direto, acesso dedicado a `CharacterSelect`, `Instructions`, `Records` e `Achievements`, e persistência da seleção de cachorro e tutora entre partidas);
+  2. Destruição de **todos** os tipos de obstáculos (incluindo muros altos `HIGH_WALL` e veículos `PARKED_TRUCK`/`PARKED_VAN`) durante o **Modo Travessura** sem dano nem perda de combo;
+  3. Obstáculos dinâmicos, rotas e sistema de métricas/renderização de texto em modo *headless*.
+- Validar compilação limpa sem warnings no Linux (`make clean && make -j$(nproc) all release test`) e garantir que as regras Windows do `Makefile` estejam sintaticamente corretas.
+- Regenerar as capturas em `docs/screenshots/` com `DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots` (incluindo a nova tela inicial full-screen, seleção de modo, página de personagens cachorro+tutora, instruções, recordes e conquistas) e atualizar o `README.md`.

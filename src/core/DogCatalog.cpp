@@ -9,19 +9,19 @@ DogAppearance DogCatalog::makePoodleAppearance() {
   DogAppearance poodle;
   poodle.breed = DogBreed::Poodle;
   poodle.id = "poodle";
-  poodle.displayName = "Toto";
+  poodle.displayName = "Bela";
   poodle.breedName = "Poodle";
-  poodle.description = "Pelagem fofa e encaracolada, agil e brincalhao.";
+  poodle.description = "Pelagem fofa e encaracolada, agil e brincalhona.";
   poodle.available = true;
-  poodle.modelPath = "assets/models/poodle.obj";
-  poodle.materialPath = "assets/models/poodle.mtl";
-  poodle.texturePath = "";
+  poodle.modelPath = "assets/models/characters/poodle/poodle_complete.obj";
+  poodle.materialPath = "assets/models/characters/poodle/poodle_complete.mtl";
+  poodle.texturePath = "assets/models/characters/poodle/textures/fur_primary_diffuse.bmp";
   poodle.modelScale = Vec3(1.0f, 1.0f, 1.0f);
   poodle.modelRotationDeg = Vec3(0.0f, 0.0f, 0.0f);
   poodle.primaryColor = Vec3(0.95f, 0.90f, 0.80f);
   poodle.secondaryColor = Vec3(0.86f, 0.77f, 0.64f);
   poodle.accentColor = Vec3(0.98f, 0.95f, 0.89f);
-  poodle.collarColor = Vec3(0.14f, 0.78f, 0.80f);
+  poodle.collarColor = Vec3(0.92f, 0.36f, 0.62f);
   return poodle;
 }
 
@@ -33,9 +33,9 @@ DogAppearance DogCatalog::makeCorgiAppearance() {
   corgi.breedName = "Corgi";
   corgi.description = "Baixinho, energetico e cheio de carisma.";
   corgi.available = true;
-  corgi.modelPath = "assets/models/corgi.obj";
-  corgi.materialPath = "assets/models/corgi.mtl";
-  corgi.texturePath = "";
+  corgi.modelPath = "assets/models/characters/corgi/corgi_complete.obj";
+  corgi.materialPath = "assets/models/characters/corgi/corgi_complete.mtl";
+  corgi.texturePath = "assets/models/characters/corgi/textures/coat_diffuse.bmp";
   corgi.modelScale = Vec3(1.0f, 1.0f, 1.0f);
   corgi.modelRotationDeg = Vec3(0.0f, 0.0f, 0.0f);
   corgi.primaryColor = Vec3(0.88f, 0.56f, 0.24f);
@@ -53,9 +53,9 @@ DogAppearance DogCatalog::makeHuskyAppearance() {
   husky.breedName = "Husky";
   husky.description = "Corredor veloz de pelagem dupla e olhar atento.";
   husky.available = true;
-  husky.modelPath = "assets/models/husky.obj";
-  husky.materialPath = "assets/models/husky.mtl";
-  husky.texturePath = "";
+  husky.modelPath = "assets/models/characters/husky/husky_complete.obj";
+  husky.materialPath = "assets/models/characters/husky/husky_complete.mtl";
+  husky.texturePath = "assets/models/characters/husky/textures/coat_diffuse.bmp";
   husky.modelScale = Vec3(1.0f, 1.0f, 1.0f);
   husky.modelRotationDeg = Vec3(0.0f, 0.0f, 0.0f);
   husky.primaryColor = Vec3(0.46f, 0.50f, 0.56f);
@@ -73,9 +73,9 @@ DogAppearance DogCatalog::makeBeagleAppearance() {
   beagle.breedName = "Beagle";
   beagle.description = "Farejadora curiosa que adora biscoitos.";
   beagle.available = true;
-  beagle.modelPath = "assets/models/beagle.obj";
-  beagle.materialPath = "assets/models/beagle.mtl";
-  beagle.texturePath = "";
+  beagle.modelPath = "assets/models/characters/beagle/beagle_complete.obj";
+  beagle.materialPath = "assets/models/characters/beagle/beagle_complete.mtl";
+  beagle.texturePath = "assets/models/characters/beagle/textures/coat_diffuse.bmp";
   beagle.modelScale = Vec3(1.0f, 1.0f, 1.0f);
   beagle.modelRotationDeg = Vec3(0.0f, 0.0f, 0.0f);
   beagle.primaryColor = Vec3(0.78f, 0.50f, 0.26f);

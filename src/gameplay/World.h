@@ -22,6 +22,11 @@ struct HouseProp {
     int roofColorIndex;
     int modelVariant;
     bool hasChimney;
+    float yardSetback;
+    bool hasDriveway;
+    float drivewayLocalZ;
+    float walkwayLocalZ;
+    int fenceStyle; // 0 = cerca branca quente, 1 = madeira cedro, 2 = sebe viva aparada
 
     HouseProp()
         : localZ(0.0f),
@@ -32,7 +37,44 @@ struct HouseProp {
           wallColorIndex(0),
           roofColorIndex(0),
           modelVariant(0),
-          hasChimney(false) {}
+          hasChimney(false),
+          yardSetback(2.45f),
+          hasDriveway(false),
+          drivewayLocalZ(0.0f),
+          walkwayLocalZ(0.0f),
+          fenceStyle(0) {}
+};
+
+struct BushProp {
+    float localZ;
+    float offsetFromSidewalk;
+    float radius;
+    int colorIndex;
+    bool hasFlowers;
+
+    BushProp()
+        : localZ(0.0f),
+          offsetFromSidewalk(1.1f),
+          radius(0.55f),
+          colorIndex(0),
+          hasFlowers(false) {}
+};
+
+// Mobiliario urbano e itens de jardim 3D (0=Bench, 1=MailboxTall, 2=MailboxPost, 3=StreetSign,
+// 4=CafeTable, 5=Lawnmower, 6=Crate, 7=Barrel; puramente decorativos fora da pista)
+struct SceneryPropPlacement {
+    int kind;
+    float localZ;
+    float offsetFromRoadEdge;
+    float yawDeg;
+    bool active;
+
+    SceneryPropPlacement()
+        : kind(0),
+          localZ(0.0f),
+          offsetFromRoadEdge(2.0f),
+          yawDeg(0.0f),
+          active(false) {}
 };
 
 struct TreeProp {
@@ -64,6 +106,11 @@ struct Obstacle {
     bool hitTriggered;       // Deduplicacao para o jogador
     bool ownerHitTriggered;  // Deduplicacao independente para a OwnerAI
     bool dogAiHitTriggered;  // Deduplicacao independente para a DogAI
+    bool destructible;
+    bool destroyed;
+    bool hasHiddenBiscuit;
+    bool clearedTriggered;
+    float destroyAnimTimer;
 
     Obstacle()
         : id(0),
@@ -74,7 +121,12 @@ struct Obstacle {
           bounds(),
           hitTriggered(false),
           ownerHitTriggered(false),
-          dogAiHitTriggered(false) {}
+          dogAiHitTriggered(false),
+          destructible(false),
+          destroyed(false),
+          hasHiddenBiscuit(false),
+          clearedTriggered(false),
+          destroyAnimTimer(0.0f) {}
 };
 
 struct Biscuit {
@@ -83,13 +135,69 @@ struct Biscuit {
     Vec3 position;
     AABB bounds;
     bool collected;
+    bool beingPulled;
 
     Biscuit()
         : id(0),
           lane(0),
           position(0.0f, 0.35f, 0.0f),
           bounds(),
+          collected(false),
+          beingPulled(false) {}
+};
+
+struct PowerUpItem {
+    std::uint64_t id;
+    PowerUpType type;
+    int lane;
+    Vec3 position;
+    AABB bounds;
+    bool collected;
+
+    PowerUpItem()
+        : id(0),
+          type(PowerUpType::ProtectiveCollar),
+          lane(0),
+          position(0.0f, 0.48f, 0.0f),
+          bounds(),
           collected(false) {}
+};
+
+struct DynamicProp {
+    std::uint64_t id;
+    DynamicPropType type;
+    int lane;
+    Vec3 position;
+    Vec3 basePosition;
+    AABB bounds;
+    float phaseTimer;
+    float cycleOffset;
+    float spinDegrees;
+    float openness; // 1.0 = aberto/inativo, 0.0 = fechado/ativo
+    bool activeHazard;
+    bool destructible;
+    bool destroyed;
+    bool hasHiddenBiscuit;
+    bool hitTriggered;
+    bool clearedTriggered;
+
+    DynamicProp()
+        : id(0),
+          type(DynamicPropType::LeafPile),
+          lane(0),
+          position(0.0f, 0.0f, 0.0f),
+          basePosition(0.0f, 0.0f, 0.0f),
+          bounds(),
+          phaseTimer(0.0f),
+          cycleOffset(0.0f),
+          spinDegrees(0.0f),
+          openness(1.0f),
+          activeHazard(false),
+          destructible(false),
+          destroyed(false),
+          hasHiddenBiscuit(false),
+          hitTriggered(false),
+          clearedTriggered(false) {}
 };
 
 // Trampolim interativo da Fase 3.4 (diferencia superficie elastica ativa, estrutura de suporte
@@ -163,19 +271,31 @@ struct Segment {
     HouseProp rightHouse;
     std::array<TreeProp, 2> leftTrees;
     std::array<TreeProp, 2> rightTrees;
+    std::array<BushProp, 3> leftBushes;
+    std::array<BushProp, 3> rightBushes;
+    SceneryPropPlacement leftSidewalkProp;
+    SceneryPropPlacement rightSidewalkProp;
+    SceneryPropPlacement leftYardProp;
+    SceneryPropPlacement rightYardProp;
     bool hasFenceLeft;
     bool hasFenceRight;
     bool hasLampLeft;
     bool hasLampRight;
+    bool hasCrosswalk;
+    bool hasStormDrainLeft;
+    bool hasStormDrainRight;
 
     // Conteudo jogavel reutilizado no pool do segmento (sem crescimento ilimitado)
     bool hasGameplayRows;
     VerticalPatternType verticalPattern;
+    SegmentRouteProfile routeProfile;
     std::array<int, config::kObstacleRowsPerSegment> rowSafeLanes;
     std::vector<Obstacle> obstacles;
     std::vector<Biscuit> biscuits;
     std::vector<WalkableSurface> surfaces;
     std::vector<Trampoline> trampolines;
+    std::vector<PowerUpItem> powerUps;
+    std::vector<DynamicProp> dynamicProps;
 
     Segment()
         : id(0),
@@ -185,17 +305,29 @@ struct Segment {
           rightHouse(),
           leftTrees(),
           rightTrees(),
+          leftBushes(),
+          rightBushes(),
+          leftSidewalkProp(),
+          rightSidewalkProp(),
+          leftYardProp(),
+          rightYardProp(),
           hasFenceLeft(true),
           hasFenceRight(true),
           hasLampLeft(false),
           hasLampRight(false),
+          hasCrosswalk(false),
+          hasStormDrainLeft(false),
+          hasStormDrainRight(false),
           hasGameplayRows(false),
           verticalPattern(VerticalPatternType::Conventional),
+          routeProfile(SegmentRouteProfile::Safe),
           rowSafeLanes(),
           obstacles(),
           biscuits(),
           surfaces(),
-          trampolines() {
+          trampolines(),
+          powerUps(),
+          dynamicProps() {
         rowSafeLanes.fill(0);
     }
 
@@ -270,9 +402,15 @@ public:
         float customHeight = -1.0f,
         float customThickness = -1.0f
     );
+    bool addManualPowerUp(const PowerUpItem& powerUp);
+    bool addManualDynamicProp(const DynamicProp& prop);
 
-    // Avanca animacoes visuais de compressao/retorno dos trampolins ativos em passo fixo (pausa limpa)
+    // Avanca animacoes visuais de compressao/retorno dos trampolins e obstaculos dinamicos em passo fixo
     void updateTrampolineAnimations(float dt);
+    void updateDynamicProps(float dt);
+
+    void setActiveWorldEvent(WorldEventType eventType) { activeWorldEvent_ = eventType; }
+    WorldEventType activeWorldEvent() const { return activeWorldEvent_; }
 
     // Ativa ou desativa os percursos deterministicos de depuracao (F4 = Fase 3.3, F5 = Fase 3.4)
     // sem substituir a geracao procedural padrao.
@@ -320,6 +458,22 @@ public:
         int lane,
         float worldY,
         float worldZ
+    );
+
+    static PowerUpItem createCanonicalPowerUp(
+        std::uint64_t id,
+        PowerUpType type,
+        int lane,
+        float worldY,
+        float worldZ
+    );
+
+    static DynamicProp createCanonicalDynamicProp(
+        std::uint64_t id,
+        DynamicPropType type,
+        int lane,
+        float worldZ,
+        float cycleOffset = 0.0f
     );
 
     static Trampoline createCanonicalTrampoline(
@@ -472,6 +626,8 @@ private:
     bool trampolineDebugCourseEnabled_;
     int debugCourseStage_;
     int segmentsUntilNextHighWall_;
+    int segmentsUntilNextPowerUp_;
+    WorldEventType activeWorldEvent_;
     PendingVerticalContinuation pendingVertical_;
 };
 

@@ -45,19 +45,19 @@ struct DogAppearance {
     DogAppearance()
         : breed(DogBreed::Poodle),
           id("poodle"),
-          displayName("Toto"),
+          displayName("Bela"),
           breedName("Poodle"),
-          description("Pelagem fofa e encaracolada, agil e brincalhao."),
+          description("Pelagem fofa e encaracolada, agil e brincalhona."),
           available(true),
-          modelPath("assets/models/poodle.obj"),
-          materialPath("assets/models/poodle.mtl"),
-          texturePath(""),
+          modelPath("assets/models/characters/poodle/poodle_complete.obj"),
+          materialPath("assets/models/characters/poodle/poodle_complete.mtl"),
+          texturePath("assets/models/characters/poodle/textures/fur_primary_diffuse.bmp"),
           modelScale(1.0f, 1.0f, 1.0f),
           modelRotationDeg(0.0f, 0.0f, 0.0f),
           primaryColor(0.95f, 0.90f, 0.80f),
           secondaryColor(0.86f, 0.77f, 0.64f),
           accentColor(0.98f, 0.95f, 0.89f),
-          collarColor(0.14f, 0.78f, 0.80f) {}
+          collarColor(0.92f, 0.36f, 0.62f) {}
 
     std::string fullLabel() const {
         return breedName.empty() ? displayName : (displayName + " (" + breedName + ")");

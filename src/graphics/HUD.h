@@ -24,7 +24,15 @@ enum class HudHitAction {
     MainPlay,
     MainInstructions,
     MainRecords,
+    MainAchievements,
     MainExit,
+    MainQuickEscape,
+    MainQuickRescue,
+    InstrTab0,
+    InstrTab1,
+    InstrTab2,
+    InstrReplayTutorial,
+    IntroSkip,
     ModeEscape,
     ModeRescue,
     DogPrev,
@@ -33,6 +41,13 @@ enum class HudHitAction {
     OwnerNext,
     DogConfirm,
     MenuBack,
+    PlayPause,
+    PlayEscapeMischief,
+    PlayRescueTreat,
+    PlayRescueToy,
+    PlayRescueCall,
+    PlayRescueCapture,
+    PlaySkipOnboarding,
     PauseResume,
     PauseRestart,
     PauseMenu,
@@ -44,8 +59,9 @@ class HUD {
 public:
     HUD();
 
-    // Renderiza Menu (com selecao de modos, selecao de cachorro e recordes), HUD especifico
-    // do Modo Fuga ou Modo Resgate, Pausa, Game Over, Victory e painel tecnico (F3) em 2D.
+    // Renderiza Menu (principal, selecao de modos/personagens, instrucoes por abas,
+    // recordes e conquistas), IntroCutscene, HUD minimalista de partida, Pausa,
+    // Fim de Jogo, Vitoria e painel tecnico (F3) em 2D.
     void render(
         const DebugHudSnapshot& snapshot,
         int viewportWidth,
@@ -82,30 +98,61 @@ public:
     );
 
 private:
-    void drawMenuScreen(
+    static void drawMenuScreen(
         const DebugHudSnapshot& snapshot,
         int width,
         int height,
         HudHitAction hoveredAction
-    ) const;
-    void drawIntroCutsceneOverlay(const DebugHudSnapshot& snapshot, int width, int height) const;
-    void drawEscapeGameplayOverlay(const DebugHudSnapshot& snapshot, int width, int height) const;
-    void drawRescueGameplayOverlay(const DebugHudSnapshot& snapshot, int width, int height) const;
-    void drawVulnerabilityAndPursuitWidget(const DebugHudSnapshot& snapshot, int width, int height) const;
-    void drawDebugPanel(const DebugHudSnapshot& snapshot, int width, int height) const;
-    void drawPauseBanner(int width, int height, HudHitAction hoveredAction) const;
-    void drawGameOverScreen(
+    );
+    static void drawIntroCutsceneOverlay(
         const DebugHudSnapshot& snapshot,
         int width,
         int height,
         HudHitAction hoveredAction
-    ) const;
-    void drawVictoryScreen(
+    );
+    static void drawEscapeGameplayOverlay(
         const DebugHudSnapshot& snapshot,
         int width,
         int height,
         HudHitAction hoveredAction
-    ) const;
+    );
+    static void drawRescueGameplayOverlay(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
+    static void drawOnboardingOverlay(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
+    static void drawVulnerabilityAndPursuitWidget(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
+    static void drawDebugPanel(const DebugHudSnapshot& snapshot, int width, int height);
+    static void drawPauseBanner(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
+    static void drawGameOverScreen(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
+    static void drawVictoryScreen(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
 
     static void drawPawIcon(float cx, float cy, float size, bool active);
     static void drawFilledRect(float x0, float y0, float x1, float y1, float r, float g, float b, float a);

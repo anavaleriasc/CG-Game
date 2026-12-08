@@ -66,12 +66,13 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_TRUE(byBreed != nullptr);
     PAW_EXPECT_TRUE(byId != nullptr);
     PAW_EXPECT_TRUE(byBreed == byId);
-    PAW_EXPECT_EQ(byBreed->displayName, std::string("Toto"));
+    PAW_EXPECT_EQ(byBreed->displayName, std::string("Bela"));
     PAW_EXPECT_EQ(byBreed->breedName, std::string("Poodle"));
-    PAW_EXPECT_EQ(byBreed->fullLabel(), std::string("Toto (Poodle)"));
+    PAW_EXPECT_EQ(byBreed->fullLabel(), std::string("Bela (Poodle)"));
     PAW_EXPECT_FALSE(byBreed->description.empty());
     PAW_EXPECT_TRUE(byBreed->available);
-    PAW_EXPECT_EQ(byBreed->modelPath, std::string("assets/models/poodle.obj"));
+    PAW_EXPECT_EQ(byBreed->modelPath, std::string("assets/models/characters/poodle/poodle_complete.obj"));
+    PAW_EXPECT_EQ(byBreed->materialPath, std::string("assets/models/characters/poodle/poodle_complete.mtl"));
     PAW_EXPECT_NEAR(byBreed->modelScale.x, 1.0f, 1e-5f);
     PAW_EXPECT_NEAR(byBreed->modelScale.y, 1.0f, 1e-5f);
     PAW_EXPECT_NEAR(byBreed->modelScale.z, 1.0f, 1e-5f);
@@ -82,6 +83,9 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_EQ(entries[1]->breed, paw::DogBreed::Corgi);
     PAW_EXPECT_EQ(entries[2]->breed, paw::DogBreed::Husky);
     PAW_EXPECT_EQ(entries[3]->breed, paw::DogBreed::Beagle);
+    PAW_EXPECT_EQ(entries[1]->modelPath, std::string("assets/models/characters/corgi/corgi_complete.obj"));
+    PAW_EXPECT_EQ(entries[2]->modelPath, std::string("assets/models/characters/husky/husky_complete.obj"));
+    PAW_EXPECT_EQ(entries[3]->modelPath, std::string("assets/models/characters/beagle/beagle_complete.obj"));
     PAW_EXPECT_TRUE(entries[0]->displayName != entries[1]->displayName);
     PAW_EXPECT_TRUE(entries[1]->displayName != entries[2]->displayName);
     PAW_EXPECT_TRUE(entries[2]->displayName != entries[3]->displayName);
@@ -208,7 +212,7 @@ PAW_TEST(Phase32_SelectionFlowEscapeConfirmCancelAndReset) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Menu);
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
     PAW_EXPECT_EQ(game.selectedDogBreed(), paw::DogBreed::Poodle);
-    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Toto"));
+    PAW_EXPECT_EQ(game.selectedDogAppearance().displayName, std::string("Bela"));
     PAW_EXPECT_EQ(game.selectedDogAppearance().breedName, std::string("Poodle"));
     PAW_EXPECT_EQ(game.dogCatalog().selectableCount(), static_cast<std::size_t>(4));
 
@@ -548,9 +552,12 @@ PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
 
-    // Indices invalidos ou fora da tela nao alteram estado
+    // Indices invalidos ou fora da tela nao alteram estado (5 opcoes: 0..4)
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(4));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_FALSE(game.setMenuSelectedOption(-1));
-    PAW_EXPECT_FALSE(game.setMenuSelectedOption(4));
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(5));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
     PAW_EXPECT_FALSE(game.setModeSelectedOption(1));
     PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
@@ -595,21 +602,23 @@ PAW_TEST(Phase33_Menu2DNavigationVerticalPlayAndHorizontalSecondary) {
     game.menuMoveVertical(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
 
-    // Direita/esquerda ciclam apenas entre Instrucoes (1), Recordes (2) e Sair (3)
+    // Direita/esquerda ciclam apenas entre Instrucoes (1), Recordes (2), Conquistas (3) e Sair (4)
     game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 2);
     game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
     game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
+    game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
     game.menuMoveHorizontal(-1);
-    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
 
-    // Seta para cima volta exclusivamente para JOGAR (0) e baixo retorna para a ultima secundaria (3)
+    // Seta para cima volta exclusivamente para JOGAR (0) e baixo retorna para a ultima secundaria (4)
     game.menuMoveVertical(-1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
     game.menuMoveVertical(1);
-    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
 
     // Em ModeSelect (cards lado a lado), esquerda/direita alternam entre 0 e 1
     game.openMenuScreen(paw::MenuScreen::ModeSelect);

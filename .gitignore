@@ -18,6 +18,7 @@ obj/
 data/
 highscore.dat
 rescue_record.dat
+achievements.dat
 backup_phase3_mvp/
 backup_phase3_1/
 backup_phase3_2/
@@ -29,6 +30,8 @@ backup_phase3_3/
 *.bak
 *.swp
 *~
+__pycache__/
+*.pyc
 
 # IDEs e editores
 .vscode/
@@ -47,5 +50,5 @@ Desktop.ini
 .DS_Store
 
 # Nota: modelos 3D Wavefront usam extensão .obj dentro de assets/models/
-!assets/**/*.obj
-!tests/**/*.obj
+# !assets/**/*.obj
+# !tests/**/*.obj

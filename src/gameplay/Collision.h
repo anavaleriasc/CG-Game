@@ -13,6 +13,11 @@ namespace paw {
 struct ObstacleCollisionEvent {
     std::uint64_t obstacleId;
     ObstacleType type;
+    ObstacleVisualStyle visualStyle;
+    int lane;
+    bool destructible;
+    bool hasHiddenBiscuit;
+    bool fromDynamicProp;
     CollisionSeverity severity;
     ContactType contactType;
     AABB obstacleBounds;
@@ -21,15 +26,30 @@ struct ObstacleCollisionEvent {
     ObstacleCollisionEvent()
         : obstacleId(0),
           type(ObstacleType::LowJumpable),
+          visualStyle(ObstacleVisualStyle::Cone),
+          lane(0),
+          destructible(false),
+          hasHiddenBiscuit(false),
+          fromDynamicProp(false),
           severity(CollisionSeverity::Minor),
           contactType(ContactType::ConventionalObstacle),
           obstacleBounds(),
           timeOfImpact(0.0f) {}
 };
 
+struct CollectedPowerUpEvent {
+    std::uint64_t id;
+    PowerUpType type;
+    Vec3 position;
+
+    CollectedPowerUpEvent()
+        : id(0u), type(PowerUpType::ProtectiveCollar), position(0.0f, 0.0f, 0.0f) {}
+};
+
 struct CollisionFrameResult {
     std::vector<ObstacleCollisionEvent> enteredObstacles;
     std::vector<std::uint64_t> exitedObstacleIds;
+    std::vector<CollectedPowerUpEvent> collectedPowerUps;
     int activeOverlapCount;
     int biscuitsCollected;
     bool ceilingBlocked;
@@ -40,10 +60,18 @@ struct CollisionFrameResult {
     int lateralBounceDirection;
     float lateralBounceWallX;
     ContactType lastContactType;
+    bool hitMudPuddle;
+    Vec3 mudPuddlePos;
+    bool hitWaterSprinkler;
+    Vec3 waterSprinklerPos;
+    int leafPilesScattered;
+    int leafHiddenBiscuits;
+    Vec3 lastLeafPilePos;
 
     CollisionFrameResult()
         : enteredObstacles(),
           exitedObstacleIds(),
+          collectedPowerUps(),
           activeOverlapCount(0),
           biscuitsCollected(0),
           ceilingBlocked(false),
@@ -53,11 +81,19 @@ struct CollisionFrameResult {
           lateralBounceLane(0),
           lateralBounceDirection(0),
           lateralBounceWallX(0.0f),
-          lastContactType(ContactType::None) {}
+          lastContactType(ContactType::None),
+          hitMudPuddle(false),
+          mudPuddlePos(0.0f, 0.0f, 0.0f),
+          hitWaterSprinkler(false),
+          waterSprinklerPos(0.0f, 0.0f, 0.0f),
+          leafPilesScattered(0),
+          leafHiddenBiscuits(0),
+          lastLeafPilePos(0.0f, 0.0f, 0.0f) {}
 
     void clear() {
         enteredObstacles.clear();
         exitedObstacleIds.clear();
+        collectedPowerUps.clear();
         activeOverlapCount = 0;
         biscuitsCollected = 0;
         ceilingBlocked = false;
@@ -68,6 +104,13 @@ struct CollisionFrameResult {
         lateralBounceDirection = 0;
         lateralBounceWallX = 0.0f;
         lastContactType = ContactType::None;
+        hitMudPuddle = false;
+        mudPuddlePos = Vec3(0.0f, 0.0f, 0.0f);
+        hitWaterSprinkler = false;
+        waterSprinklerPos = Vec3(0.0f, 0.0f, 0.0f);
+        leafPilesScattered = 0;
+        leafHiddenBiscuits = 0;
+        lastLeafPilePos = Vec3(0.0f, 0.0f, 0.0f);
     }
 };
 

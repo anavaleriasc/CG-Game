@@ -240,6 +240,9 @@ inline void evaluateLanesWithinHorizon(
 
         for (std::size_t o = 0; o < seg.obstacles.size(); ++o) {
             const Obstacle& obs = seg.obstacles[o];
+            if (obs.destroyed) {
+                continue;
+            }
 
             if (obs.bounds.max.z < scanMinZ || obs.bounds.min.z > scanMaxZ) {
                 continue;
@@ -293,6 +296,37 @@ inline void evaluateLanesWithinHorizon(
                             info.narrowGateDistance = clampedDist;
                         }
                     }
+                }
+            }
+        }
+
+        for (std::size_t d = 0; d < seg.dynamicProps.size(); ++d) {
+            const DynamicProp& prop = seg.dynamicProps[d];
+            if (prop.destroyed || !prop.activeHazard) {
+                continue;
+            }
+            if (prop.type != DynamicPropType::TimedGate && prop.type != DynamicPropType::RollingBall) {
+                continue;
+            }
+            if (prop.bounds.max.z < scanMinZ || prop.bounds.min.z > scanMaxZ) {
+                continue;
+            }
+            const float distAhead = frontZ - prop.bounds.max.z;
+            const float clampedDist = (distAhead > 0.0f) ? distAhead : 0.0f;
+            for (int lane = config::kMinLaneIndex; lane <= config::kMaxLaneIndex; ++lane) {
+                const float lx = config::laneToWorldX(lane);
+                if (prop.bounds.max.x < lx - halfWidth || prop.bounds.min.x > lx + halfWidth) {
+                    continue;
+                }
+                LaneObstacleAssessment& info =
+                    outAssessments[static_cast<std::size_t>(laneToArrayIndex(lane))];
+                if (!info.blocked || clampedDist < info.clearanceDistance) {
+                    info.blocked = true;
+                    info.clearanceDistance = clampedDist;
+                    info.nearestObstacleId = prop.id;
+                    info.nearestObstacleType = (prop.type == DynamicPropType::TimedGate)
+                        ? ObstacleType::HighBlocking
+                        : ObstacleType::LowJumpable;
                 }
             }
         }

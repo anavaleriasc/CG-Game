@@ -571,4 +571,270 @@ void mergeOverlappingObjMeshes(
     pack.meshes.swap(merged);
 }
 
+namespace {
+
+std::string directoryOfPath(const std::string& path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    if (slash == std::string::npos) {
+        return std::string();
+    }
+    return path.substr(0u, slash + 1u);
+}
+
+std::string trimWhitespace(const char* str) {
+    if (str == nullptr) {
+        return std::string();
+    }
+    while (*str == ' ' || *str == '\t') {
+        ++str;
+    }
+    std::string result(str);
+    while (!result.empty() && (result.back() == ' ' || result.back() == '\t' || result.back() == '\r' || result.back() == '\n')) {
+        result.pop_back();
+    }
+    return result;
+}
+
+} // namespace
+
+bool loadMtlLibrary(
+    const std::string& mtlPath,
+    std::vector<MtlMaterial>& outMaterials,
+    std::string* outError
+) {
+    outMaterials.clear();
+
+    std::ifstream file(mtlPath.c_str(), std::ios::in);
+    if (!file.is_open()) {
+        if (outError != nullptr) {
+            *outError = "Nao foi possivel abrir o arquivo MTL: " + mtlPath;
+        }
+        return false;
+    }
+
+    MtlMaterial current;
+    bool hasCurrent = false;
+
+    std::string line;
+    while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const char* p = line.c_str();
+        while (*p == ' ' || *p == '\t') {
+            ++p;
+        }
+        if (*p == '\0' || *p == '#') {
+            continue;
+        }
+
+        if (std::strncmp(p, "newmtl", 6u) == 0 && (p[6] == ' ' || p[6] == '\t')) {
+            if (hasCurrent) {
+                outMaterials.push_back(current);
+            }
+            current = MtlMaterial();
+            current.name = trimWhitespace(p + 6);
+            hasCurrent = !current.name.empty();
+        } else if (hasCurrent && p[0] == 'K' && p[1] == 'd' && (p[2] == ' ' || p[2] == '\t')) {
+            char* e1 = nullptr;
+            char* e2 = nullptr;
+            char* e3 = nullptr;
+            const float r = std::strtof(p + 3, &e1);
+            const float g = std::strtof(e1, &e2);
+            const float b = std::strtof(e2, &e3);
+            if (e3 != e2 && isFiniteFloat(r) && isFiniteFloat(g) && isFiniteFloat(b)) {
+                current.diffuse = Vec3(clamp(r, 0.0f, 1.0f), clamp(g, 0.0f, 1.0f), clamp(b, 0.0f, 1.0f));
+                current.hasDiffuse = true;
+            }
+        } else if (hasCurrent && p[0] == 'K' && p[1] == 's' && (p[2] == ' ' || p[2] == '\t')) {
+            char* e1 = nullptr;
+            char* e2 = nullptr;
+            char* e3 = nullptr;
+            const float r = std::strtof(p + 3, &e1);
+            const float g = std::strtof(e1, &e2);
+            const float b = std::strtof(e2, &e3);
+            if (e3 != e2 && isFiniteFloat(r) && isFiniteFloat(g) && isFiniteFloat(b)) {
+                current.specular = Vec3(clamp(r, 0.0f, 1.0f), clamp(g, 0.0f, 1.0f), clamp(b, 0.0f, 1.0f));
+            }
+        } else if (hasCurrent && p[0] == 'N' && p[1] == 's' && (p[2] == ' ' || p[2] == '\t')) {
+            char* e1 = nullptr;
+            const float ns = std::strtof(p + 3, &e1);
+            if (e1 != (p + 3) && isFiniteFloat(ns)) {
+                current.shininess = (ns < 0.0f) ? 0.0f : ns;
+            }
+        } else if (hasCurrent && std::strncmp(p, "map_Kd", 6u) == 0 && (p[6] == ' ' || p[6] == '\t')) {
+            current.mapKd = trimWhitespace(p + 6);
+        }
+    }
+
+    if (hasCurrent) {
+        outMaterials.push_back(current);
+    }
+
+    if (outMaterials.empty()) {
+        if (outError != nullptr) {
+            *outError = "Nenhum material valido encontrado em: " + mtlPath;
+        }
+        return false;
+    }
+    return true;
+}
+
+bool loadObjMeshWithMaterials(
+    const std::string& objPath,
+    ObjMesh& outMesh,
+    std::vector<ObjMaterialGroup>& outGroups,
+    std::vector<MtlMaterial>& outMaterials,
+    std::string* outError
+) {
+    outMesh = ObjMesh();
+    outGroups.clear();
+    outMaterials.clear();
+
+    std::ifstream file(objPath.c_str(), std::ios::in);
+    if (!file.is_open()) {
+        if (outError != nullptr) {
+            *outError = "Nao foi possivel abrir o arquivo OBJ: " + objPath;
+        }
+        return false;
+    }
+
+    std::vector<Vec3> positions;
+    std::vector<Vec2> texCoords;
+    std::vector<Vec3> normals;
+    positions.reserve(4096u);
+    texCoords.reserve(4096u);
+    normals.reserve(4096u);
+
+    std::vector<FaceVertexRef> facePoly;
+    facePoly.reserve(16u);
+
+    std::string activeMaterial = "default";
+    std::string mtlFileName;
+    outMesh.name = "mesh";
+
+    auto flushOrAppendGroup = [&outGroups](const std::string& matName, std::size_t prevVerts, std::size_t newVerts) {
+        if (newVerts <= prevVerts) {
+            return;
+        }
+        const std::size_t added = newVerts - prevVerts;
+        if (!outGroups.empty() &&
+            outGroups.back().materialName == matName &&
+            (outGroups.back().startVertex + outGroups.back().vertexCount) == prevVerts) {
+            outGroups.back().vertexCount += added;
+        } else {
+            ObjMaterialGroup grp;
+            grp.materialName = matName;
+            grp.startVertex = prevVerts;
+            grp.vertexCount = added;
+            outGroups.push_back(grp);
+        }
+    };
+
+    std::string line;
+    while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const char* p = line.c_str();
+        while (*p == ' ' || *p == '\t') {
+            ++p;
+        }
+        if (*p == '\0' || *p == '#') {
+            continue;
+        }
+
+        if (p[0] == 'v' && (p[1] == ' ' || p[1] == '\t')) {
+            char* end1 = nullptr;
+            char* end2 = nullptr;
+            char* end3 = nullptr;
+            const float x = std::strtof(p + 2, &end1);
+            const float y = std::strtof(end1, &end2);
+            const float z = std::strtof(end2, &end3);
+            if (end3 != end2 && isFiniteFloat(x) && isFiniteFloat(y) && isFiniteFloat(z)) {
+                positions.push_back(Vec3(x, y, z));
+            }
+        } else if (p[0] == 'v' && p[1] == 't' && (p[2] == ' ' || p[2] == '\t')) {
+            char* end1 = nullptr;
+            char* end2 = nullptr;
+            const float u = std::strtof(p + 3, &end1);
+            const float v = std::strtof(end1, &end2);
+            if (end2 != end1 && isFiniteFloat(u) && isFiniteFloat(v)) {
+                texCoords.push_back(Vec2(u, v));
+            }
+        } else if (p[0] == 'v' && p[1] == 'n' && (p[2] == ' ' || p[2] == '\t')) {
+            char* end1 = nullptr;
+            char* end2 = nullptr;
+            char* end3 = nullptr;
+            const float nx = std::strtof(p + 3, &end1);
+            const float ny = std::strtof(end1, &end2);
+            const float nz = std::strtof(end2, &end3);
+            if (end3 != end2 && isFiniteFloat(nx) && isFiniteFloat(ny) && isFiniteFloat(nz)) {
+                Vec3 n(nx, ny, nz);
+                if (n.lengthSquared() > 1e-12f) {
+                    n = n.normalized();
+                } else {
+                    n = Vec3(0.0f, 1.0f, 0.0f);
+                }
+                normals.push_back(n);
+            }
+        } else if (p[0] == 'o' && (p[1] == ' ' || p[1] == '\t')) {
+            const std::string objName = trimWhitespace(p + 2);
+            if (!objName.empty()) {
+                outMesh.name = objName;
+            }
+        } else if (std::strncmp(p, "mtllib", 6u) == 0 && (p[6] == ' ' || p[6] == '\t')) {
+            mtlFileName = trimWhitespace(p + 6);
+        } else if (std::strncmp(p, "usemtl", 6u) == 0 && (p[6] == ' ' || p[6] == '\t')) {
+            const std::string matName = trimWhitespace(p + 6);
+            if (!matName.empty()) {
+                activeMaterial = matName;
+            }
+        } else if (p[0] == 'f' && (p[1] == ' ' || p[1] == '\t')) {
+            facePoly.clear();
+            const char* cur = p + 2;
+            while (*cur != '\0') {
+                while (*cur == ' ' || *cur == '\t') {
+                    ++cur;
+                }
+                if (*cur == '\0') {
+                    break;
+                }
+                const char* tokStart = cur;
+                while (*cur != '\0' && *cur != ' ' && *cur != '\t') {
+                    ++cur;
+                }
+                FaceVertexRef ref;
+                if (parseFaceToken(tokStart, cur, positions.size(), texCoords.size(), normals.size(), ref)) {
+                    facePoly.push_back(ref);
+                }
+            }
+            if (facePoly.size() >= 3u) {
+                const std::size_t beforeVerts = outMesh.vertexCount();
+                triangulatePolygon(outMesh, facePoly, positions, texCoords, normals);
+                flushOrAppendGroup(activeMaterial, beforeVerts, outMesh.vertexCount());
+            }
+        }
+    }
+
+    if (outMesh.empty()) {
+        if (outError != nullptr) {
+            *outError = "Nenhuma malha triangular valida encontrada em: " + objPath;
+        }
+        return false;
+    }
+
+    // Preserva exatamente o pivo local original da parte articulada (recenterToBase = false)
+    finalizeMeshBounds(outMesh, false);
+
+    if (!mtlFileName.empty()) {
+        const std::string mtlFullPath = directoryOfPath(objPath) + mtlFileName;
+        std::string mtlErr;
+        // Falha no MTL e nao-fatal: chamador pode aplicar cores de fallback seguro
+        loadMtlLibrary(mtlFullPath, outMaterials, &mtlErr);
+    }
+
+    return true;
+}
+
 } // namespace paw

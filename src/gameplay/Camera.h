@@ -17,8 +17,12 @@ public:
         const Vec3& playerPos,
         float supportHeight = 0.0f,
         float pursuitTensionTarget = 0.0f,
-        bool boostedJump = false
+        bool boostedJump = false,
+        float speedFovFactor = 0.0f
     );
+
+    void triggerShake(float amplitude = 0.09f, float duration = 0.22f);
+    Vec3 shakeOffset() const;
 
     void setMode(CameraMode mode);
     void setGameMode(GameMode gameMode);
@@ -55,6 +59,10 @@ private:
     float aspect_;
     float nearPlane_;
     float farPlane_;
+    float shakeTimer_;
+    float shakeDuration_;
+    float shakeAmplitude_;
+    float shakePhase_;
     bool initialized_;
 };
 

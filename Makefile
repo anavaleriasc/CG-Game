@@ -37,6 +37,7 @@ LOGIC_SRCS := \
 	src/core/OwnerCatalog.cpp \
 	src/core/FixedTimestep.cpp \
 	src/core/HighScore.cpp \
+	src/core/Progression.cpp \
 	src/core/Game.cpp \
 	src/gameplay/Camera.cpp \
 	src/gameplay/Player.cpp \
@@ -44,6 +45,7 @@ LOGIC_SRCS := \
 	src/gameplay/DogAI.cpp \
 	src/gameplay/WalkableSurface.cpp \
 	src/gameplay/Collision.cpp \
+	src/gameplay/ParticleSystem.cpp \
 	src/gameplay/World.cpp \
 	src/assets/ObjLoader.cpp \
 	src/assets/ImageLoader.cpp
@@ -77,7 +79,8 @@ TEST_SRCS := \
 	tests/test_dog_catalog_and_selection.cpp \
 	tests/test_vertical_gameplay.cpp \
 	tests/test_trampoline_highwall.cpp \
-	tests/test_assets.cpp
+	tests/test_assets.cpp \
+	tests/test_final_gameplay_expansion.cpp
 
 DEBUG_OBJS   := $(patsubst %.cpp,$(DEBUG_OBJ_DIR)/%.o,$(APP_SRCS))
 RELEASE_OBJS := $(patsubst %.cpp,$(RELEASE_OBJ_DIR)/%.o,$(APP_SRCS))

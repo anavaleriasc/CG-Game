@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "gameplay/SpeedComposer.h"
+
 namespace paw {
 
 namespace {
@@ -59,7 +61,17 @@ Player::Player()
       mischiefTimer_(0.0f),
       treatInventory_(config::kRescueInitialTreats),
       treatCooldownTimer_(0.0f),
+      favoriteToyInventory_(0),
+      favoriteToyCooldownTimer_(0.0f),
+      callDogCooldownTimer_(0.0f),
       captureAnimTimer_(0.0f),
+      protectiveCollarTimer_(0.0f),
+      superJumpTimer_(0.0f),
+      superScentTimer_(0.0f),
+      shieldBreakTimer_(0.0f),
+      mudSlowTimer_(0.0f),
+      sprinklerSlowTimer_(0.0f),
+      onboardingSpeedScale_(1.0f),
       animPhase_(0.0f),
       tailPhase_(0.0f),
       surfaceContact_() {}
@@ -122,7 +134,18 @@ void Player::reset() {
 
     treatInventory_ = config::kRescueInitialTreats;
     treatCooldownTimer_ = 0.0f;
+    favoriteToyInventory_ = 0;
+    favoriteToyCooldownTimer_ = 0.0f;
+    callDogCooldownTimer_ = 0.0f;
     captureAnimTimer_ = 0.0f;
+
+    protectiveCollarTimer_ = 0.0f;
+    superJumpTimer_ = 0.0f;
+    superScentTimer_ = 0.0f;
+    shieldBreakTimer_ = 0.0f;
+    mudSlowTimer_ = 0.0f;
+    sprinklerSlowTimer_ = 0.0f;
+    onboardingSpeedScale_ = 1.0f;
 
     animPhase_ = 0.0f;
     tailPhase_ = 0.0f;
@@ -160,8 +183,11 @@ bool Player::jump() {
     grounded_ = false;
     jumping_ = true;
     fastFalling_ = false;
-    jumpOrigin_ = JumpOrigin::Normal;
-    verticalVelocity_ = profile_.jumpInitialVelocity;
+    const bool superActive = (characterType_ == CharacterType::Dog) && (superJumpTimer_ > 0.0f);
+    jumpOrigin_ = superActive ? JumpOrigin::SuperJump : JumpOrigin::Normal;
+    verticalVelocity_ = superActive
+        ? (profile_.jumpInitialVelocity * config::kSuperJumpImpulseMultiplier)
+        : profile_.jumpInitialVelocity;
     launchHeight_ = position_.y;
     appliedBoostImpulse_ = verticalVelocity_;
     timeSinceLaunch_ = 0.0f;
@@ -267,6 +293,104 @@ bool Player::consumeTreat() {
     return true;
 }
 
+bool Player::addFavoriteToy() {
+    if (favoriteToyInventory_ >= config::kRescueMaxFavoriteToys) {
+        return false;
+    }
+    ++favoriteToyInventory_;
+    return true;
+}
+
+bool Player::canUseFavoriteToy() const {
+    return favoriteToyInventory_ > 0 && favoriteToyCooldownTimer_ <= 0.0f;
+}
+
+bool Player::consumeFavoriteToy() {
+    if (!canUseFavoriteToy()) {
+        return false;
+    }
+    --favoriteToyInventory_;
+    if (favoriteToyInventory_ < 0) {
+        favoriteToyInventory_ = 0;
+    }
+    favoriteToyCooldownTimer_ = config::kRescueToyCooldown;
+    return true;
+}
+
+bool Player::canCallDog() const {
+    return callDogCooldownTimer_ <= 0.0f;
+}
+
+bool Player::consumeCallDogCooldown() {
+    if (!canCallDog()) {
+        return false;
+    }
+    callDogCooldownTimer_ = config::kRescueCallCooldown;
+    return true;
+}
+
+void Player::activatePowerUp(PowerUpType type) {
+    if (characterType_ != CharacterType::Dog) {
+        return;
+    }
+    switch (type) {
+        case PowerUpType::ProtectiveCollar:
+            protectiveCollarTimer_ = config::kProtectiveCollarDuration;
+            break;
+        case PowerUpType::SuperJumpBoots:
+            superJumpTimer_ = config::kSuperJumpBootsDuration;
+            break;
+        case PowerUpType::SuperScent:
+            superScentTimer_ = config::kSuperScentDuration;
+            break;
+        default:
+            break;
+    }
+}
+
+bool Player::consumeProtectiveCollar() {
+    if (protectiveCollarTimer_ <= 0.0f) {
+        return false;
+    }
+    protectiveCollarTimer_ = 0.0f;
+    shieldBreakTimer_ = 0.55f;
+    return true;
+}
+
+void Player::applyProtectedShieldDisplacement(int safeLane, int bounceDirection, float wallX, float fallbackSafeZ) {
+    if (bounceDirection != 0) {
+        applyLateralBounce(safeLane, bounceDirection, wallX);
+        return;
+    }
+    if (safeLane != currentLane_) {
+        beginLaneTransition(clamp(safeLane, config::kMinLaneIndex, config::kMaxLaneIndex));
+        position_.x = lerp(position_.x, config::laneToWorldX(safeLane), 0.45f);
+    }
+    if (fallbackSafeZ > position_.z) {
+        position_.z = fallbackSafeZ;
+    }
+    if (position_.y < surfaceContact_.supportHeight) {
+        position_.y = surfaceContact_.supportHeight;
+    }
+    if (verticalVelocity_ < 0.0f && position_.y <= surfaceContact_.supportHeight + 0.05f) {
+        verticalVelocity_ = 0.0f;
+    }
+}
+
+void Player::applyMudSlow(float durationSeconds) {
+    if (durationSeconds > mudSlowTimer_) {
+        mudSlowTimer_ = durationSeconds;
+    }
+    updateLongitudinalSpeed(baseSpeed_, onboardingSpeedScale_);
+}
+
+void Player::applySprinklerSlow(float durationSeconds) {
+    if (durationSeconds > sprinklerSlowTimer_) {
+        sprinklerSlowTimer_ = durationSeconds;
+    }
+    updateLongitudinalSpeed(baseSpeed_, onboardingSpeedScale_);
+}
+
 void Player::triggerCaptureAnim() {
     captureAnimTimer_ = config::kRescueCaptureAnimDuration;
 }
@@ -322,15 +446,16 @@ void Player::update(float dt, float progressiveBaseSpeed, bool ceilingBlocked) {
     tailPhase_ += dt * (mischiefActive_ ? 18.0f : 10.0f);
 }
 
-void Player::update(float dt, float progressiveBaseSpeed, bool ceilingBlocked, const World& world) {
+void Player::update(float dt, float progressiveBaseSpeed, bool ceilingBlocked, const World& world, float onboardingSpeedScale) {
     if (!isFiniteFloat(dt) || dt <= 0.0f) {
         return;
     }
 
     previousPosition_ = position_;
+    onboardingSpeedScale_ = clamp(onboardingSpeedScale, 0.50f, 1.0f);
 
     updateTimers(dt, ceilingBlocked);
-    updateLongitudinalSpeed(progressiveBaseSpeed);
+    updateLongitudinalSpeed(progressiveBaseSpeed, onboardingSpeedScale_);
 
     // Corrida automatica continua em -Z independente do FPS
     position_.z -= longitudinalSpeed_ * dt;
@@ -692,6 +817,62 @@ void Player::updateTimers(float dt, bool ceilingBlocked) {
         }
     }
 
+    if (favoriteToyCooldownTimer_ > 0.0f) {
+        favoriteToyCooldownTimer_ -= dt;
+        if (favoriteToyCooldownTimer_ < 0.0f) {
+            favoriteToyCooldownTimer_ = 0.0f;
+        }
+    }
+
+    if (callDogCooldownTimer_ > 0.0f) {
+        callDogCooldownTimer_ -= dt;
+        if (callDogCooldownTimer_ < 0.0f) {
+            callDogCooldownTimer_ = 0.0f;
+        }
+    }
+
+    if (protectiveCollarTimer_ > 0.0f) {
+        protectiveCollarTimer_ -= dt;
+        if (protectiveCollarTimer_ < 0.0f) {
+            protectiveCollarTimer_ = 0.0f;
+        }
+    }
+
+    if (superJumpTimer_ > 0.0f) {
+        superJumpTimer_ -= dt;
+        if (superJumpTimer_ < 0.0f) {
+            superJumpTimer_ = 0.0f;
+        }
+    }
+
+    if (superScentTimer_ > 0.0f) {
+        superScentTimer_ -= dt;
+        if (superScentTimer_ < 0.0f) {
+            superScentTimer_ = 0.0f;
+        }
+    }
+
+    if (shieldBreakTimer_ > 0.0f) {
+        shieldBreakTimer_ -= dt;
+        if (shieldBreakTimer_ < 0.0f) {
+            shieldBreakTimer_ = 0.0f;
+        }
+    }
+
+    if (mudSlowTimer_ > 0.0f) {
+        mudSlowTimer_ -= dt;
+        if (mudSlowTimer_ < 0.0f) {
+            mudSlowTimer_ = 0.0f;
+        }
+    }
+
+    if (sprinklerSlowTimer_ > 0.0f) {
+        sprinklerSlowTimer_ -= dt;
+        if (sprinklerSlowTimer_ < 0.0f) {
+            sprinklerSlowTimer_ = 0.0f;
+        }
+    }
+
     if (captureAnimTimer_ > 0.0f) {
         captureAnimTimer_ -= dt;
         if (captureAnimTimer_ < 0.0f) {
@@ -700,20 +881,24 @@ void Player::updateTimers(float dt, bool ceilingBlocked) {
     }
 }
 
-void Player::updateLongitudinalSpeed(float progressiveBaseSpeed) {
+void Player::updateLongitudinalSpeed(float progressiveBaseSpeed, float onboardingSpeedScale) {
     const float clampedBase = isFiniteFloat(progressiveBaseSpeed)
         ? clamp(progressiveBaseSpeed, profile_.initialSpeed, profile_.maxBaseSpeed)
         : profile_.initialSpeed;
     baseSpeed_ = clampedBase;
 
-    const float mischiefFactor = (profile_.supportsMischiefMode && mischiefActive_)
-        ? config::kMischiefSpeedMultiplier
-        : 1.0f;
-    const float penaltyFactor = recovering_ ? config::kCollisionSpeedMultiplier : 1.0f;
-    const float maxAllowed = profile_.maxBaseSpeed *
-        (profile_.supportsMischiefMode ? config::kMischiefSpeedMultiplier : 1.0f);
+    PlayerSpeedInput spdIn;
+    spdIn.progressiveBaseSpeed = baseSpeed_;
+    spdIn.initialSpeed = profile_.initialSpeed;
+    spdIn.maxBaseSpeed = profile_.maxBaseSpeed;
+    spdIn.onboardingSpeedScale = onboardingSpeedScale;
+    spdIn.supportsMischiefMode = profile_.supportsMischiefMode;
+    spdIn.mischiefActive = mischiefActive_;
+    spdIn.collisionRecovering = recovering_;
+    spdIn.mudSlowActive = (mudSlowTimer_ > 0.0f);
+    spdIn.sprinklerSlowActive = (sprinklerSlowTimer_ > 0.0f);
 
-    longitudinalSpeed_ = clamp(baseSpeed_ * mischiefFactor * penaltyFactor, 0.0f, maxAllowed);
+    longitudinalSpeed_ = SpeedComposer::composePlayerSpeed(spdIn);
 }
 
 } // namespace paw

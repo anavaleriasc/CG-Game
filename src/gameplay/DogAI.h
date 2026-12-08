@@ -21,11 +21,27 @@ public:
 
     // Atualiza percepcao, FSM (RUNNING, AVOIDING, ESCAPING, ATTRACTED, CAUGHT),
     // fisica independente e recuperacao propria de colisoes do cachorro no Modo Resgate.
-    void update(float dt, const Player& ownerPlayer, World& world, float difficultyFactor);
+    void update(
+        float dt,
+        const Player& ownerPlayer,
+        World& world,
+        float difficultyFactor,
+        float onboardingSpeedScale = 1.0f,
+        bool onboardingSoftCap = false
+    );
 
     // Ativa o estado ATTRACTED apos utilizacao valida de um petisco pela tutora.
     // Retorna false se ja estiver atraido ou capturado (impede acumulacao simultanea).
     bool applyTreatAttraction(float durationSeconds = config::kRescueTreatAttractDuration);
+
+    // Ativa atracao mais forte/longa do Brinquedo Favorito [T] (nao acumula multiplicativamente com petisco).
+    bool applyFavoriteToyAttraction(
+        float durationSeconds = config::kRescueToyAttractDuration,
+        int ownerLane = 0
+    );
+
+    // Aplica breve hesitacao quando chamado pelo nome [Q], mantendo desvio de obstaculos.
+    bool applyNameCallHesitation(float durationSeconds = config::kRescueCallHesitateDuration);
 
     // Acionado exclusivamente quando a captura manual da tutora e validada.
     void markCaught();
@@ -49,8 +65,13 @@ public:
     int targetLane() const { return targetLane_; }
     DogState state() const { return state_; }
 
-    bool isAttracted() const { return attractedTimer_ > 0.0f; }
-    float attractedTimeRemaining() const { return attractedTimer_; }
+    bool isAttracted() const { return attractedTimer_ > 0.0f || favoriteToyTimer_ > 0.0f; }
+    float attractedTimeRemaining() const {
+        return (favoriteToyTimer_ > attractedTimer_) ? favoriteToyTimer_ : attractedTimer_;
+    }
+    bool isFavoriteToyAttracted() const { return favoriteToyTimer_ > 0.0f; }
+    bool isCalledHesitating() const { return callHesitateTimer_ > 0.0f; }
+    float callHesitateTimeRemaining() const { return callHesitateTimer_; }
     bool isEscapingBurstActive() const { return escapeTimer_ > 0.0f; }
     float escapeTimeRemaining() const { return escapeTimer_; }
     float escapeCooldownRemaining() const { return escapeCooldownTimer_; }
@@ -58,7 +79,10 @@ public:
     float collisionRecoverTimeRemaining() const { return collisionRecoverTimer_; }
 
     float perceptionHorizon() const { return lastPerceptionHorizon_; }
+    float lateralVelocity() const { return lateralVelocity_; }
     float leanDegrees() const { return leanDegrees_; }
+    float yawDegrees() const { return yawDegrees_; }
+    float headYawDegrees() const { return headYawDegrees_; }
     float animPhase() const { return animPhase_; }
     float tailPhase() const { return tailPhase_; }
 
@@ -86,11 +110,12 @@ private:
     float computeDesiredSpeed(
         float difficultyFactor,
         float chaseDistance,
-        float ownerSpeed
+        float ownerSpeed,
+        float onboardingSpeedScale
     ) const;
 
-    void beginLaneTransition(int newTargetLane);
-    void updateLateralMovement(float dt);
+    void beginLaneTransition(int newTargetLane, float durationSeconds = config::kDogLaneSwitchDuration);
+    void updateLateralMovement(float dt, bool allowOrganicWeave);
     void updateVerticalPhysics(float dt, const World& world);
     bool checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBounds, World& world);
 
@@ -110,9 +135,16 @@ private:
     float laneTransitionDuration_;
     float lateralVelocity_;
     float leanDegrees_;
+    float yawDegrees_;
+    float headYawDegrees_;
+    float organicPhase_;
+    float organicWeaveBlend_;
 
     DogState state_;
     float attractedTimer_;
+    float favoriteToyTimer_;
+    int toyPreferredLane_;
+    float callHesitateTimer_;
     float escapeTimer_;
     float escapeCooldownTimer_;
     float collisionRecoverTimer_;
