@@ -116,7 +116,13 @@ void OwnerAI::setPositionAndSpeedForTest(const Vec3& pos, float speed) {
     leanDegrees_ = 0.0f;
 }
 
-bool OwnerAI::update(float dt, const Player& player, World& world, float progressiveBaseSpeed) {
+bool OwnerAI::update(
+    float dt,
+    const Player& player,
+    World& world,
+    float progressiveBaseSpeed,
+    bool onboardingSoftCap
+) {
     if (!isFiniteFloat(dt) || dt <= 0.0f) {
         return false;
     }
@@ -258,7 +264,13 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
     }
 
     // 3. Integracao fisica continua de velocidade, movimento lateral e sustentacao vertical (rampas/plataformas)
-    const float desiredSpeed = computeDesiredSpeed(state_, player, progressiveBaseSpeed, chaseDist);
+    float desiredSpeed = computeDesiredSpeed(state_, player, progressiveBaseSpeed, chaseDist);
+    if (onboardingSoftCap && chaseDist < config::kOnboardingMinOwnerGap) {
+        const float softMax = player.longitudinalSpeed() * 0.85f;
+        if (desiredSpeed > softMax) {
+            desiredSpeed = softMax;
+        }
+    }
     const float accelLimit = (desiredSpeed >= longitudinalSpeed_)
         ? config::kOwnerMaxAccel
         : config::kOwnerMaxDecel;
@@ -310,7 +322,7 @@ bool OwnerAI::update(float dt, const Player& player, World& world, float progres
     }
 
     // 5. Verificacao de captura fisica 3D (altura relativa + linha livre de obstaculos solidos)
-    if (state_ != OwnerState::Recover && checkCaptureCondition(player, previousPosition_.z, &world)) {
+    if (!onboardingSoftCap && state_ != OwnerState::Recover && checkCaptureCondition(player, previousPosition_.z, &world)) {
         state_ = OwnerState::Capture;
         longitudinalSpeed_ = 0.0f;
         captureLungeProgress_ = 0.35f;

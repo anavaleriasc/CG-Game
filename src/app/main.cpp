@@ -1,11 +1,19 @@
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 #include <GL/freeglut.h>
 
@@ -314,6 +322,170 @@ void onTimer(int /*value*/) {
     glutTimerFunc(16, onTimer, 0);
 }
 
+void ensureDirRecursive(const std::string& dirPath) {
+    if (dirPath.empty()) {
+        return;
+    }
+    std::string current;
+    for (std::size_t i = 0; i < dirPath.size(); ++i) {
+        current.push_back(dirPath[i]);
+        if (dirPath[i] == '/' || dirPath[i] == '\\' || i + 1 == dirPath.size()) {
+            if (!current.empty() && current != "/" && current != "\\") {
+#ifdef _WIN32
+                (void)::_mkdir(current.c_str());
+#else
+                (void)::mkdir(current.c_str(), 0755);
+#endif
+            }
+        }
+    }
+}
+
+bool captureBackbufferToBmp(AppContext& app, const std::string& filePath) {
+    const int w = app.renderer.viewportWidth();
+    const int h = app.renderer.viewportHeight();
+    if (w <= 0 || h <= 0) {
+        return false;
+    }
+
+    app.renderer.renderNoSwap(app.game);
+    glFinish();
+
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadBuffer(GL_BACK);
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 3u);
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, &rgb[0]);
+    glutSwapBuffers();
+
+    const std::size_t rowBytes = static_cast<std::size_t>(w) * 3u;
+    const std::size_t paddedRowBytes = (rowBytes + 3u) & ~static_cast<std::size_t>(3u);
+    const std::size_t imageBytes = paddedRowBytes * static_cast<std::size_t>(h);
+    const std::uint32_t fileSize = static_cast<std::uint32_t>(54u + imageBytes);
+
+    std::uint8_t header[54];
+    std::memset(header, 0, sizeof(header));
+    header[0] = 'B';
+    header[1] = 'M';
+    header[2] = static_cast<std::uint8_t>(fileSize & 0xFFu);
+    header[3] = static_cast<std::uint8_t>((fileSize >> 8) & 0xFFu);
+    header[4] = static_cast<std::uint8_t>((fileSize >> 16) & 0xFFu);
+    header[5] = static_cast<std::uint8_t>((fileSize >> 24) & 0xFFu);
+    header[10] = 54;
+    header[14] = 40;
+    const std::uint32_t uw = static_cast<std::uint32_t>(w);
+    const std::uint32_t uh = static_cast<std::uint32_t>(h);
+    header[18] = static_cast<std::uint8_t>(uw & 0xFFu);
+    header[19] = static_cast<std::uint8_t>((uw >> 8) & 0xFFu);
+    header[20] = static_cast<std::uint8_t>((uw >> 16) & 0xFFu);
+    header[21] = static_cast<std::uint8_t>((uw >> 24) & 0xFFu);
+    header[22] = static_cast<std::uint8_t>(uh & 0xFFu);
+    header[23] = static_cast<std::uint8_t>((uh >> 8) & 0xFFu);
+    header[24] = static_cast<std::uint8_t>((uh >> 16) & 0xFFu);
+    header[25] = static_cast<std::uint8_t>((uh >> 24) & 0xFFu);
+    header[26] = 1;
+    header[28] = 24;
+
+    std::ofstream out(filePath.c_str(), std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        return false;
+    }
+    out.write(reinterpret_cast<const char*>(header), 54);
+
+    // GL_RGB vem bottom-up (y=0 na base), compativel direto com BMP; converte RGB -> BGR
+    std::vector<std::uint8_t> row(paddedRowBytes, 0u);
+    for (int y = 0; y < h; ++y) {
+        const std::size_t srcBase = static_cast<std::size_t>(y) * rowBytes;
+        for (int x = 0; x < w; ++x) {
+            const std::size_t sx = srcBase + static_cast<std::size_t>(x) * 3u;
+            const std::size_t dx = static_cast<std::size_t>(x) * 3u;
+            row[dx + 0u] = rgb[sx + 2u];
+            row[dx + 1u] = rgb[sx + 1u];
+            row[dx + 2u] = rgb[sx + 0u];
+        }
+        out.write(reinterpret_cast<const char*>(&row[0]), static_cast<std::streamsize>(paddedRowBytes));
+    }
+    out.close();
+    return out.good();
+}
+
+void runShowcaseCapture(AppContext& app, const std::string& outDir) {
+    ensureDirRecursive(outDir);
+    glutMainLoopEvent();
+    glutMainLoopEvent();
+
+    // 1. Tela inicial
+    app.game.returnToMenu();
+    app.game.openMenuScreen(paw::MenuScreen::Main);
+    captureBackbufferToBmp(app, outDir + "/01_start_menu.bmp");
+
+    // 2-4. Tela de Instrucoes (3 abas ilustradas)
+    app.game.openMenuScreen(paw::MenuScreen::Instructions);
+    app.game.setInstructionsTab(0);
+    captureBackbufferToBmp(app, outDir + "/02_instructions_tab1_controls.bmp");
+    app.game.setInstructionsTab(1);
+    captureBackbufferToBmp(app, outDir + "/03_instructions_tab2_escape.bmp");
+    app.game.setInstructionsTab(2);
+    captureBackbufferToBmp(app, outDir + "/04_instructions_tab3_rescue.bmp");
+
+    // 5. Conquistas & 6. Recordes
+    app.game.openMenuScreen(paw::MenuScreen::Achievements);
+    captureBackbufferToBmp(app, outDir + "/05_achievements_screen.bmp");
+    app.game.openMenuScreen(paw::MenuScreen::Records);
+    captureBackbufferToBmp(app, outDir + "/06_records_screen.bmp");
+
+    // 7. Cutscene inicial com borboleta perto do cachorro e ruptura da coleira
+    app.game.startGameWithSeedAndIntro(paw::GameMode::Escape, 20262u);
+    for (int i = 0; i < 140; ++i) { // ~2.33s: borboleta bem visivel ao lado do cachorro
+        app.game.advanceFrame(paw::config::kFixedTimeStep);
+    }
+    captureBackbufferToBmp(app, outDir + "/07_intro_cutscene_butterfly.bmp");
+    for (int i = 0; i < 66; ++i) { // ~3.43s: cachorro soltando-se para perseguir a borboleta
+        app.game.advanceFrame(paw::config::kFixedTimeStep);
+    }
+    captureBackbufferToBmp(app, outDir + "/07b_intro_cutscene_breakfree.bmp");
+
+    // 8. Modo Fuga: Onboarding guiado + power-ups + combo + area [E] destacada
+    app.game.startGameWithSeed(paw::GameMode::Escape, 20262u);
+    app.game.enableOnboardingForRun(true);
+    app.game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::ProtectiveCollar);
+    app.game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperJumpBoots);
+    app.game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperScent);
+    app.game.mutablePlayerForTest().addEnergy(72.0f);
+    for (int i = 0; i < 36; ++i) {
+        app.game.advanceFrame(paw::config::kFixedTimeStep);
+    }
+    captureBackbufferToBmp(app, outDir + "/08_escape_onboarding_and_powerups.bmp");
+
+    // 9. Modo Resgate: Dock interativo [E]/[T]/[Q]/[F] + DogAI + tutora
+    app.game.startGameWithSeed(paw::GameMode::Rescue, 20262u);
+    app.game.skipOnboarding();
+    for (int i = 0; i < 3; ++i) {
+        app.game.mutablePlayerForTest().addTreat();
+    }
+    for (int i = 0; i < 2; ++i) {
+        app.game.mutablePlayerForTest().addFavoriteToy();
+    }
+    for (int i = 0; i < 75; ++i) {
+        app.game.advanceFrame(paw::config::kFixedTimeStep);
+    }
+    app.game.useFavoriteToy();
+    captureBackbufferToBmp(app, outDir + "/09_rescue_hud_and_skills.bmp");
+
+    // 10. Tela de fim de partida (Jogar novamente + Missoes da partida)
+    app.game.startGameWithSeed(paw::GameMode::Escape, 20262u);
+    app.game.skipOnboarding();
+    app.game.mutablePlayerForTest().addEnergy(100.0f);
+    app.game.activateMischiefMode();
+    for (int i = 0; i < 45; ++i) {
+        app.game.advanceFrame(paw::config::kFixedTimeStep);
+    }
+    app.game.setState(paw::GameState::GameOver);
+    for (int i = 0; i < 70; ++i) {
+        app.game.advanceFrame(0.035f);
+    }
+    captureBackbufferToBmp(app, outDir + "/10_end_screen_summary.bmp");
+}
+
 void activateMenuSelection() {
     if (gApp == nullptr) {
         return;
@@ -327,6 +499,8 @@ void activateMenuSelection() {
             gApp->game.openMenuScreen(paw::MenuScreen::Instructions);
         } else if (opt == 2) {
             gApp->game.openMenuScreen(paw::MenuScreen::Records);
+        } else if (opt == 3) {
+            gApp->game.openMenuScreen(paw::MenuScreen::Achievements);
         } else {
             requestCleanExit();
         }
@@ -382,6 +556,8 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
             gApp->game.menuMoveVertical(1);
         } else if (key == 'i' && (screen == paw::MenuScreen::Main || screen == paw::MenuScreen::Instructions)) {
             gApp->game.toggleMenuInstructions();
+        } else if (screen == paw::MenuScreen::Instructions && (key == '1' || key == '2' || key == '3')) {
+            gApp->game.setInstructionsTab(static_cast<int>(key - '1'));
         } else if (key == '\r' || key == '\n' || key == ' ') {
             activateMenuSelection();
             if (gApp->closing) {
@@ -470,6 +646,22 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
                 glutPostRedisplay();
             }
             break;
+        case 't':
+            if (gApp->game.gameMode() == paw::GameMode::Rescue) {
+                gApp->game.useFavoriteToy();
+                glutPostRedisplay();
+            }
+            break;
+        case 'q':
+            if (gApp->game.gameMode() == paw::GameMode::Rescue) {
+                gApp->game.callDogByName();
+                glutPostRedisplay();
+            }
+            break;
+        case '\t':
+            gApp->game.skipOnboarding();
+            glutPostRedisplay();
+            break;
         case 'r':
             gApp->game.reset();
             gApp->lastTickTime = SteadyClock::now();
@@ -525,6 +717,12 @@ void onSpecialKey(int key, int /*x*/, int /*y*/) {
     if (key == GLUT_KEY_F5) {
         gApp->game.toggleTrampolineDebugCourse();
         gApp->lastTickTime = SteadyClock::now();
+        glutPostRedisplay();
+        return;
+    }
+    if (key == GLUT_KEY_F12) {
+        ensureDirRecursive("docs/screenshots");
+        captureBackbufferToBmp(*gApp, "docs/screenshots/manual_capture.bmp");
         glutPostRedisplay();
         return;
     }
@@ -588,10 +786,6 @@ void onPassiveMouseMotion(int x, int y) {
     }
 
     gApp->renderer.setMouseCursor(x, y);
-    if (gApp->game.state() == paw::GameState::Playing ||
-        gApp->game.state() == paw::GameState::IntroCutscene) {
-        return;
-    }
 
     const paw::HudHitAction hit = gApp->renderer.hitTestHud(gApp->game, x, y);
     if (gApp->game.state() == paw::GameState::Menu) {
@@ -601,8 +795,10 @@ void onPassiveMouseMotion(int x, int y) {
             gApp->game.setMenuSelectedOption(1);
         } else if (hit == paw::HudHitAction::MainRecords) {
             gApp->game.setMenuSelectedOption(2);
-        } else if (hit == paw::HudHitAction::MainExit) {
+        } else if (hit == paw::HudHitAction::MainAchievements) {
             gApp->game.setMenuSelectedOption(3);
+        } else if (hit == paw::HudHitAction::MainExit) {
+            gApp->game.setMenuSelectedOption(4);
         } else if (hit == paw::HudHitAction::ModeEscape) {
             gApp->game.setModeSelectedOption(0);
         } else if (hit == paw::HudHitAction::ModeRescue) {
@@ -634,10 +830,26 @@ void onMouseButton(int button, int state, int x, int y) {
         return;
     }
 
-    // Em partida: mouse como alternativa direta aos comandos E (esquerdo) e F (direito)
+    // Em partida: prioriza botoes interativos destacados no HUD, mantendo atalho de clique na pista
     if (gameState == paw::GameState::Playing) {
         if (button == GLUT_LEFT_BUTTON) {
-            if (gApp->game.gameMode() == paw::GameMode::Rescue) {
+            const paw::HudHitAction playHit = gApp->renderer.hitTestHud(gApp->game, x, y);
+            if (playHit == paw::HudHitAction::PlayPause) {
+                gApp->game.togglePause();
+                gApp->lastTickTime = SteadyClock::now();
+            } else if (playHit == paw::HudHitAction::PlaySkipOnboarding) {
+                gApp->game.skipOnboarding();
+            } else if (playHit == paw::HudHitAction::PlayEscapeMischief) {
+                gApp->game.activateMischiefMode();
+            } else if (playHit == paw::HudHitAction::PlayRescueTreat) {
+                gApp->game.offerTreat();
+            } else if (playHit == paw::HudHitAction::PlayRescueToy) {
+                gApp->game.useFavoriteToy();
+            } else if (playHit == paw::HudHitAction::PlayRescueCall) {
+                gApp->game.callDogByName();
+            } else if (playHit == paw::HudHitAction::PlayRescueCapture) {
+                gApp->game.attemptManualCapture();
+            } else if (gApp->game.gameMode() == paw::GameMode::Rescue) {
                 gApp->game.offerTreat();
             } else {
                 gApp->game.activateMischiefMode();
@@ -686,10 +898,33 @@ void onMouseButton(int button, int state, int x, int y) {
             gApp->game.setMenuSelectedOption(2);
             gApp->game.openMenuScreen(paw::MenuScreen::Records);
             break;
-        case paw::HudHitAction::MainExit:
+        case paw::HudHitAction::MainAchievements:
             gApp->game.setMenuSelectedOption(3);
+            gApp->game.openMenuScreen(paw::MenuScreen::Achievements);
+            break;
+        case paw::HudHitAction::MainExit:
+            gApp->game.setMenuSelectedOption(4);
             requestCleanExit();
             return;
+        case paw::HudHitAction::MainQuickEscape:
+            gApp->game.setQuickPlayModeAndOpenSelect(paw::GameMode::Escape);
+            break;
+        case paw::HudHitAction::MainQuickRescue:
+            gApp->game.setQuickPlayModeAndOpenSelect(paw::GameMode::Rescue);
+            break;
+        case paw::HudHitAction::InstrTab0:
+            gApp->game.setInstructionsTab(0);
+            break;
+        case paw::HudHitAction::InstrTab1:
+            gApp->game.setInstructionsTab(1);
+            break;
+        case paw::HudHitAction::InstrTab2:
+            gApp->game.setInstructionsTab(2);
+            break;
+        case paw::HudHitAction::InstrReplayTutorial:
+            gApp->game.requestTutorialReplay();
+            gApp->game.openMenuScreen(paw::MenuScreen::ModeSelect);
+            break;
         case paw::HudHitAction::ModeEscape:
             gApp->game.setModeSelectedOption(0);
             gApp->game.confirmModeSelection();
@@ -756,6 +991,13 @@ void onClose() {
 } // namespace
 
 int main(int argc, char** argv) {
+    std::string showcaseDir;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--capture-showcase") == 0 && (i + 1) < argc) {
+            showcaseDir = argv[++i];
+        }
+    }
+
     AppContext app;
     gApp = &app;
 
@@ -794,6 +1036,15 @@ int main(int argc, char** argv) {
     glutPassiveMotionFunc(onPassiveMouseMotion);
     glutMotionFunc(onPassiveMouseMotion);
     glutCloseFunc(onClose);
+
+    if (!showcaseDir.empty()) {
+        runShowcaseCapture(app, showcaseDir);
+        app.renderer.shutdown();
+        app.game.shutdown();
+        gApp = nullptr;
+        return 0;
+    }
+
     glutTimerFunc(16, onTimer, 0);
 
     glutMainLoop();

@@ -29,11 +29,25 @@ public:
     bool triggerFastFall();
     bool activateMischiefMode();
 
-    // Inventario de petiscos e animacao de captura (Modo Resgate)
+    // Inventario de petiscos, brinquedo favorito, chamado e animacao de captura (Modo Resgate)
     bool addTreat();
     bool canUseTreat() const;
     bool consumeTreat();
+    bool addFavoriteToy();
+    bool canUseFavoriteToy() const;
+    bool consumeFavoriteToy();
+    bool canCallDog() const;
+    bool consumeCallDogCooldown();
     void triggerCaptureAnim();
+
+    // Power-ups enxutos do Modo Fuga (Coleira Protetora, Superpulo, Superfaro)
+    void activatePowerUp(PowerUpType type);
+    bool consumeProtectiveCollar();
+    void applyProtectedShieldDisplacement(int safeLane, int bounceDirection, float wallX, float fallbackSafeZ);
+
+    // Efeitos ambientais temporarios (lama e aspersor)
+    void applyMudSlow(float durationSeconds = config::kMudSlowDuration);
+    void applySprinklerSlow(float durationSeconds = config::kSprinklerSlowDuration);
 
     // Eventos externos de gameplay
     void applyCollisionPenalty();
@@ -47,7 +61,13 @@ public:
     void update(float dt, float progressiveBaseSpeed, bool ceilingBlocked);
 
     // Atualiza fisica completa com sustentacao em rampas e plataformas elevadas (Fase 3.3).
-    void update(float dt, float progressiveBaseSpeed, bool ceilingBlocked, const World& world);
+    void update(
+        float dt,
+        float progressiveBaseSpeed,
+        bool ceilingBlocked,
+        const World& world,
+        float onboardingSpeedScale = 1.0f
+    );
 
     // Corrige velocidade/altura em caso de colisao ascendente contra a face inferior de uma estrutura
     void applyUndersideBump(float ceilingY);
@@ -72,7 +92,11 @@ public:
     int targetLane() const { return targetLane_; }
     bool isGrounded() const { return grounded_; }
     bool isJumping() const { return jumping_; }
-    bool isBoostedJumping() const { return !grounded_ && jumpOrigin_ == JumpOrigin::Trampoline; }
+    bool isBoostedJumping() const {
+        return !grounded_ && (jumpOrigin_ == JumpOrigin::Trampoline || jumpOrigin_ == JumpOrigin::SuperJump);
+    }
+    bool isTrampolineJumping() const { return !grounded_ && jumpOrigin_ == JumpOrigin::Trampoline; }
+    bool isSuperJumping() const { return !grounded_ && jumpOrigin_ == JumpOrigin::SuperJump; }
     bool isFastFalling() const { return fastFalling_; }
     JumpOrigin jumpOrigin() const { return jumpOrigin_; }
     float launchHeight() const { return launchHeight_; }
@@ -96,8 +120,23 @@ public:
 
     int treatInventory() const { return treatInventory_; }
     float treatCooldownRemaining() const { return treatCooldownTimer_; }
+    int favoriteToyInventory() const { return favoriteToyInventory_; }
+    float favoriteToyCooldownRemaining() const { return favoriteToyCooldownTimer_; }
+    float callDogCooldownRemaining() const { return callDogCooldownTimer_; }
     float captureAnimRemaining() const { return captureAnimTimer_; }
     bool isCaptureAnimActive() const { return captureAnimTimer_ > 0.0f; }
+
+    bool isProtectiveCollarActive() const { return protectiveCollarTimer_ > 0.0f; }
+    float protectiveCollarTimeRemaining() const { return protectiveCollarTimer_; }
+    bool isSuperJumpActive() const { return superJumpTimer_ > 0.0f; }
+    float superJumpTimeRemaining() const { return superJumpTimer_; }
+    bool isSuperScentActive() const { return superScentTimer_ > 0.0f; }
+    float superScentTimeRemaining() const { return superScentTimer_; }
+    float shieldBreakTimer() const { return shieldBreakTimer_; }
+    bool isMudSlowActive() const { return mudSlowTimer_ > 0.0f; }
+    float mudSlowTimeRemaining() const { return mudSlowTimer_; }
+    bool isSprinklerSlowActive() const { return sprinklerSlowTimer_ > 0.0f; }
+    float sprinklerSlowTimeRemaining() const { return sprinklerSlowTimer_; }
 
     float currentHeight() const;
     float leanDegrees() const { return leanDegrees_; }
@@ -126,7 +165,7 @@ private:
     void updateVerticalPhysics(float dt);
     void updateVerticalPhysicsWithWorld(float dt, const World& world);
     void updateTimers(float dt, bool ceilingBlocked);
-    void updateLongitudinalSpeed(float progressiveBaseSpeed);
+    void updateLongitudinalSpeed(float progressiveBaseSpeed, float onboardingSpeedScale = 1.0f);
 
     CharacterType characterType_;
     config::CharacterProfile profile_;
@@ -174,7 +213,18 @@ private:
 
     int treatInventory_;
     float treatCooldownTimer_;
+    int favoriteToyInventory_;
+    float favoriteToyCooldownTimer_;
+    float callDogCooldownTimer_;
     float captureAnimTimer_;
+
+    float protectiveCollarTimer_;
+    float superJumpTimer_;
+    float superScentTimer_;
+    float shieldBreakTimer_;
+    float mudSlowTimer_;
+    float sprinklerSlowTimer_;
+    float onboardingSpeedScale_;
 
     float animPhase_;
     float tailPhase_;

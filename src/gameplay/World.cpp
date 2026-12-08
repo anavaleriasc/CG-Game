@@ -45,6 +45,8 @@ World::World()
       trampolineDebugCourseEnabled_(false),
       debugCourseStage_(0),
       segmentsUntilNextHighWall_(0),
+      segmentsUntilNextPowerUp_(2),
+      activeWorldEvent_(WorldEventType::None),
       pendingVertical_() {}
 
 void World::init(
@@ -83,6 +85,8 @@ void World::init(
     lastSafeLane_ = 0;
     debugCourseStage_ = 0;
     segmentsUntilNextHighWall_ = 0;
+    segmentsUntilNextPowerUp_ = 2;
+    activeWorldEvent_ = WorldEventType::None;
     pendingVertical_ = PendingVerticalContinuation();
 
     // Pre-alocacao unica do pool de segmentos e buffers internos
@@ -98,6 +102,8 @@ void World::init(
         seg.biscuits.reserve(static_cast<std::size_t>(config::kMaxBiscuitsPerSegment));
         seg.surfaces.reserve(static_cast<std::size_t>(config::kMaxSurfacesPerSegment));
         seg.trampolines.reserve(static_cast<std::size_t>(config::kMaxTrampolinesPerSegment));
+        seg.powerUps.reserve(static_cast<std::size_t>(config::kMaxPowerUpsPerSegment));
+        seg.dynamicProps.reserve(static_cast<std::size_t>(config::kMaxDynamicPropsPerSegment));
         seg.id = nextSegmentId_++;
         seg.zBack = (i == 0)
             ? initialBackZ
@@ -173,8 +179,11 @@ void World::clearAllGameplayEntities() {
         segments_[i].biscuits.clear();
         segments_[i].surfaces.clear();
         segments_[i].trampolines.clear();
+        segments_[i].powerUps.clear();
+        segments_[i].dynamicProps.clear();
         segments_[i].hasGameplayRows = false;
         segments_[i].verticalPattern = VerticalPatternType::Conventional;
+        segments_[i].routeProfile = SegmentRouteProfile::Safe;
     }
     pendingVertical_ = PendingVerticalContinuation();
 }
@@ -304,6 +313,26 @@ bool World::addManualHighWall(
     return addManualObstacle(wall);
 }
 
+bool World::addManualPowerUp(const PowerUpItem& powerUp) {
+    for (std::size_t i = 0; i < segments_.size(); ++i) {
+        if (segments_[i].containsZ(powerUp.position.z)) {
+            segments_[i].powerUps.push_back(powerUp);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool World::addManualDynamicProp(const DynamicProp& prop) {
+    for (std::size_t i = 0; i < segments_.size(); ++i) {
+        if (segments_[i].containsZ(prop.position.z)) {
+            segments_[i].dynamicProps.push_back(prop);
+            return true;
+        }
+    }
+    return false;
+}
+
 void World::updateTrampolineAnimations(float dt) {
     if (!isFiniteFloat(dt) || dt <= 0.0f) {
         return;
@@ -316,6 +345,83 @@ void World::updateTrampolineAnimations(float dt) {
                 if (tramps[t].bounceAnimTimer < 0.0f) {
                     tramps[t].bounceAnimTimer = 0.0f;
                 }
+            }
+        }
+    }
+}
+
+void World::updateDynamicProps(float dt) {
+    if (!isFiniteFloat(dt) || dt <= 0.0f) {
+        return;
+    }
+
+    for (std::size_t s = 0; s < segments_.size(); ++s) {
+        Segment& seg = segments_[s];
+        for (std::size_t o = 0; o < seg.obstacles.size(); ++o) {
+            Obstacle& obs = seg.obstacles[o];
+            if (obs.destroyed && obs.destroyAnimTimer < 1.0f) {
+                obs.destroyAnimTimer = clamp(obs.destroyAnimTimer + dt * 3.0f, 0.0f, 1.0f);
+            }
+        }
+
+        for (std::size_t p = 0; p < seg.dynamicProps.size(); ++p) {
+            DynamicProp& prop = seg.dynamicProps[p];
+            prop.phaseTimer += dt;
+            if (prop.destroyed) {
+                prop.activeHazard = false;
+                continue;
+            }
+
+            switch (prop.type) {
+                case DynamicPropType::WaterSprinkler: {
+                    const float cycle = std::fmod(prop.phaseTimer + prop.cycleOffset, 4.8f);
+                    if (cycle < 2.2f) {
+                        prop.openness = 0.0f; // Inativo
+                        prop.activeHazard = false;
+                    } else if (cycle < 3.0f) {
+                        prop.openness = 0.5f; // Aviso antes de ligar
+                        prop.activeHazard = false;
+                    } else {
+                        prop.openness = 1.0f; // Jato ativo
+                        prop.activeHazard = true;
+                    }
+                    break;
+                }
+                case DynamicPropType::RollingBall: {
+                    const float xPos = std::sin(prop.phaseTimer * 1.45f + prop.cycleOffset) * config::kLaneWidth;
+                    const float dx = xPos - prop.position.x;
+                    prop.position.x = xPos;
+                    prop.spinDegrees += (dx / 0.34f) * kRadToDeg;
+                    prop.bounds = AABB::fromCenterExtents(
+                        Vec3(prop.position.x, 0.34f, prop.position.z),
+                        Vec3(0.34f, 0.34f, 0.34f)
+                    );
+                    prop.activeHazard = true;
+                    break;
+                }
+                case DynamicPropType::TimedGate: {
+                    const float cycle = std::fmod(prop.phaseTimer + prop.cycleOffset, 5.9f);
+                    if (cycle < 2.4f) {
+                        prop.openness = 1.0f; // Aberto
+                    } else if (cycle < 3.3f) {
+                        const float u = (cycle - 2.4f) / 0.9f;
+                        prop.openness = lerp(0.85f, 0.50f, u); // Fechando (aviso)
+                    } else if (cycle < 5.3f) {
+                        prop.openness = 0.0f; // Fechado
+                    } else {
+                        const float u = (cycle - 5.3f) / 0.6f;
+                        prop.openness = clamp(u, 0.0f, 1.0f); // Abrindo
+                    }
+                    prop.activeHazard = (prop.openness < 0.70f);
+                    break;
+                }
+                case DynamicPropType::MudPuddle:
+                    prop.activeHazard = true;
+                    break;
+                case DynamicPropType::LeafPile:
+                default:
+                    prop.activeHazard = false;
+                    break;
             }
         }
     }
@@ -502,6 +608,20 @@ Obstacle World::createCanonicalObstacle(
                 Vec3(x + (0.90f - shrink), config::kLowObstacleHeight, worldZ + (0.24f - shrink))
             );
             break;
+        case ObstacleVisualStyle::CardboardBox:
+            obs.destructible = true;
+            obs.bounds = AABB(
+                Vec3(x - (0.46f - shrink), 0.0f, worldZ - (0.42f - shrink)),
+                Vec3(x + (0.46f - shrink), 0.66f, worldZ + (0.42f - shrink))
+            );
+            break;
+        case ObstacleVisualStyle::InteractiveTrashBin:
+            obs.destructible = true;
+            obs.bounds = AABB(
+                Vec3(x - (0.36f - shrink), 0.0f, worldZ - (0.36f - shrink)),
+                Vec3(x + (0.36f - shrink), 0.70f, worldZ + (0.36f - shrink))
+            );
+            break;
         case ObstacleVisualStyle::ParkedCar:
             obs.bounds = AABB(
                 Vec3(x - (0.86f - shrink), 0.0f, worldZ - (1.60f - shrink)),
@@ -584,7 +704,70 @@ Biscuit World::createCanonicalBiscuit(
     const float verticalR = 0.18f;
     b.bounds = AABB::fromCenterExtents(b.position, Vec3(horizontalR, verticalR, horizontalR));
     b.collected = false;
+    b.beingPulled = false;
     return b;
+}
+
+PowerUpItem World::createCanonicalPowerUp(
+    std::uint64_t id,
+    PowerUpType type,
+    int lane,
+    float worldY,
+    float worldZ
+) {
+    PowerUpItem item;
+    item.id = id;
+    item.type = type;
+    item.lane = clamp(lane, config::kMinLaneIndex, config::kMaxLaneIndex);
+    item.position = Vec3(config::laneToWorldX(item.lane), worldY, worldZ);
+    item.bounds = AABB::fromCenterExtents(item.position, Vec3(0.42f, 0.42f, 0.42f));
+    item.collected = false;
+    return item;
+}
+
+DynamicProp World::createCanonicalDynamicProp(
+    std::uint64_t id,
+    DynamicPropType type,
+    int lane,
+    float worldZ,
+    float cycleOffset
+) {
+    DynamicProp prop;
+    prop.id = id;
+    prop.type = type;
+    prop.lane = clamp(lane, config::kMinLaneIndex, config::kMaxLaneIndex);
+    const float x = config::laneToWorldX(prop.lane);
+    prop.basePosition = Vec3(x, 0.0f, worldZ);
+    prop.position = prop.basePosition;
+    prop.cycleOffset = cycleOffset;
+    prop.phaseTimer = 0.0f;
+
+    switch (type) {
+        case DynamicPropType::LeafPile:
+            prop.destructible = true;
+            prop.activeHazard = false;
+            prop.bounds = AABB(Vec3(x - 0.56f, 0.0f, worldZ - 0.56f), Vec3(x + 0.56f, 0.34f, worldZ + 0.56f));
+            break;
+        case DynamicPropType::MudPuddle:
+            prop.activeHazard = true;
+            prop.bounds = AABB(Vec3(x - 0.66f, 0.0f, worldZ - 0.66f), Vec3(x + 0.66f, 0.09f, worldZ + 0.66f));
+            break;
+        case DynamicPropType::WaterSprinkler:
+            prop.activeHazard = false;
+            prop.bounds = AABB(Vec3(x - 0.56f, 0.0f, worldZ - 0.56f), Vec3(x + 0.56f, 0.85f, worldZ + 0.56f));
+            break;
+        case DynamicPropType::RollingBall:
+            prop.activeHazard = true;
+            prop.position.y = 0.34f;
+            prop.bounds = AABB::fromCenterExtents(Vec3(x, 0.34f, worldZ), Vec3(0.34f, 0.34f, 0.34f));
+            break;
+        case DynamicPropType::TimedGate:
+        default:
+            prop.activeHazard = false;
+            prop.bounds = AABB(Vec3(x - 0.88f, 0.0f, worldZ - 0.22f), Vec3(x + 0.88f, 1.48f, worldZ + 0.22f));
+            break;
+    }
+    return prop;
 }
 
 Trampoline World::createCanonicalTrampoline(
@@ -715,8 +898,11 @@ void World::recycleRearmostSegment(float difficultyFactor) {
     rearSeg.biscuits.clear();
     rearSeg.surfaces.clear();
     rearSeg.trampolines.clear();
+    rearSeg.powerUps.clear();
+    rearSeg.dynamicProps.clear();
     rearSeg.hasGameplayRows = false;
     rearSeg.verticalPattern = VerticalPatternType::Conventional;
+    rearSeg.routeProfile = SegmentRouteProfile::Safe;
 
     // Continuidade exata: borda traseira do novo segmento coincide com borda frontal anterior
     rearSeg.zBack = frontSeg.zFront;
@@ -735,8 +921,11 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
     seg.biscuits.clear();
     seg.surfaces.clear();
     seg.trampolines.clear();
+    seg.powerUps.clear();
+    seg.dynamicProps.clear();
     seg.hasGameplayRows = false;
     seg.verticalPattern = VerticalPatternType::Conventional;
+    seg.routeProfile = SegmentRouteProfile::Safe;
     seg.rowSafeLanes.fill(lastSafeLane_);
 
     if (trampolineDebugCourseEnabled_) {
@@ -776,13 +965,17 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
 
     seg.hasGameplayRows = true;
 
-    // Decrementa cooldown de espacamento minimo entre muros altos em cada segmento jogavel
+    // Decrementa cooldowns de espacamento minimo em cada segmento jogavel
     if (segmentsUntilNextHighWall_ > 0) {
         --segmentsUntilNextHighWall_;
+    }
+    if (segmentsUntilNextPowerUp_ > 0) {
+        --segmentsUntilNextPowerUp_;
     }
 
     // 1. Continua padrao vertical composto de 2 segmentos (Padroes C ou E)
     if (pendingVertical_.active) {
+        seg.routeProfile = SegmentRouteProfile::Elevated;
         populatePendingVerticalContinuation(seg, difficultyFactor);
         return;
     }
@@ -790,16 +983,32 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
     // 2. Introducao gradual de padroes verticais (Fases 3.3 e 3.4) sem saturar a pista:
     //    prioriza rampas/veiculos e espaca trampolins com muros altos para mantê-los especiais.
     const float diff = clamp(difficultyFactor, 0.0f, 1.0f);
-    const float verticalChance = (diff < 0.25f) ? 0.42f : ((diff < 0.55f) ? 0.54f : 0.62f);
+    const float movingDayBonus = (activeWorldEvent_ == WorldEventType::MovingDay) ? 0.14f : 0.0f;
+    const float verticalChance = clamp(((diff < 0.25f) ? 0.42f : ((diff < 0.55f) ? 0.54f : 0.62f)) + movingDayBonus, 0.0f, 0.80f);
     std::uniform_real_distribution<float> unitDist(0.0f, 1.0f);
     if (unitDist(rng_) < verticalChance) {
         const float trampolineShare = (diff < 0.25f) ? 0.22f : 0.26f;
         if (unitDist(rng_) < trampolineShare) {
             if (tryPopulateTrampolinePattern(seg, diff)) {
+                seg.routeProfile = SegmentRouteProfile::Risky;
+                if (segmentsUntilNextPowerUp_ <= 0 &&
+                    static_cast<int>(seg.powerUps.size()) < config::kMaxPowerUpsPerSegment) {
+                    const PowerUpType pType = (gameMode_ == GameMode::Rescue)
+                        ? PowerUpType::FavoriteToy
+                        : static_cast<PowerUpType>(rng_() % 3u);
+                    const PowerUpItem pItem = createCanonicalPowerUp(
+                        nextEntityId_++, pType, seg.rowSafeLanes[0], 0.52f, seg.zBack - 4.5f
+                    );
+                    if (!overlapsAnySegmentObstacle(seg, pItem.bounds, 0.25f)) {
+                        seg.powerUps.push_back(pItem);
+                        segmentsUntilNextPowerUp_ = config::kMinSegmentsBetweenPowerUps;
+                    }
+                }
                 return;
             }
         }
         if (tryPopulateVerticalPattern(seg, diff)) {
+            seg.routeProfile = SegmentRouteProfile::Elevated;
             return;
         }
     }
@@ -819,6 +1028,74 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
     lastSafeLane_ = safeLane1;
 
     spawnSegmentBiscuits(seg, safeLane0, safeLane1, row0Z, row1Z);
+
+    // Festival de Biscoitos (evento procedural leve): trilha extra em segmentos futuros
+    if (activeWorldEvent_ == WorldEventType::CookieFestival && gameMode_ == GameMode::Escape) {
+        spawnElevatedBiscuits(seg, safeLane1, row0Z - 2.0f, row1Z + 1.5f, 0.0f, 0.0f, 3);
+    }
+
+    // Power-up equilibrado (nunca dentro de obstaculo, espacamento >= 3 segmentos)
+    if (segmentsUntilNextPowerUp_ <= 0 &&
+        static_cast<int>(seg.powerUps.size()) < config::kMaxPowerUpsPerSegment &&
+        unitDist(rng_) < 0.55f) {
+        const PowerUpType pType = (gameMode_ == GameMode::Rescue)
+            ? PowerUpType::FavoriteToy
+            : static_cast<PowerUpType>(rng_() % 3u);
+        const PowerUpItem pItem = createCanonicalPowerUp(
+            nextEntityId_++, pType, safeLane1, 0.52f, 0.5f * (row0Z + row1Z)
+        );
+        if (!overlapsAnySegmentObstacle(seg, pItem.bounds, 0.25f)) {
+            seg.powerUps.push_back(pItem);
+            segmentsUntilNextPowerUp_ = config::kMinSegmentsBetweenPowerUps;
+        }
+    }
+
+    // Obstaculos dinamicos essenciais e pilhas de folhas apos os primeiros 65m
+    if (seg.zBack <= -config::kDynamicPropsStartDistance &&
+        static_cast<int>(seg.dynamicProps.size()) < config::kMaxDynamicPropsPerSegment) {
+        const float midZ = 0.5f * (row0Z + row1Z);
+        int hazardLane = (safeLane0 == 0) ? 1 : 0;
+        if (hazardLane == safeLane1) {
+            hazardLane = (safeLane1 == -1) ? 1 : -1;
+        }
+        const float dynRoll = unitDist(rng_);
+        if (dynRoll < 0.24f) {
+            seg.routeProfile = SegmentRouteProfile::Risky;
+            DynamicProp prop = createCanonicalDynamicProp(
+                nextEntityId_++, DynamicPropType::MudPuddle, hazardLane, midZ
+            );
+            seg.dynamicProps.push_back(prop);
+        } else if (dynRoll < 0.44f) {
+            DynamicProp prop = createCanonicalDynamicProp(
+                nextEntityId_++, DynamicPropType::LeafPile, safeLane0, row0Z + 2.2f
+            );
+            prop.hasHiddenBiscuit = ((rng_() % 2u) == 0u);
+            if (!overlapsAnySegmentObstacle(seg, prop.bounds, 0.20f)) {
+                seg.dynamicProps.push_back(prop);
+            }
+        } else if (dynRoll < 0.60f) {
+            seg.routeProfile = SegmentRouteProfile::Risky;
+            DynamicProp prop = createCanonicalDynamicProp(
+                nextEntityId_++, DynamicPropType::WaterSprinkler, hazardLane, midZ,
+                hashUnitFloat(seg.id, 701u) * 4.8f
+            );
+            seg.dynamicProps.push_back(prop);
+        } else if (dynRoll < 0.74f && diff >= 0.12f) {
+            seg.routeProfile = SegmentRouteProfile::Risky;
+            DynamicProp prop = createCanonicalDynamicProp(
+                nextEntityId_++, DynamicPropType::RollingBall, 0, midZ,
+                hashUnitFloat(seg.id, 733u) * 3.14f
+            );
+            seg.dynamicProps.push_back(prop);
+        } else if (dynRoll < 0.86f && diff >= 0.18f && hazardLane != safeLane0 && hazardLane != safeLane1) {
+            seg.routeProfile = SegmentRouteProfile::Risky;
+            DynamicProp prop = createCanonicalDynamicProp(
+                nextEntityId_++, DynamicPropType::TimedGate, hazardLane, midZ,
+                hashUnitFloat(seg.id, 757u) * 5.9f
+            );
+            seg.dynamicProps.push_back(prop);
+        }
+    }
 }
 
 void World::populateDebugVerticalCourseSegment(Segment& seg) {
@@ -2033,13 +2310,18 @@ void World::spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float diff
             }
         } else if (roll < lowThreshold) {
             type = ObstacleType::LowJumpable;
-            const int v = static_cast<int>(rng_() % 3u);
+            const bool movingDay = (activeWorldEvent_ == WorldEventType::MovingDay);
+            const int v = static_cast<int>(rng_() % (movingDay ? 6u : 5u));
             if (v == 0) {
                 style = ObstacleVisualStyle::Cone;
             } else if (v == 1) {
                 style = ObstacleVisualStyle::SmallCrate;
-            } else {
+            } else if (v == 2) {
                 style = ObstacleVisualStyle::LowFence;
+            } else if (v == 3 || v == 5) {
+                style = ObstacleVisualStyle::CardboardBox;
+            } else {
+                style = ObstacleVisualStyle::InteractiveTrashBin;
             }
         } else {
             type = ObstacleType::OverheadDuckable;
@@ -2048,7 +2330,10 @@ void World::spawnRowObstacles(Segment& seg, int safeLane, float rowZ, float diff
                 : ObstacleVisualStyle::GardenBench;
         }
 
-        const Obstacle candidate = createCanonicalObstacle(nextEntityId_, type, style, lane, rowZ, gameMode_);
+        Obstacle candidate = createCanonicalObstacle(nextEntityId_, type, style, lane, rowZ, gameMode_);
+        if (candidate.destructible && (rng_() % 2u) == 0u) {
+            candidate.hasHiddenBiscuit = true;
+        }
         if (!overlapsAnySegmentObstacle(seg, candidate.bounds, 0.15f)) {
             ++nextEntityId_;
             seg.obstacles.push_back(candidate);

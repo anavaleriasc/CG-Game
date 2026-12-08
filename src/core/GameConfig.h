@@ -53,6 +53,8 @@ constexpr int kMaxObstaclesPerSegment = 8;
 constexpr int kMaxBiscuitsPerSegment = 16;
 constexpr int kMaxSurfacesPerSegment = 8;
 constexpr int kMaxTrampolinesPerSegment = 4;
+constexpr int kMaxPowerUpsPerSegment = 2;
+constexpr int kMaxDynamicPropsPerSegment = 4;
 
 // ============================================================================
 // Estruturas verticais, rampas e plataformas elevadas (Fase 3.3)
@@ -274,6 +276,45 @@ constexpr int kMischiefBiscuitsRequired = 10;
 
 constexpr const char* kHighScoreFilePath = "highscore.dat";
 constexpr const char* kRescueRecordFilePath = "rescue_record.dat";
+constexpr const char* kAchievementsFilePath = "achievements.dat";
+constexpr int kMainMenuOptionCount = 5; // Jogar, Instrucoes, Recordes, Conquistas, Sair
+
+// ============================================================================
+// Power-ups enxutos do Modo Fuga, Sistema de Combos e Efeitos Ambientais
+// ============================================================================
+constexpr float kProtectiveCollarDuration = 15.0f;
+constexpr float kSuperJumpBootsDuration = 8.0f;
+constexpr float kSuperJumpImpulseMultiplier = 1.26f; // ~1.25x do salto normal (~2.85m discreto -> supera HighWall 2.60m)
+constexpr float kSuperScentDuration = 10.0f;
+constexpr float kSuperScentRadius = 4.0f;
+constexpr float kSuperScentPullSpeed = 12.5f;
+constexpr int kMinSegmentsBetweenPowerUps = 3;       // 54m minimos entre spawns de power-up
+
+constexpr float kComboInactivityTimeout = 8.0f;
+constexpr int kComboTier2Count = 5;
+constexpr int kComboTier3Count = 10;
+constexpr int kComboTier4Count = 20;
+constexpr float kComboBannerDuration = 1.60f;
+
+// Interatividade ambiental, obstaculos dinamicos e limites centralizados de velocidade
+constexpr int kCardboardDestroyBonus = 25;
+constexpr int kTrashBinDestroyBonus = 30;
+constexpr int kLeafPileDestroyBonus = 15;
+constexpr float kMudSlowDuration = 0.75f;
+constexpr float kMudSpeedFactor = 0.80f;             // -20% velocidade por 0.75s
+constexpr float kSprinklerSlowDuration = 0.80f;
+constexpr float kSprinklerSpeedFactor = 0.85f;       // -15% velocidade por 0.80s
+constexpr float kMinEffectivePlayerSpeed = 4.2f;
+constexpr float kMinEffectiveDogSpeed = 4.0f;
+constexpr float kDynamicPropsStartDistance = 65.0f;
+constexpr float kWorldEventIntervalDistance = 220.0f;
+constexpr float kWorldEventDuration = 18.0f;
+
+// Onboarding guiado com ritmo inicial mais lento
+constexpr float kOnboardingSlowSpeedFactor = 0.72f;
+constexpr float kOnboardingRampDuration = 2.50f;
+constexpr float kOnboardingMinOwnerGap = 8.0f;
+constexpr float kOnboardingMaxDogGap = 22.0f;
 
 // ============================================================================
 // Parametros da OwnerAI — Modo Fuga (PRESERVADOS da Fase 3)
@@ -336,6 +377,20 @@ constexpr float kRescueTreatSlowdownRatio = 0.35f;    // Reducao de 35% na veloc
 constexpr float kRescueTreatSpeedFactor = 1.0f - kRescueTreatSlowdownRatio; // 0.65f
 constexpr float kRescueTreatCooldown = 4.0f;          // Intervalo minimo entre utilizacoes (s)
 constexpr float kRescueFeedbackDuration = 2.0f;       // Duracao de mensagens informativas no HUD
+
+// Brinquedo favorito (slot dedicado, limite 2 unidades, alcance 20m, duracao 3s, -35% vel)
+constexpr int kRescueMaxFavoriteToys = 2;
+constexpr float kRescueToyRange = 20.0f;
+constexpr float kRescueToyAttractDuration = 3.0f;
+constexpr float kRescueToySlowdownRatio = 0.35f;
+constexpr float kRescueToySpeedFactor = 1.0f - kRescueToySlowdownRatio; // 0.65f
+constexpr float kRescueToyCooldown = 5.0f;
+
+// Chamado pelo nome [Q] (sem consumir item, alcance 12m, cooldown 12s, hesitacao 1.0s)
+constexpr float kRescueCallRange = 12.0f;
+constexpr float kRescueCallCooldown = 12.0f;
+constexpr float kRescueCallHesitateDuration = 1.0f;
+constexpr float kRescueCallSpeedFactor = 0.72f;       // Reducao temporaria durante hesitacao (-28%)
 
 // Parametros da DogAI (FSM de 5 estados: RUNNING, AVOIDING, ESCAPING, ATTRACTED, CAUGHT)
 constexpr float kDogInitialSpeed = 8.25f;             // Margem estreita no inicio (vs 8.40 m/s): perseguicao tensa
@@ -444,11 +499,12 @@ constexpr float kMaxFrameDelta = 0.05f;
 constexpr int kMaxSubStepsPerFrame = 5;
 
 // ============================================================================
-// Cutscene inicial (Tutora passeando -> borboleta cruza -> cachorro se solta)
+// Cutscene inicial (~5.2s: passeio -> borboleta perto -> cachorro se solta -> corrida)
 // ============================================================================
-constexpr float kIntroPhase1WalkEnd = 1.00f;
-constexpr float kIntroPhase2BreakEnd = 1.90f;
-constexpr float kIntroCutsceneDuration = 3.00f;
+constexpr float kIntroPhase1WalkEnd = 1.60f;
+constexpr float kIntroPhase2AttentionEnd = 2.85f;
+constexpr float kIntroPhase2BreakEnd = 4.00f;
+constexpr float kIntroCutsceneDuration = 5.20f;
 
 // ============================================================================
 // Iluminacao e atmosfera cozy (horizontes calibrados para visibilidade de gameplay >= 3s)

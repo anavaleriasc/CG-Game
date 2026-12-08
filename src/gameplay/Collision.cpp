@@ -264,6 +264,9 @@ bool CollisionSystem::isCeilingBlocked(
         }
         for (std::size_t i = 0; i < seg.obstacles.size(); ++i) {
             const Obstacle& obs = seg.obstacles[i];
+            if (obs.destroyed) {
+                continue;
+            }
             // Somente geometrias suspensas acima da altura agachada/deslizando relativa aos pes atuam como teto
             const float duckTopY = standingBounds.min.y + duckHeight;
             if (obs.bounds.min.y > duckTopY && standingBounds.intersects(obs.bounds)) {
@@ -295,6 +298,9 @@ bool CollisionSystem::hasSolidObstacleBetween(
         }
         for (std::size_t i = 0; i < seg.obstacles.size(); ++i) {
             const Obstacle& obs = seg.obstacles[i];
+            if (obs.destroyed) {
+                continue;
+            }
             // Bloqueia captura atraves de qualquer obstaculo/veiculo solido na linha do corpo
             if (testSegmentAABB3D(lowA, lowB, obs.bounds)) {
                 return true;
@@ -498,6 +504,9 @@ void CollisionSystem::evaluatePlayerStep(
         // 1. Obstaculos convencionais e veiculos transitaveis (com distincao de sustentacao/aterrissagem vs paredes)
         for (std::size_t i = 0; i < seg.obstacles.size(); ++i) {
             Obstacle& obs = seg.obstacles[i];
+            if (obs.destroyed) {
+                continue;
+            }
 
             if (obs.type == ObstacleType::WalkableVehicle) {
                 // Contato de sustentacao ou aterrissagem valida sobre o teto NUNCA e colisao prejudicial
@@ -570,6 +579,10 @@ void CollisionSystem::evaluatePlayerStep(
                         ObstacleCollisionEvent ev;
                         ev.obstacleId = obs.id;
                         ev.type = obs.type;
+                        ev.visualStyle = obs.visualStyle;
+                        ev.lane = obs.lane;
+                        ev.destructible = obs.destructible;
+                        ev.hasHiddenBiscuit = obs.hasHiddenBiscuit;
                         ev.severity = (cType == ContactType::LateralCollision)
                             ? CollisionSeverity::Minor
                             : classifyObstacleSeverity(obs.type, character);
@@ -625,6 +638,10 @@ void CollisionSystem::evaluatePlayerStep(
                     ObstacleCollisionEvent ev;
                     ev.obstacleId = obs.id;
                     ev.type = obs.type;
+                    ev.visualStyle = obs.visualStyle;
+                    ev.lane = obs.lane;
+                    ev.destructible = obs.destructible;
+                    ev.hasHiddenBiscuit = obs.hasHiddenBiscuit;
                     ev.severity = lateralHighHit ? CollisionSeverity::Minor : baseSeverity;
                     ev.contactType = lateralHighHit
                         ? ContactType::LateralCollision
@@ -724,6 +741,111 @@ void CollisionSystem::evaluatePlayerStep(
                 if (!blockedByWall) {
                     biscuit.collected = true;
                     ++outResult.biscuitsCollected;
+                }
+            }
+        }
+
+        // 4. Power-ups enxutos e Brinquedo Favorito (bloqueados atraves de muros solidos)
+        for (std::size_t p = 0; p < seg.powerUps.size(); ++p) {
+            PowerUpItem& item = seg.powerUps[p];
+            if (item.collected) {
+                continue;
+            }
+            if (testSweptAABB3D(prevPlayerBounds, currPlayerBounds, item.bounds)) {
+                bool blockedByWall = false;
+                for (std::size_t w = 0; w < seg.obstacles.size(); ++w) {
+                    if (!seg.obstacles[w].destroyed &&
+                        seg.obstacles[w].type == ObstacleType::HighWall &&
+                        testSegmentAABB3D(playerCenter, item.position, seg.obstacles[w].bounds)) {
+                        blockedByWall = true;
+                        break;
+                    }
+                }
+                if (!blockedByWall) {
+                    item.collected = true;
+                    CollectedPowerUpEvent ev;
+                    ev.id = item.id;
+                    ev.type = item.type;
+                    ev.position = item.position;
+                    outResult.collectedPowerUps.push_back(ev);
+                }
+            }
+        }
+
+        // 5. Pilhas de folhas e obstaculos dinamicos essenciais
+        for (std::size_t d = 0; d < seg.dynamicProps.size(); ++d) {
+            DynamicProp& prop = seg.dynamicProps[d];
+            if (prop.destroyed) {
+                continue;
+            }
+            if (prop.type == DynamicPropType::LeafPile) {
+                if (testSweptAABB3D(prevPlayerBounds, currPlayerBounds, prop.bounds)) {
+                    prop.destroyed = true;
+                    ++outResult.leafPilesScattered;
+                    outResult.lastLeafPilePos = prop.position;
+                    if (prop.hasHiddenBiscuit) {
+                        ++outResult.leafHiddenBiscuits;
+                    }
+                }
+            } else if (prop.type == DynamicPropType::MudPuddle) {
+                // So desacelera ao pisar no chao (saltar por cima evita o efeito!)
+                if (currPlayerBounds.min.y <= 0.12f &&
+                    testSweptAABB3D(prevPlayerBounds, currPlayerBounds, prop.bounds)) {
+                    if (!prop.hitTriggered) {
+                        prop.hitTriggered = true;
+                        outResult.hitMudPuddle = true;
+                        outResult.mudPuddlePos = prop.position;
+                    }
+                }
+            } else if (prop.type == DynamicPropType::WaterSprinkler) {
+                if (prop.activeHazard &&
+                    testSweptAABB3D(prevPlayerBounds, currPlayerBounds, prop.bounds)) {
+                    if (!prop.hitTriggered) {
+                        prop.hitTriggered = true;
+                        outResult.hitWaterSprinkler = true;
+                        outResult.waterSprinklerPos = prop.position;
+                    }
+                }
+            } else if (prop.type == DynamicPropType::RollingBall) {
+                if (prop.activeHazard &&
+                    !isTopLandingImpact(prevPlayerBounds, currPlayerBounds, prop.bounds) &&
+                    testSweptAABB3D(prevPlayerBounds, currPlayerBounds, prop.bounds)) {
+                    if (!containsId(currentOverlaps_, prop.id)) {
+                        currentOverlaps_.push_back(prop.id);
+                    }
+                    if (!containsId(activeObstacleIds_, prop.id) && !prop.hitTriggered) {
+                        prop.hitTriggered = true;
+                        ObstacleCollisionEvent ev;
+                        ev.obstacleId = prop.id;
+                        ev.type = ObstacleType::LowJumpable;
+                        ev.lane = prop.lane;
+                        ev.destructible = true;
+                        ev.fromDynamicProp = true;
+                        ev.severity = CollisionSeverity::Minor;
+                        ev.contactType = ContactType::ConventionalObstacle;
+                        ev.obstacleBounds = prop.bounds;
+                        outResult.enteredObstacles.push_back(ev);
+                    }
+                }
+            } else if (prop.type == DynamicPropType::TimedGate) {
+                if (prop.activeHazard &&
+                    testSweptAABB3D(prevPlayerBounds, currPlayerBounds, prop.bounds)) {
+                    if (!containsId(currentOverlaps_, prop.id)) {
+                        currentOverlaps_.push_back(prop.id);
+                    }
+                    if (!containsId(activeObstacleIds_, prop.id) && !prop.hitTriggered) {
+                        prop.hitTriggered = true;
+                        ObstacleCollisionEvent ev;
+                        ev.obstacleId = prop.id;
+                        ev.type = ObstacleType::HighBlocking;
+                        ev.lane = prop.lane;
+                        ev.destructible = false;
+                        ev.fromDynamicProp = true;
+                        ev.severity = CollisionSeverity::Major;
+                        ev.contactType = ContactType::FrontalCollision;
+                        ev.obstacleBounds = prop.bounds;
+                        outResult.enteredObstacles.push_back(ev);
+                    }
                 }
             }
         }

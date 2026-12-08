@@ -44,7 +44,13 @@ public:
     // Atualiza percepcao, transicoes da FSM, movimento fisico independente,
     // colisoes da propria tutora contra o World e verificacao espacial de captura.
     // Retorna true se a tutora efetuou CAPTURE neste passo.
-    bool update(float dt, const Player& player, World& world, float progressiveBaseSpeed);
+    bool update(
+        float dt,
+        const Player& player,
+        World& world,
+        float progressiveBaseSpeed,
+        bool onboardingSoftCap = false
+    );
 
     // Utilitario para testes unitarios posicionarem a tutora em cenarios especificos
     void setPositionAndSpeedForTest(const Vec3& pos, float speed);

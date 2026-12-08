@@ -552,9 +552,12 @@ PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
 
-    // Indices invalidos ou fora da tela nao alteram estado
+    // Indices invalidos ou fora da tela nao alteram estado (5 opcoes: 0..4)
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(4));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_FALSE(game.setMenuSelectedOption(-1));
-    PAW_EXPECT_FALSE(game.setMenuSelectedOption(4));
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(5));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
     PAW_EXPECT_FALSE(game.setModeSelectedOption(1));
     PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
@@ -599,21 +602,23 @@ PAW_TEST(Phase33_Menu2DNavigationVerticalPlayAndHorizontalSecondary) {
     game.menuMoveVertical(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
 
-    // Direita/esquerda ciclam apenas entre Instrucoes (1), Recordes (2) e Sair (3)
+    // Direita/esquerda ciclam apenas entre Instrucoes (1), Recordes (2), Conquistas (3) e Sair (4)
     game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 2);
     game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
     game.menuMoveHorizontal(1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
+    game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
     game.menuMoveHorizontal(-1);
-    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
 
-    // Seta para cima volta exclusivamente para JOGAR (0) e baixo retorna para a ultima secundaria (3)
+    // Seta para cima volta exclusivamente para JOGAR (0) e baixo retorna para a ultima secundaria (4)
     game.menuMoveVertical(-1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
     game.menuMoveVertical(1);
-    PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
 
     // Em ModeSelect (cards lado a lado), esquerda/direita alternam entre 0 e 1
     game.openMenuScreen(paw::MenuScreen::ModeSelect);

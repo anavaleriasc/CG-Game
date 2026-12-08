@@ -54,14 +54,14 @@ PAW_TEST(IntegrationPhase3_FullStateFlowMenuPlayingPausedGameOverMenu) {
     PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
     PAW_EXPECT_FALSE(game.movePlayerLeft());
 
-    // Navegacao do Menu principal (4 opcoes na Fase 3.1: Jogar, Instrucoes, Recordes, Sair)
+    // Navegacao do Menu principal (5 opcoes na expansao final: Jogar, Instrucoes, Recordes, Conquistas, Sair)
     game.menuMoveSelection(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
     game.toggleMenuInstructions();
     PAW_EXPECT_TRUE(game.showMenuInstructions());
     game.toggleMenuInstructions();
     PAW_EXPECT_FALSE(game.showMenuInstructions());
-    game.menuMoveSelection(3); // 1 + 3 = 4 % 4 = 0
+    game.menuMoveSelection(4); // 1 + 4 = 5 % 5 = 0
     PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
 
     // 2. Menu -> Playing
@@ -716,14 +716,15 @@ PAW_TEST(IntegrationPhase3_IntroCutsceneTimelineBothModesAndSkip) {
     PAW_EXPECT_FALSE(game.activateMischiefMode());
 
     bool sawPhase1Leash = false;
-    bool sawPhase2Stimulus = false;
+    bool sawPhase2CloseButterfly = false;
     bool sawPhase2DogHop = false;
     bool sawPhase2LeashDetached = false;
     paw::DogRenderState nearEndDog;
     paw::OwnerRenderState nearEndOwner;
 
     const float dt = 0.025f;
-    for (int step = 0; step < 118; ++step) {
+    // 206 * 0.025 = 5.15s (< kIntroCutsceneDuration = 5.20s)
+    for (int step = 0; step < 206; ++step) {
         PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
         PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
         PAW_EXPECT_NEAR(game.distanceTraveled(), 0.0f, 1e-6f);
@@ -736,16 +737,19 @@ PAW_TEST(IntegrationPhase3_IntroCutsceneTimelineBothModesAndSkip) {
         const paw::IntroStimulusRenderState stim = game.introStimulusRenderState();
 
         if (stim.visible) {
-            PAW_EXPECT_TRUE((stim.position - dogVis.position).length() > 1.0f);
+            PAW_EXPECT_TRUE((stim.position - dogVis.position).length() > 0.20f);
         }
         if (t < paw::config::kIntroPhase1WalkEnd && dogVis.leashVisible && ownerVis.leashVisible) {
             sawPhase1Leash = true;
             PAW_EXPECT_TRUE(ownerVis.introWalkAnimActive);
         }
-        if (t >= paw::config::kIntroPhase1WalkEnd && t < paw::config::kIntroPhase2BreakEnd) {
-            if (stim.visible) {
-                sawPhase2Stimulus = true;
+        if (t >= paw::config::kIntroPhase1WalkEnd && t < paw::config::kIntroPhase2AttentionEnd) {
+            const float distToDog = (stim.position - dogVis.position).length();
+            if (stim.visible && distToDog > 0.25f && distToDog < 1.80f) {
+                sawPhase2CloseButterfly = true;
             }
+        }
+        if (t >= paw::config::kIntroPhase2AttentionEnd && t < paw::config::kIntroPhase2BreakEnd) {
             if (dogVis.position.y > 0.15f) {
                 sawPhase2DogHop = true;
             }
@@ -753,14 +757,14 @@ PAW_TEST(IntegrationPhase3_IntroCutsceneTimelineBothModesAndSkip) {
                 sawPhase2LeashDetached = true;
             }
         }
-        if (step == 117) {
+        if (step == 205) {
             nearEndDog = dogVis;
             nearEndOwner = ownerVis;
         }
     }
 
     PAW_EXPECT_TRUE(sawPhase1Leash);
-    PAW_EXPECT_TRUE(sawPhase2Stimulus);
+    PAW_EXPECT_TRUE(sawPhase2CloseButterfly);
     PAW_EXPECT_TRUE(sawPhase2DogHop);
     PAW_EXPECT_TRUE(sawPhase2LeashDetached);
     PAW_EXPECT_NEAR(nearEndDog.position.x, 0.0f, 0.10f);
@@ -768,7 +772,7 @@ PAW_TEST(IntegrationPhase3_IntroCutsceneTimelineBothModesAndSkip) {
     PAW_EXPECT_NEAR(nearEndOwner.position.x, 0.0f, 0.10f);
     PAW_EXPECT_NEAR(nearEndOwner.position.z, paw::config::kInitialChaseDistance, 0.25f);
 
-    // Completar kIntroCutsceneDuration (3.00s) transita automaticamente para Playing
+    // Completar kIntroCutsceneDuration (5.20s) transita automaticamente para Playing
     PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
     PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
@@ -781,7 +785,7 @@ PAW_TEST(IntegrationPhase3_IntroCutsceneTimelineBothModesAndSkip) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
     PAW_EXPECT_FALSE(game.attemptManualCapture());
 
-    for (int step = 0; step < 118; ++step) {
+    for (int step = 0; step < 206; ++step) {
         PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
         PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
     }

@@ -21,6 +21,19 @@ std::string resolveRescueRecordPath(
     return config::kRescueRecordFilePath;
 }
 
+std::string resolveAchievementsPath(
+    const std::string& highScorePath,
+    const std::string& achievementsPath
+) {
+    if (!achievementsPath.empty()) {
+        return achievementsPath;
+    }
+    if (highScorePath.empty()) {
+        return "";
+    }
+    return config::kAchievementsFilePath;
+}
+
 float smoothstepCutscene(float t) {
     const float u = clamp(t, 0.0f, 1.0f);
     return u * u * (3.0f - 2.0f * u);
@@ -371,7 +384,7 @@ void applyIntroCutsceneToDog(
     const float introOriginZ = (mode == GameMode::Escape) ? 6.0f : 0.0f;
     const float t = clamp(animTime, 0.0f, config::kIntroCutsceneDuration);
     const float t1 = config::kIntroPhase1WalkEnd;
-    const float t2a = 1.42f;
+    const float t2a = config::kIntroPhase2AttentionEnd;
     const float t2b = config::kIntroPhase2BreakEnd;
     const float t3 = config::kIntroCutsceneDuration;
     const float endZ2b = (mode == GameMode::Escape) ? (introOriginZ - 1.60f) : (introOriginZ - 3.50f);
@@ -380,6 +393,8 @@ void applyIntroCutsceneToDog(
     st.slopeDegrees = 0.0f;
     st.verticalVelocity = 0.0f;
     st.leanDegrees = 0.0f;
+    st.yawDegrees = 0.0f;
+    st.headYawDegrees = 0.0f;
     st.ducking = false;
     st.slideBlend = 0.0f;
     st.slideElapsed = 0.0f;
@@ -406,54 +421,59 @@ void applyIntroCutsceneToDog(
     st.leashVisible = false;
 
     if (t < t1) {
+        // Etapa 1: passeio tranquilo na guia ao lado da tutora
         const float u = clamp(t / t1, 0.0f, 1.0f);
         st.position = Vec3(
-            lerp(0.85f, 0.70f, u),
+            lerp(0.85f, 0.68f, u),
             0.0f,
             lerp(introOriginZ + 3.05f, introOriginZ + 1.65f, u)
         );
         st.grounded = true;
-        st.animPhase = t * 8.0f;
+        st.animPhase = t * 7.2f;
         st.tailPhase = t * 10.0f;
         st.leashVisible = true;
     } else if (t < t2a) {
+        // Etapa 2: borboleta pousa/voa perto do focinho e chama a atencao do cachorro (guia estica)
         const float dt = t - t1;
         const float u = smoothstepCutscene(dt / (t2a - t1));
-        const float hopY = 0.26f * std::sin(u * kPi);
+        const float hopY = 0.24f * std::fabs(std::sin(u * kPi * 2.0f));
         st.position = Vec3(
-            lerp(0.70f, 0.25f, u),
+            lerp(0.68f, 0.34f, u),
             hopY,
-            lerp(introOriginZ + 1.65f, introOriginZ + 0.35f, u)
+            lerp(introOriginZ + 1.65f, introOriginZ + 0.85f, u)
         );
         st.grounded = (hopY < 0.03f);
         st.introPitchDegrees = -14.0f * std::sin(u * kPi);
-        st.animPhase = 8.0f + dt * 14.0f;
-        st.tailPhase = 10.0f + dt * 18.0f;
+        st.headYawDegrees = 14.0f * std::sin(u * kPi * 2.0f);
+        st.animPhase = t1 * 7.2f + dt * 11.0f;
+        st.tailPhase = t1 * 10.0f + dt * 20.0f;
         st.leashVisible = true;
     } else if (t < t2b) {
+        // Etapa 3: cachorro se solta da guia e salta atras da borboleta
         const float dt = t - t2a;
         const float u = smoothstepCutscene(dt / (t2b - t2a));
-        const float leapY = 0.42f * std::sin(u * kPi);
+        const float leapY = 0.44f * std::sin(u * kPi);
         st.position = Vec3(
-            lerp(0.25f, 0.05f, u),
+            lerp(0.34f, 0.05f, u),
             leapY,
-            lerp(introOriginZ + 0.35f, endZ2b, u)
+            lerp(introOriginZ + 0.85f, endZ2b, u)
         );
         st.grounded = (leapY < 0.03f);
         st.escaping = true;
         st.introPitchDegrees = -10.0f * std::sin(u * kPi);
-        st.animPhase = 13.88f + dt * 18.0f;
-        st.tailPhase = 17.56f + dt * 24.0f;
+        st.animPhase = 25.0f + dt * 15.0f;
+        st.tailPhase = 41.0f + dt * 22.0f;
         st.leashVisible = false;
     } else {
+        // Etapa 4: transicao continua ate a posicao exata de inicio da corrida
         const float dt = t - t2b;
         const float u = smoothstepCutscene(dt / (t3 - t2b));
         st.position = lerp(Vec3(0.05f, 0.0f, endZ2b), targetDogPos, u);
         st.grounded = true;
         st.escaping = (mode == GameMode::Rescue);
         st.introPitchDegrees = 0.0f;
-        st.animPhase = 22.52f + dt * 18.0f;
-        st.tailPhase = 29.08f + dt * 18.0f;
+        st.animPhase = 42.0f + dt * 16.0f;
+        st.tailPhase = 66.0f + dt * 18.0f;
         st.leashVisible = false;
     }
 
@@ -473,7 +493,7 @@ void applyIntroCutsceneToOwner(
     const float introOriginZ = (mode == GameMode::Escape) ? 6.0f : 0.0f;
     const float t = clamp(animTime, 0.0f, config::kIntroCutsceneDuration);
     const float t1 = config::kIntroPhase1WalkEnd;
-    const float t2a = 1.42f;
+    const float t2a = config::kIntroPhase2AttentionEnd;
     const float t2b = config::kIntroPhase2BreakEnd;
     const float t3 = config::kIntroCutsceneDuration;
 
@@ -509,13 +529,13 @@ void applyIntroCutsceneToOwner(
             0.0f,
             lerp(introOriginZ + 4.20f, introOriginZ + 2.80f, u)
         );
-        st.animPhase = t * 5.2f;
+        st.animPhase = t * 5.0f;
         st.introWalkAnimActive = true;
         st.introBendDegrees = -3.0f;
-        st.introRightArmPitch = 34.0f + 4.0f * std::sin(t * 5.2f);
+        st.introRightArmPitch = 34.0f + 4.0f * std::sin(t * 5.0f);
         st.introRightArmSpread = 6.0f;
         st.introRightElbowFlex = 24.0f;
-        st.introLeftArmPitch = -14.0f * std::sin(t * 5.2f);
+        st.introLeftArmPitch = -14.0f * std::sin(t * 5.0f);
         st.introLeftArmSpread = 4.0f;
         st.introLeftElbowFlex = 14.0f;
         st.introHeadYaw = -10.0f;
@@ -529,7 +549,7 @@ void applyIntroCutsceneToOwner(
             0.0f,
             lerp(introOriginZ + 2.80f, introOriginZ + 2.40f, u)
         );
-        st.animPhase = 5.2f + dt * 6.0f;
+        st.animPhase = t1 * 5.0f + dt * 5.5f;
         st.introWalkAnimActive = true;
         st.introBendDegrees = lerp(-3.0f, 16.0f, u);
         st.introRightArmPitch = lerp(34.0f, 76.0f, u);
@@ -538,10 +558,11 @@ void applyIntroCutsceneToOwner(
         st.introLeftArmPitch = lerp(0.0f, 48.0f, u);
         st.introLeftArmSpread = lerp(4.0f, -22.0f, u);
         st.introLeftElbowFlex = 20.0f;
-        st.introHeadYaw = lerp(-10.0f, 0.0f, u);
+        st.introHeadYaw = lerp(-10.0f, 4.0f, u);
         st.introHeadPitch = lerp(6.0f, -4.0f, u);
         st.leashVisible = true;
     } else if (t < t2b) {
+        // Tutora reage com surpresa e ergue os bracos chamando o cachorro
         const float dt = t - t2a;
         const float u = smoothstepCutscene(dt / (t2b - t2a));
         st.position = Vec3(
@@ -549,23 +570,23 @@ void applyIntroCutsceneToOwner(
             0.0f,
             lerp(introOriginZ + 2.40f, introOriginZ + 2.65f, u)
         );
-        st.animPhase = 7.72f + dt * 4.0f;
+        st.animPhase = 14.8f + dt * 4.0f;
         st.introWalkAnimActive = true;
         st.introBendDegrees = lerp(20.0f, -12.0f, u);
-        st.introRightArmPitch = lerp(112.0f, 52.0f, u);
-        st.introRightArmSpread = lerp(22.0f, 8.0f, u);
+        st.introRightArmPitch = lerp(116.0f, 52.0f, u);
+        st.introRightArmSpread = lerp(24.0f, 8.0f, u);
         st.introRightElbowFlex = lerp(16.0f, 22.0f, u);
-        st.introLeftArmPitch = lerp(104.0f, 38.0f, u);
+        st.introLeftArmPitch = lerp(108.0f, 38.0f, u);
         st.introLeftArmSpread = lerp(-24.0f, -8.0f, u);
         st.introLeftElbowFlex = lerp(16.0f, 22.0f, u);
-        st.introHeadYaw = 0.0f;
+        st.introHeadYaw = 8.0f * std::sin(u * kPi);
         st.introHeadPitch = lerp(-8.0f, 4.0f, u);
         st.leashVisible = false;
     } else {
         const float dt = t - t2b;
         const float u = smoothstepCutscene(dt / (t3 - t2b));
         st.position = lerp(Vec3(0.15f, 0.0f, introOriginZ + 2.65f), targetOwnerPos, u);
-        st.animPhase = 9.64f + dt * 12.5f;
+        st.animPhase = 19.4f + dt * 12.0f;
         st.introWalkAnimActive = false;
         st.approaching = (mode == GameMode::Escape);
         st.leashVisible = false;
@@ -576,7 +597,11 @@ void applyIntroCutsceneToOwner(
 
 } // namespace
 
-Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath)
+Game::Game(
+    const std::string& highScorePath,
+    const std::string& rescueRecordPath,
+    const std::string& achievementsPath
+)
     : gameMode_(GameMode::Escape),
       state_(GameState::Menu),
       gameOverReason_(GameOverReason::None),
@@ -588,6 +613,7 @@ Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath
       menuSelectedOption_(0),
       lastMainSecondaryOption_(1),
       modeSelectedOption_(0),
+      instructionsTab_(0),
       dogCatalog_(DogCatalog::createDefault()),
       selectedDogBreed_(dogCatalog_.defaultBreed()),
       ownerCatalog_(OwnerCatalog::createDefault()),
@@ -600,6 +626,10 @@ Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath
       world_(),
       collision_(),
       lastCollisionResult_(),
+      combo_(),
+      eventLog_(),
+      particles_(),
+      progression_(resolveAchievementsPath(highScorePath, achievementsPath)),
       camera_(),
       highScore_(highScorePath),
       rescueRecord_(resolveRescueRecordPath(highScorePath, rescueRecordPath)),
@@ -610,23 +640,48 @@ Game::Game(const std::string& highScorePath, const std::string& rescueRecordPath
       biscuitsCollected_(0),
       treatsCollectedTotal_(0),
       treatsUsedTotal_(0),
+      favoriteToysUsedTotal_(0),
+      dogCallsTotal_(0),
+      powerUpsCollectedTotal_(0),
+      destroyedObjectsTotal_(0),
+      nextMilestoneMeters_(50),
       totalCollisions_(0),
       biscuitAnimTime_(0.0f),
       gameOverAnimTime_(0.0f),
       introAnimTime_(0.0f),
       smoothedFps_(60.0f),
       rescueFeedbackTimer_(0.0f),
-      rescueFeedbackMessage_() {}
+      rescueFeedbackMessage_(),
+      onboardingActive_(false),
+      tutorialReplayRequested_(false),
+      onboardingStep_(OnboardingStep::None),
+      onboardingSpeedScale_(1.0f),
+      onboardingRampTimer_(0.0f),
+      onboardingStepTimer_(0.0f),
+      laneBeforeRecentSwitch_(0),
+      recentLaneSwitchZ_(0.0f),
+      hasRecentLaneSwitch_(false),
+      wasSuperJumpAir_(false),
+      lastGroundedElevatedSurfaceId_(0u),
+      activeWorldEvent_(WorldEventType::None),
+      worldEventTimer_(0.0f),
+      worldEventBannerTimer_(0.0f),
+      nextWorldEventDistance_(config::kWorldEventIntervalDistance),
+      worldEventCycleCount_(0) {
+    worldEventBannerText_[0] = '\0';
+}
 
 void Game::init(std::uint32_t seed) {
     highScore_.load();
     rescueRecord_.load();
+    progression_.load();
     worldSeed_ = seed;
     gameMode_ = GameMode::Escape;
     menuScreen_ = MenuScreen::Main;
     menuSelectedOption_ = 0;
     lastMainSecondaryOption_ = 1;
     modeSelectedOption_ = 0;
+    instructionsTab_ = 0;
     selectedDogBreed_ = dogCatalog_.defaultBreed();
     selectedOwnerAvatar_ = ownerCatalog_.defaultAvatar();
     characterSelectFocus_ = 0;
@@ -726,9 +781,9 @@ void Game::menuMoveSelection(int delta) {
         return;
     }
     if (menuScreen_ == MenuScreen::Main) {
-        int next = (menuSelectedOption_ + delta) % 4;
+        int next = (menuSelectedOption_ + delta) % config::kMainMenuOptionCount;
         if (next < 0) {
-            next += 4;
+            next += config::kMainMenuOptionCount;
         }
         menuSelectedOption_ = next;
     } else if (menuScreen_ == MenuScreen::ModeSelect) {
@@ -739,6 +794,12 @@ void Game::menuMoveSelection(int delta) {
         modeSelectedOption_ = next;
     } else if (menuScreen_ == MenuScreen::DogSelect) {
         cycleSelectedDog(delta);
+    } else if (menuScreen_ == MenuScreen::Instructions) {
+        int next = (instructionsTab_ + delta) % 3;
+        if (next < 0) {
+            next += 3;
+        }
+        instructionsTab_ = next;
     }
 }
 
@@ -748,12 +809,12 @@ void Game::menuMoveVertical(int delta) {
     }
     if (menuScreen_ == MenuScreen::Main) {
         if (delta < 0) {
-            if (menuSelectedOption_ >= 1 && menuSelectedOption_ <= 3) {
+            if (menuSelectedOption_ >= 1 && menuSelectedOption_ < config::kMainMenuOptionCount) {
                 lastMainSecondaryOption_ = menuSelectedOption_;
             }
             menuSelectedOption_ = 0;
         } else if (menuSelectedOption_ == 0) {
-            menuSelectedOption_ = clamp(lastMainSecondaryOption_, 1, 3);
+            menuSelectedOption_ = clamp(lastMainSecondaryOption_, 1, config::kMainMenuOptionCount - 1);
         }
     } else if (menuScreen_ == MenuScreen::DogSelect) {
         characterSelectFocus_ = (characterSelectFocus_ == 0) ? 1 : 0;
@@ -765,10 +826,11 @@ void Game::menuMoveHorizontal(int delta) {
         return;
     }
     if (menuScreen_ == MenuScreen::Main) {
-        if (menuSelectedOption_ >= 1 && menuSelectedOption_ <= 3) {
-            int idx = (menuSelectedOption_ - 1 + delta) % 3;
+        if (menuSelectedOption_ >= 1 && menuSelectedOption_ < config::kMainMenuOptionCount) {
+            const int secCount = config::kMainMenuOptionCount - 1;
+            int idx = (menuSelectedOption_ - 1 + delta) % secCount;
             if (idx < 0) {
-                idx += 3;
+                idx += secCount;
             }
             menuSelectedOption_ = idx + 1;
             lastMainSecondaryOption_ = menuSelectedOption_;
@@ -785,6 +847,12 @@ void Game::menuMoveHorizontal(int delta) {
         } else {
             cycleSelectedDog(delta);
         }
+    } else if (menuScreen_ == MenuScreen::Instructions) {
+        int next = (instructionsTab_ + delta) % 3;
+        if (next < 0) {
+            next += 3;
+        }
+        instructionsTab_ = next;
     }
 }
 
@@ -792,11 +860,11 @@ bool Game::setMenuSelectedOption(int option) {
     if (state_ != GameState::Menu || menuScreen_ != MenuScreen::Main) {
         return false;
     }
-    if (option < 0 || option >= 4 || menuSelectedOption_ == option) {
+    if (option < 0 || option >= config::kMainMenuOptionCount || menuSelectedOption_ == option) {
         return false;
     }
     menuSelectedOption_ = option;
-    if (option >= 1 && option <= 3) {
+    if (option >= 1 && option < config::kMainMenuOptionCount) {
         lastMainSecondaryOption_ = option;
     }
     return true;
@@ -840,10 +908,16 @@ void Game::confirmDogSelection(bool playIntro) {
     }
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
     selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    const bool shouldEnableOnboarding =
+        playIntro && (!progression_.hasCompletedOnboarding(gameMode_) || tutorialReplayRequested_);
     if (playIntro) {
         startGameWithIntro(gameMode_);
     } else {
         startGame(gameMode_);
+    }
+    if (shouldEnableOnboarding) {
+        enableOnboardingForRun(false);
+        tutorialReplayRequested_ = false;
     }
 }
 
@@ -872,6 +946,25 @@ void Game::closeSubMenu() {
         return;
     }
     menuScreen_ = MenuScreen::Main;
+}
+
+bool Game::setInstructionsTab(int tab) {
+    if (tab < 0 || tab >= 3) {
+        return false;
+    }
+    instructionsTab_ = tab;
+    return true;
+}
+
+void Game::setQuickPlayModeAndOpenSelect(GameMode mode) {
+    if (state_ != GameState::Menu) {
+        return;
+    }
+    setGameMode(mode);
+    selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
+    menuScreen_ = MenuScreen::DogSelect;
 }
 
 DogBreed Game::selectedDogBreed() const {
@@ -970,9 +1063,15 @@ void Game::fixedUpdate(float dt) {
         return;
     }
 
+    eventLog_.beginFrame();
     biscuitAnimTime_ += dt;
     matchElapsedTime_ += dt;
     world_.updateTrampolineAnimations(dt);
+    world_.updateDynamicProps(dt);
+    particles_.update(dt);
+    progression_.updateToastTimer(dt);
+    updateOnboarding(dt);
+    updateWorldEvents(dt);
 
     if (rescueFeedbackTimer_ > 0.0f) {
         rescueFeedbackTimer_ -= dt;
@@ -989,9 +1088,317 @@ void Game::fixedUpdate(float dt) {
     }
 }
 
+void Game::updateOnboarding(float dt) {
+    if (!onboardingActive_) {
+        onboardingSpeedScale_ = 1.0f;
+        return;
+    }
+
+    if (onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None) {
+        onboardingSpeedScale_ = config::kOnboardingSlowSpeedFactor;
+        onboardingStepTimer_ += dt;
+        if (onboardingStep_ == OnboardingStep::ModeAbility && onboardingStepTimer_ >= 4.5f) {
+            onboardingStep_ = OnboardingStep::Completed;
+            onboardingStepTimer_ = 0.0f;
+            progression_.markOnboardingCompleted(gameMode_);
+        }
+        return;
+    }
+
+    if (onboardingStep_ == OnboardingStep::Completed) {
+        onboardingRampTimer_ += dt;
+        const float u = clamp(onboardingRampTimer_ / config::kOnboardingRampDuration, 0.0f, 1.0f);
+        onboardingSpeedScale_ = lerp(config::kOnboardingSlowSpeedFactor, 1.0f, u);
+        if (u >= 1.0f) {
+            onboardingActive_ = false;
+            onboardingSpeedScale_ = 1.0f;
+        }
+    }
+}
+
+void Game::advanceOnboardingOnAction(OnboardingStep requiredStep) {
+    if (!onboardingActive_ || onboardingStep_ != requiredStep) {
+        return;
+    }
+    onboardingStepTimer_ = 0.0f;
+    if (requiredStep == OnboardingStep::MoveLanes) {
+        onboardingStep_ = OnboardingStep::Jump;
+    } else if (requiredStep == OnboardingStep::Jump) {
+        onboardingStep_ = OnboardingStep::DuckOrSlide;
+    } else if (requiredStep == OnboardingStep::DuckOrSlide) {
+        onboardingStep_ = OnboardingStep::ModeAbility;
+    } else if (requiredStep == OnboardingStep::ModeAbility) {
+        onboardingStep_ = OnboardingStep::Completed;
+        onboardingRampTimer_ = 0.0f;
+        progression_.markOnboardingCompleted(gameMode_);
+    }
+}
+
+void Game::enableOnboardingForRun(bool forceRestart) {
+    onboardingActive_ = true;
+    onboardingStep_ = OnboardingStep::MoveLanes;
+    onboardingSpeedScale_ = config::kOnboardingSlowSpeedFactor;
+    onboardingRampTimer_ = 0.0f;
+    onboardingStepTimer_ = 0.0f;
+    if (forceRestart && state_ == GameState::Menu) {
+        startGameWithIntro(gameMode_);
+    }
+}
+
+void Game::requestTutorialReplay() {
+    tutorialReplayRequested_ = true;
+    progression_.resetOnboardingCompleted();
+}
+
+void Game::skipOnboarding() {
+    if (!onboardingActive_) {
+        return;
+    }
+    onboardingActive_ = false;
+    onboardingStep_ = OnboardingStep::Completed;
+    onboardingSpeedScale_ = 1.0f;
+    progression_.markOnboardingCompleted(gameMode_);
+}
+
+void Game::updateWorldEvents(float dt) {
+    if (worldEventBannerTimer_ > 0.0f) {
+        worldEventBannerTimer_ -= dt;
+        if (worldEventBannerTimer_ <= 0.0f) {
+            worldEventBannerTimer_ = 0.0f;
+            worldEventBannerText_[0] = '\0';
+        }
+    }
+
+    if (activeWorldEvent_ != WorldEventType::None) {
+        worldEventTimer_ -= dt;
+        if (worldEventTimer_ <= 0.0f) {
+            worldEventTimer_ = 0.0f;
+            activeWorldEvent_ = WorldEventType::None;
+            world_.setActiveWorldEvent(WorldEventType::None);
+        }
+        return;
+    }
+
+    if (distanceTraveled_ >= nextWorldEventDistance_) {
+        nextWorldEventDistance_ += config::kWorldEventIntervalDistance;
+        ++worldEventCycleCount_;
+        activeWorldEvent_ = ((worldEventCycleCount_ % 2) == 1)
+            ? WorldEventType::CookieFestival
+            : WorldEventType::MovingDay;
+        worldEventTimer_ = config::kWorldEventDuration;
+        world_.setActiveWorldEvent(activeWorldEvent_);
+        worldEventBannerTimer_ = 2.6f;
+        std::snprintf(
+            worldEventBannerText_, sizeof(worldEventBannerText_),
+            "%s",
+            (activeWorldEvent_ == WorldEventType::CookieFestival)
+                ? "FESTIVAL DE BISCOITOS A FRENTE!"
+                : "DIA DE MUDANCA NA VIZINHANCA!"
+        );
+    }
+}
+
+void Game::updateSuperScentPull(float dt) {
+    if (!player_.isSuperScentActive() || gameMode_ != GameMode::Escape) {
+        return;
+    }
+    const Vec3 dogCenter = player_.bounds().center();
+    const float radiusSq = config::kSuperScentRadius * config::kSuperScentRadius;
+    std::vector<Segment>& segments = world_.mutableSegments();
+    for (std::size_t s = 0; s < segments.size(); ++s) {
+        Segment& seg = segments[s];
+        if (seg.zBack < dogCenter.z - 8.0f || seg.zFront > dogCenter.z + 8.0f) {
+            continue;
+        }
+        for (std::size_t b = 0; b < seg.biscuits.size(); ++b) {
+            Biscuit& biscuit = seg.biscuits[b];
+            if (biscuit.collected) {
+                continue;
+            }
+            const Vec3 diff = dogCenter - biscuit.position;
+            const float distSq = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
+            if (distSq > radiusSq || distSq <= 1e-6f) {
+                continue;
+            }
+            // Restricao obrigatoria: nunca puxa biscoitos atraves de muros solidos ou caminhoes
+            if (collision_.hasSolidObstacleBetween(dogCenter, biscuit.position, world_)) {
+                biscuit.beingPulled = false;
+                continue;
+            }
+            biscuit.beingPulled = true;
+            const float dist = std::sqrt(distSq);
+            const float pullSpeed = config::kSuperScentPullSpeed + player_.longitudinalSpeed();
+            const float step = pullSpeed * dt;
+            if (step >= dist) {
+                biscuit.position = dogCenter;
+            } else {
+                biscuit.position = biscuit.position + (diff / dist) * step;
+            }
+            const float horizontalR = config::kBiscuitHalfSize + config::kBiscuitPickupMargin;
+            biscuit.bounds = AABB::fromCenterExtents(biscuit.position, Vec3(horizontalR, 0.18f, horizontalR));
+        }
+    }
+}
+
+void Game::updateObstacleClearancesAndCombo(
+    const Vec3& prevPos,
+    const Vec3& currPos,
+    bool wasGrounded,
+    std::uint64_t prevSurfaceId,
+    SurfaceType /*prevSurfaceType*/
+) {
+    const bool currGrounded = player_.isGrounded();
+    const std::uint64_t currSurfaceId = player_.supportSurfaceId();
+    const SurfaceType currSurfaceType = player_.supportSurfaceType();
+
+    if (currGrounded) {
+        if (currSurfaceType == SurfaceType::Ramp && currSurfaceId != prevSurfaceId) {
+            eventLog_.emit(GameplayEventType::RampEntered, currSurfaceId);
+        } else if (currSurfaceType == SurfaceType::FlatPlatform) {
+            if (currSurfaceId != prevSurfaceId) {
+                eventLog_.emit(GameplayEventType::PlatformEntered, currSurfaceId);
+            }
+            if (!wasGrounded && lastGroundedElevatedSurfaceId_ != 0u &&
+                lastGroundedElevatedSurfaceId_ != currSurfaceId) {
+                eventLog_.emit(GameplayEventType::PlatformJumpCompleted, currSurfaceId);
+                if (gameMode_ == GameMode::Escape) {
+                    combo_.registerValidAction();
+                }
+            }
+            lastGroundedElevatedSurfaceId_ = currSurfaceId;
+        } else if (currSurfaceType == SurfaceType::Ground) {
+            lastGroundedElevatedSurfaceId_ = 0u;
+        }
+    }
+
+    if (hasRecentLaneSwitch_ && (recentLaneSwitchZ_ - currPos.z) > 14.0f) {
+        hasRecentLaneSwitch_ = false;
+    }
+
+    const float prevBackZ = prevPos.z + player_.profile().halfLength;
+    const float currBackZ = currPos.z + player_.profile().halfLength;
+    const float minZ = currPos.z - player_.profile().halfLength - 4.0f;
+    const float maxZ = prevBackZ + 6.0f;
+    std::vector<Segment>& segments = world_.mutableSegments();
+    for (std::size_t s = 0; s < segments.size(); ++s) {
+        Segment& seg = segments[s];
+        if (seg.zBack < minZ || seg.zFront > maxZ) {
+            continue;
+        }
+        for (std::size_t i = 0; i < seg.obstacles.size(); ++i) {
+            Obstacle& obs = seg.obstacles[i];
+            if (obs.clearedTriggered || obs.destroyed || obs.hitTriggered) {
+                continue;
+            }
+            const bool justPassed =
+                (prevBackZ >= obs.bounds.min.z) &&
+                (currBackZ < obs.bounds.min.z);
+            if (!justPassed) {
+                continue;
+            }
+
+            const bool sameLane = (obs.lane == player_.currentLane());
+            bool cleared = false;
+            GameplayEventType evType = GameplayEventType::ObstacleCleared;
+
+            if (sameLane) {
+                if (obs.type == ObstacleType::NarrowPassage && gameMode_ == GameMode::Escape) {
+                    cleared = true;
+                    evType = GameplayEventType::NarrowPassageCleared;
+                } else if (obs.type == ObstacleType::HighWall &&
+                           (!currGrounded || !wasGrounded || wasSuperJumpAir_ || currPos.y > 0.25f)) {
+                    cleared = true;
+                    evType = GameplayEventType::WallCleared;
+                } else if (obs.type == ObstacleType::LowJumpable &&
+                           (!currGrounded || !wasGrounded || currPos.y > 0.05f)) {
+                    cleared = true;
+                } else if (obs.type == ObstacleType::OverheadDuckable &&
+                           (player_.isDucking() || player_.slideBlend() > 0.10f)) {
+                    cleared = true;
+                }
+            } else if (hasRecentLaneSwitch_ && obs.lane == laneBeforeRecentSwitch_) {
+                const float switchDist = recentLaneSwitchZ_ - obs.bounds.max.z;
+                if (switchDist >= 0.4f && switchDist <= 12.0f) {
+                    cleared = true;
+                }
+            }
+
+            if (cleared) {
+                obs.clearedTriggered = true;
+                eventLog_.emit(evType, obs.id, obs.lane);
+                if (gameMode_ == GameMode::Escape) {
+                    combo_.registerValidAction();
+                }
+            }
+        }
+
+        // Poças de lama e bolas saltadas/desviadas
+        for (std::size_t d = 0; d < seg.dynamicProps.size(); ++d) {
+            DynamicProp& prop = seg.dynamicProps[d];
+            if (prop.clearedTriggered || prop.destroyed || prop.hitTriggered) {
+                continue;
+            }
+            const bool justPassedProp =
+                (prevBackZ >= prop.bounds.min.z) &&
+                (currBackZ < prop.bounds.min.z);
+            if ((prop.type == DynamicPropType::MudPuddle || prop.type == DynamicPropType::RollingBall) &&
+                justPassedProp) {
+                const bool jumpedSameLane =
+                    (prop.lane == player_.currentLane()) &&
+                    (!currGrounded || !wasGrounded || currPos.y > prop.bounds.max.y);
+                const bool dodgedFromLane =
+                    (hasRecentLaneSwitch_ && prop.lane == laneBeforeRecentSwitch_ &&
+                     (recentLaneSwitchZ_ - prop.bounds.max.z) >= 0.4f &&
+                     (recentLaneSwitchZ_ - prop.bounds.max.z) <= 12.0f);
+                if (jumpedSameLane || dodgedFromLane) {
+                    prop.clearedTriggered = true;
+                    eventLog_.emit(GameplayEventType::ObstacleCleared, prop.id, prop.lane);
+                    if (gameMode_ == GameMode::Escape) {
+                        combo_.registerValidAction();
+                    }
+                }
+            }
+        }
+    }
+}
+
+RunProgressSummary Game::buildRunProgressSummary(bool runEnded, bool wonRescue) const {
+    RunProgressSummary s;
+    s.totalBiscuitsRun = biscuitsCollected_;
+    s.distanceMetersRun = static_cast<int>(std::floor(distanceTraveled_));
+    s.maxComboMultiplierRun = combo_.maxMultiplier();
+    s.destroyedObjectsRun = destroyedObjectsTotal_;
+    s.powerUpsCollectedRun = powerUpsCollectedTotal_;
+    s.treatsUsedRun = treatsUsedTotal_;
+    s.dogCallsRun = dogCallsTotal_;
+    s.favoriteToysUsedRun = favoriteToysUsedTotal_;
+    s.elapsedSeconds = matchElapsedTime_;
+    s.wonRescue = wonRescue;
+    s.runEnded = runEnded;
+    return s;
+}
+
+void Game::syncProgressionFrame() {
+    const RunProgressSummary summary = buildRunProgressSummary(false, false);
+    progression_.processEvents(eventLog_.frameEvents(), summary);
+}
+
 void Game::fixedUpdateEscape(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
+    const bool hadCollarBefore = player_.isProtectiveCollarActive();
+    const bool hadBootsBefore = player_.isSuperJumpActive();
+    const bool hadScentBefore = player_.isSuperScentActive();
+    const bool prevGrounded = player_.isGrounded();
+    const std::uint64_t prevSurfaceId = player_.supportSurfaceId();
+    const SurfaceType prevSurfaceType = player_.supportSurfaceType();
+    if (!prevGrounded && player_.jumpOrigin() == JumpOrigin::SuperJump) {
+        wasSuperJumpAir_ = true;
+    } else if (prevGrounded) {
+        wasSuperJumpAir_ = false;
+    }
+
+    combo_.update(dt);
 
     // 1. Guarda AABB anterior e avalia obstrucao de teto antes de atualizar o cachorro
     const AABB prevPlayerBounds = player_.bounds();
@@ -1002,7 +1409,17 @@ void Game::fixedUpdateEscape(float dt) {
     );
 
     // 2. Atualiza fisica, movimentacao, sustentacao vertical (rampas/plataformas) e timers do Player
-    player_.update(dt, targetBaseSpeed, preCeilingBlocked, world_);
+    player_.update(dt, targetBaseSpeed, preCeilingBlocked, world_, onboardingSpeedScale_);
+
+    if (hadCollarBefore && !player_.isProtectiveCollarActive()) {
+        eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::ProtectiveCollar));
+    }
+    if (hadBootsBefore && !player_.isSuperJumpActive()) {
+        eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::SuperJumpBoots));
+    }
+    if (hadScentBefore && !player_.isSuperScentActive()) {
+        eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::SuperScent));
+    }
 
     // 2b. Verifica contato fisico valido com trampolins (ativacao automatica -> salto impulsionado)
     TrampolineLaunchEvent trampEv;
@@ -1017,12 +1434,21 @@ void Game::fixedUpdateEscape(float dt) {
             world_,
             trampEv)) {
         player_.applyTrampolineLaunch(trampEv.trampolineId, trampEv.launchSurfaceY, trampEv.boostVelocity);
+        eventLog_.emit(GameplayEventType::TrampolineActivated, trampEv.trampolineId);
+        combo_.registerValidAction();
     }
 
-    // 3. Acumula distancia efetivamente percorrida
+    // 2c. Superfaro: atrai biscoitos proximos com linha livre antes da coleta
+    updateSuperScentPull(dt);
+
+    // 3. Acumula distancia efetivamente percorrida e marcos
     const float forwardStep = player_.previousPosition().z - player_.position().z;
     if (forwardStep > 0.0f) {
         distanceTraveled_ += forwardStep;
+    }
+    while (static_cast<int>(std::floor(distanceTraveled_)) >= nextMilestoneMeters_) {
+        eventLog_.emit(GameplayEventType::DistanceMilestone, 0u, nextMilestoneMeters_);
+        nextMilestoneMeters_ += 50;
     }
 
     // 4. Avalia colisoes 3D (swept AABB deduplicadas por ID, distinguindo sustentacao/aterrissagem de paredes)
@@ -1047,20 +1473,144 @@ void Game::fixedUpdateEscape(float dt) {
         );
     }
 
-    // 5. Resolucao deterministica de gravidade (Major > RepeatedMinor > SingleMinor)
+    // 4b. Efeitos ambientais leves (lama, aspersor, folhas)
+    if (lastCollisionResult_.hitMudPuddle) {
+        player_.applyMudSlow(config::kMudSlowDuration);
+        particles_.spawnMudSplash(lastCollisionResult_.mudPuddlePos);
+    }
+    if (lastCollisionResult_.hitWaterSprinkler) {
+        player_.applySprinklerSlow(config::kSprinklerSlowDuration);
+        particles_.spawnWaterSpray(lastCollisionResult_.waterSprinklerPos);
+    }
+    if (lastCollisionResult_.leafPilesScattered > 0) {
+        particles_.spawnLeafScatter(lastCollisionResult_.lastLeafPilePos);
+        if (lastCollisionResult_.leafHiddenBiscuits > 0) {
+            biscuitsCollected_ += lastCollisionResult_.leafHiddenBiscuits;
+            player_.addEnergy(static_cast<float>(lastCollisionResult_.leafHiddenBiscuits) * config::kEnergyPerBiscuit);
+            for (int b = 0; b < lastCollisionResult_.leafHiddenBiscuits; ++b) {
+                eventLog_.emit(GameplayEventType::CookieCollected);
+            }
+        }
+        if (player_.isMischiefActive()) {
+            ++destroyedObjectsTotal_;
+            combo_.registerValidAction();
+            combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
+            eventLog_.emit(GameplayEventType::ObjectDestroyed);
+        }
+    }
+
+    // 4c. Coleta de Power-ups (Coleira Protetora, Botinhas Superpulo, Superfaro)
+    for (std::size_t p = 0; p < lastCollisionResult_.collectedPowerUps.size(); ++p) {
+        const CollectedPowerUpEvent& pev = lastCollisionResult_.collectedPowerUps[p];
+        if (pev.type == PowerUpType::FavoriteToy) {
+            continue;
+        }
+        ++powerUpsCollectedTotal_;
+        player_.activatePowerUp(pev.type);
+        eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
+        eventLog_.emit(GameplayEventType::PowerUpActivated, pev.id, static_cast<int>(pev.type));
+    }
+
+    // 5. Resolucao de colisoes (destrutivel em Travessura > Coleira Protetora > Major > RepeatedMinor > SingleMinor)
     if (!lastCollisionResult_.enteredObstacles.empty()) {
         int majorHits = 0;
         int minorHits = 0;
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
-            const CollisionSeverity sev = lastCollisionResult_.enteredObstacles[i].severity;
-            if (sev == CollisionSeverity::Major) {
+            const ObstacleCollisionEvent& cev = lastCollisionResult_.enteredObstacles[i];
+
+            // Modo Travessura: destroi caixas de papelao e lixeiras interativas (ou rebate bolas) com particulas e pontos
+            if (cev.destructible && player_.isMischiefActive()) {
+                std::vector<Segment>& segs = world_.mutableSegments();
+                for (std::size_t s = 0; s < segs.size(); ++s) {
+                    if (cev.fromDynamicProp) {
+                        for (std::size_t d = 0; d < segs[s].dynamicProps.size(); ++d) {
+                            if (segs[s].dynamicProps[d].id == cev.obstacleId) {
+                                segs[s].dynamicProps[d].destroyed = true;
+                                segs[s].dynamicProps[d].activeHazard = false;
+                            }
+                        }
+                    } else {
+                        for (std::size_t o = 0; o < segs[s].obstacles.size(); ++o) {
+                            if (segs[s].obstacles[o].id == cev.obstacleId) {
+                                segs[s].obstacles[o].destroyed = true;
+                                segs[s].obstacles[o].destroyAnimTimer = 0.01f;
+                            }
+                        }
+                    }
+                }
+                const Vec3 center = cev.obstacleBounds.center();
+                if (cev.visualStyle == ObstacleVisualStyle::InteractiveTrashBin) {
+                    particles_.spawnBinTumbleSparks(center);
+                    combo_.addBonusScore(config::kTrashBinDestroyBonus * combo_.multiplier());
+                } else {
+                    particles_.spawnCardboardBurst(center);
+                    combo_.addBonusScore(config::kCardboardDestroyBonus * combo_.multiplier());
+                }
+                if (cev.hasHiddenBiscuit) {
+                    ++biscuitsCollected_;
+                    eventLog_.emit(GameplayEventType::CookieCollected, cev.obstacleId);
+                }
+                ++destroyedObjectsTotal_;
+                combo_.registerValidAction();
+                eventLog_.emit(GameplayEventType::ObjectDestroyed, cev.obstacleId);
+                continue;
+            }
+
+            // Coleira Protetora: absorve 1 colisao prejudicial (leve ou grave) com deslocamento fisico seguro
+            if (player_.consumeProtectiveCollar()) {
+                particles_.spawnShieldShatter(player_.position());
+                eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::ProtectiveCollar));
+                eventLog_.emit(GameplayEventType::ObstacleCollision, cev.obstacleId, static_cast<int>(cev.severity));
+
+                // Procura faixa adjacente livre na mesma profundidade Z/Y ou recuo seguro sem atravessar solidos
+                int freeLane = player_.currentLane();
+                int bounceDir = 0;
+                float wallX = 0.0f;
+                const AABB pBounds = player_.bounds();
+                for (int step = -1; step <= 1; step += 2) {
+                    const int candLane = player_.currentLane() + step;
+                    if (candLane < config::kMinLaneIndex || candLane > config::kMaxLaneIndex) {
+                        continue;
+                    }
+                    const float candX = config::laneToWorldX(candLane);
+                    const AABB candBox(
+                        Vec3(candX - player_.profile().halfWidth, pBounds.min.y, pBounds.min.z),
+                        Vec3(candX + player_.profile().halfWidth, pBounds.max.y, pBounds.max.z)
+                    );
+                    bool laneOccupied = false;
+                    const std::vector<Segment>& segs = world_.segments();
+                    for (std::size_t s = 0; s < segs.size() && !laneOccupied; ++s) {
+                        for (std::size_t o = 0; o < segs[s].obstacles.size(); ++o) {
+                            if (!segs[s].obstacles[o].destroyed && intersects(candBox, segs[s].obstacles[o].bounds)) {
+                                laneOccupied = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!laneOccupied) {
+                        freeLane = candLane;
+                        bounceDir = step;
+                        wallX = (step < 0) ? cev.obstacleBounds.min.x : cev.obstacleBounds.max.x;
+                        break;
+                    }
+                }
+                const float fallbackSafeZ = cev.obstacleBounds.max.z + player_.profile().halfLength + 0.45f;
+                player_.applyProtectedShieldDisplacement(freeLane, bounceDir, wallX, fallbackSafeZ);
+                continue;
+            }
+
+            eventLog_.emit(GameplayEventType::ObstacleCollision, cev.obstacleId, static_cast<int>(cev.severity));
+            if (cev.severity == CollisionSeverity::Major) {
                 ++majorHits;
-            } else if (sev == CollisionSeverity::Minor) {
+            } else if (cev.severity == CollisionSeverity::Minor) {
                 ++minorHits;
             }
         }
 
-        totalCollisions_ += static_cast<int>(lastCollisionResult_.enteredObstacles.size());
+        if (majorHits > 0 || minorHits > 0) {
+            totalCollisions_ += (majorHits + minorHits);
+            combo_.breakCombo();
+        }
 
         if (majorHits > 0) {
             highScore_.updateBestInMemory(score());
@@ -1085,13 +1635,28 @@ void Game::fixedUpdateEscape(float dt) {
         }
     }
 
-    // 6. Coleta de biscoitos (pontuacao + energia do Modo Travessura)
+    // 6. Coleta de biscoitos (pontuacao + multiplicador de combo + energia do Modo Travessura)
     if (lastCollisionResult_.biscuitsCollected > 0) {
-        biscuitsCollected_ += lastCollisionResult_.biscuitsCollected;
-        player_.addEnergy(
-            static_cast<float>(lastCollisionResult_.biscuitsCollected) * config::kEnergyPerBiscuit
-        );
+        const int count = lastCollisionResult_.biscuitsCollected;
+        biscuitsCollected_ += count;
+        if (combo_.multiplier() > 1) {
+            combo_.addBonusScore(count * (combo_.multiplier() - 1) * config::kBiscuitScorePoints);
+        }
+        player_.addEnergy(static_cast<float>(count) * config::kEnergyPerBiscuit);
+        for (int b = 0; b < count; ++b) {
+            eventLog_.emit(GameplayEventType::CookieCollected);
+        }
     }
+
+    // 6b. Registra superacao de obstaculos e superfices para eventos e combos
+    updateObstacleClearancesAndCombo(
+        player_.previousPosition(),
+        player_.position(),
+        prevGrounded,
+        prevSurfaceId,
+        prevSurfaceType
+    );
+    syncProgressionFrame();
 
     const int currentScore = score();
     if (highScore_.updateBestInMemory(currentScore)) {
@@ -1100,8 +1665,9 @@ void Game::fixedUpdateEscape(float dt) {
         }
     }
 
-    // 7. Atualiza OwnerAI autonoma (FSM 5 estados)
-    const bool captured = owner_.update(dt, player_, world_, targetBaseSpeed);
+    // 7. Atualiza OwnerAI autonoma (FSM 5 estados, suavizada durante onboarding ativo)
+    const bool softOnboarding = onboardingActive_ && (onboardingStep_ != OnboardingStep::Completed);
+    const bool captured = owner_.update(dt, player_, world_, targetBaseSpeed, softOnboarding);
     if (captured) {
         triggerGameOver(GameOverReason::OwnerCapture);
         return;
@@ -1116,8 +1682,7 @@ void Game::fixedUpdateEscape(float dt) {
         owner_.supportSurfaceId()
     );
 
-    // 9. Atualiza camera principal (suavizacao de sustentacao + recuo de enquadramento
-    //    para exibir a tutora na tela quando ela se aproxima apos colisao leve)
+    // 9. Atualiza camera principal
     const float currentChase = chaseDistance();
     float pursuitTension = 0.0f;
     if (player_.isVulnerable() && !player_.isMischiefActive()) {
@@ -1142,6 +1707,9 @@ void Game::fixedUpdateEscape(float dt) {
 void Game::fixedUpdateRescue(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
+    const bool prevGrounded = player_.isGrounded();
+    const std::uint64_t prevSurfaceId = player_.supportSurfaceId();
+    const SurfaceType prevSurfaceType = player_.supportSurfaceType();
 
     // 1. Guarda AABB anterior e avalia obstrucao de teto para altura humana deslizando (0.92m)
     const AABB prevPlayerBounds = player_.bounds();
@@ -1152,7 +1720,7 @@ void Game::fixedUpdateRescue(float dt) {
     );
 
     // 2. Atualiza fisica, movimentacao, salto, deslizamento, sustentacao vertical e timers da Tutora
-    player_.update(dt, targetBaseSpeed, preCeilingBlocked, world_);
+    player_.update(dt, targetBaseSpeed, preCeilingBlocked, world_, onboardingSpeedScale_);
 
     // 2b. Verifica contato fisico valido da Tutora com trampolins (ativacao automatica)
     TrampolineLaunchEvent trampEv;
@@ -1167,12 +1735,17 @@ void Game::fixedUpdateRescue(float dt) {
             world_,
             trampEv)) {
         player_.applyTrampolineLaunch(trampEv.trampolineId, trampEv.launchSurfaceY, trampEv.boostVelocity);
+        eventLog_.emit(GameplayEventType::TrampolineActivated, trampEv.trampolineId);
     }
 
-    // 3. Acumula distancia percorrida pela tutora
+    // 3. Acumula distancia percorrida pela tutora e marcos
     const float forwardStep = player_.previousPosition().z - player_.position().z;
     if (forwardStep > 0.0f) {
         distanceTraveled_ += forwardStep;
+    }
+    while (static_cast<int>(std::floor(distanceTraveled_)) >= nextMilestoneMeters_) {
+        eventLog_.emit(GameplayEventType::DistanceMilestone, 0u, nextMilestoneMeters_);
+        nextMilestoneMeters_ += 50;
     }
 
     // 4. Avalia colisoes 3D com classificacao especifica da Tutora (NARROW_PASSAGE = Major!)
@@ -1197,12 +1770,48 @@ void Game::fixedUpdateRescue(float dt) {
         );
     }
 
+    // 4b. Efeitos ambientais leves (lama, aspersor, folhas)
+    if (lastCollisionResult_.hitMudPuddle) {
+        player_.applyMudSlow(config::kMudSlowDuration);
+        particles_.spawnMudSplash(lastCollisionResult_.mudPuddlePos);
+    }
+    if (lastCollisionResult_.hitWaterSprinkler) {
+        player_.applySprinklerSlow(config::kSprinklerSlowDuration);
+        particles_.spawnWaterSpray(lastCollisionResult_.waterSprinklerPos);
+    }
+    if (lastCollisionResult_.leafPilesScattered > 0) {
+        particles_.spawnLeafScatter(lastCollisionResult_.lastLeafPilePos);
+    }
+
+    // 4c. Coleta de Brinquedo Favorito no Modo Resgate
+    for (std::size_t p = 0; p < lastCollisionResult_.collectedPowerUps.size(); ++p) {
+        const CollectedPowerUpEvent& pev = lastCollisionResult_.collectedPowerUps[p];
+        if (pev.type == PowerUpType::FavoriteToy) {
+            ++powerUpsCollectedTotal_;
+            player_.addFavoriteToy();
+            eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
+            char msg[96];
+            std::snprintf(
+                msg, sizeof(msg),
+                "Brinquedo Favorito coletado! [T] (%d/%d)",
+                player_.favoriteToyInventory(),
+                config::kRescueMaxFavoriteToys
+            );
+            setRescueFeedback(msg);
+        }
+    }
+
     // 5. Resolucao deterministica de gravidade (Major > RepeatedMinor > SingleMinor)
     if (!lastCollisionResult_.enteredObstacles.empty()) {
         int majorHits = 0;
         int minorHits = 0;
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
             const CollisionSeverity sev = lastCollisionResult_.enteredObstacles[i].severity;
+            eventLog_.emit(
+                GameplayEventType::ObstacleCollision,
+                lastCollisionResult_.enteredObstacles[i].obstacleId,
+                static_cast<int>(sev)
+            );
             if (sev == CollisionSeverity::Major) {
                 ++majorHits;
             } else if (sev == CollisionSeverity::Minor) {
@@ -1227,12 +1836,13 @@ void Game::fixedUpdateRescue(float dt) {
         }
     }
 
-    // 6. Coleta de petiscos armazenaveis (inventario ate kRescueMaxTreats = 5;
-    //    quando cheio, o item ainda e recolhido e contabilizado em treatsCollectedTotal_
-    //    sem ultrapassar o limite do inventario)
+    // 6. Coleta de petiscos armazenaveis (inventario ate kRescueMaxTreats = 5)
     if (lastCollisionResult_.biscuitsCollected > 0) {
         biscuitsCollected_ += lastCollisionResult_.biscuitsCollected;
         treatsCollectedTotal_ += lastCollisionResult_.biscuitsCollected;
+        for (int b = 0; b < lastCollisionResult_.biscuitsCollected; ++b) {
+            eventLog_.emit(GameplayEventType::CookieCollected);
+        }
         bool addedAny = false;
         for (int i = 0; i < lastCollisionResult_.biscuitsCollected; ++i) {
             if (player_.addTreat()) {
@@ -1258,12 +1868,22 @@ void Game::fixedUpdateRescue(float dt) {
         setRescueFeedback(msg);
     }
 
-    // 7. Atualiza DogAI autonoma (FSM 5 estados: RUNNING, AVOIDING, ESCAPING, ATTRACTED, CAUGHT)
-    dogAI_.update(dt, player_, world_, diff);
+    updateObstacleClearancesAndCombo(
+        player_.previousPosition(),
+        player_.position(),
+        prevGrounded,
+        prevSurfaceId,
+        prevSurfaceType
+    );
+    syncProgressionFrame();
+
+    // 7. Atualiza DogAI autonoma (FSM 5 estados, suavizada durante onboarding ativo)
+    const bool softOnboarding = onboardingActive_ && (onboardingStep_ != OnboardingStep::Completed);
+    dogAI_.update(dt, player_, world_, diff, onboardingSpeedScale_, softOnboarding);
 
     // 8. Verifica derrota por fuga excessiva do cachorro (> 40m)
     const float currentGap = chaseDistance();
-    if (currentGap > config::kRescueMaxEscapeDistance) {
+    if (!softOnboarding && currentGap > config::kRescueMaxEscapeDistance) {
         triggerGameOver(GameOverReason::DogEscaped);
         return;
     }
@@ -1296,38 +1916,68 @@ bool Game::movePlayerLeft() {
     if (state_ != GameState::Playing) {
         return false;
     }
-    return player_.moveLeft();
+    const int beforeLane = player_.targetLane();
+    const bool moved = player_.moveLeft();
+    if (moved) {
+        laneBeforeRecentSwitch_ = beforeLane;
+        recentLaneSwitchZ_ = player_.position().z;
+        hasRecentLaneSwitch_ = true;
+        advanceOnboardingOnAction(OnboardingStep::MoveLanes);
+    }
+    return moved;
 }
 
 bool Game::movePlayerRight() {
     if (state_ != GameState::Playing) {
         return false;
     }
-    return player_.moveRight();
+    const int beforeLane = player_.targetLane();
+    const bool moved = player_.moveRight();
+    if (moved) {
+        laneBeforeRecentSwitch_ = beforeLane;
+        recentLaneSwitchZ_ = player_.position().z;
+        hasRecentLaneSwitch_ = true;
+        advanceOnboardingOnAction(OnboardingStep::MoveLanes);
+    }
+    return moved;
 }
 
 bool Game::jumpPlayer() {
     if (state_ != GameState::Playing) {
         return false;
     }
-    return player_.jump();
+    const bool jumped = player_.jump();
+    if (jumped) {
+        if (player_.jumpOrigin() == JumpOrigin::SuperJump) {
+            particles_.spawnBootieJumpSparkles(player_.position());
+        }
+        advanceOnboardingOnAction(OnboardingStep::Jump);
+    }
+    return jumped;
 }
 
 bool Game::duckOrFastFallPlayer() {
     if (state_ != GameState::Playing) {
         return false;
     }
-    if (player_.isGrounded()) {
-        return player_.startDuck();
+    const bool acted = player_.isGrounded() ? player_.startDuck() : player_.triggerFastFall();
+    if (acted) {
+        advanceOnboardingOnAction(OnboardingStep::DuckOrSlide);
     }
-    return player_.triggerFastFall();
+    return acted;
 }
 
 bool Game::activateMischiefMode() {
     if (state_ != GameState::Playing || gameMode_ != GameMode::Escape) {
         return false;
     }
-    return player_.activateMischiefMode();
+    const bool activated = player_.activateMischiefMode();
+    if (activated) {
+        eventLog_.emit(GameplayEventType::MischiefActivated);
+        advanceOnboardingOnAction(OnboardingStep::ModeAbility);
+        syncProgressionFrame();
+    }
+    return activated;
 }
 
 bool Game::offerTreat() {
@@ -1352,7 +2002,7 @@ bool Game::offerTreat() {
     }
 
     if (dogAI_.isAttracted()) {
-        setRescueFeedback("O cachorro ja esta atraido por um petisco!");
+        setRescueFeedback("O cachorro ja esta atraido!");
         return false;
     }
 
@@ -1371,7 +2021,94 @@ bool Game::offerTreat() {
     }
 
     ++treatsUsedTotal_;
+    eventLog_.emit(GameplayEventType::TreatUsed);
+    eventLog_.emit(GameplayEventType::DogDistracted);
+    advanceOnboardingOnAction(OnboardingStep::ModeAbility);
+    syncProgressionFrame();
     setRescueFeedback("Petisco oferecido! Cachorro atraido (-35% vel por 2s)!");
+    return true;
+}
+
+bool Game::useFavoriteToy() {
+    if (state_ != GameState::Playing || gameMode_ != GameMode::Rescue) {
+        return false;
+    }
+
+    if (player_.favoriteToyInventory() <= 0) {
+        setRescueFeedback("Sem Brinquedo Favorito! Colete na pista.");
+        return false;
+    }
+
+    if (player_.favoriteToyCooldownRemaining() > 0.0f) {
+        char msg[96];
+        std::snprintf(
+            msg, sizeof(msg),
+            "Brinquedo em recarga (%.1fs)!",
+            static_cast<double>(player_.favoriteToyCooldownRemaining())
+        );
+        setRescueFeedback(msg);
+        return false;
+    }
+
+    if (dogAI_.isAttracted()) {
+        setRescueFeedback("O cachorro ja esta distraido!");
+        return false;
+    }
+
+    if (!isDogWithinTreatRange()) {
+        setRescueFeedback("Cachorro fora do alcance (max 20m)! Brinquedo mantido.");
+        return false;
+    }
+
+    if (!player_.consumeFavoriteToy()) {
+        return false;
+    }
+
+    if (!dogAI_.applyFavoriteToyAttraction(config::kRescueToyAttractDuration, player_.targetLane())) {
+        return false;
+    }
+
+    ++favoriteToysUsedTotal_;
+    eventLog_.emit(GameplayEventType::FavoriteToyUsed);
+    eventLog_.emit(GameplayEventType::DogDistracted);
+    advanceOnboardingOnAction(OnboardingStep::ModeAbility);
+    syncProgressionFrame();
+    setRescueFeedback("Brinquedo Favorito! Atracao intensa (-35% vel por 3s)!");
+    return true;
+}
+
+bool Game::callDogByName() {
+    if (state_ != GameState::Playing || gameMode_ != GameMode::Rescue) {
+        return false;
+    }
+
+    if (player_.callDogCooldownRemaining() > 0.0f) {
+        char msg[96];
+        std::snprintf(
+            msg, sizeof(msg),
+            "Chamado em recarga (%.1fs)!",
+            static_cast<double>(player_.callDogCooldownRemaining())
+        );
+        setRescueFeedback(msg);
+        return false;
+    }
+
+    if (!isDogWithinCallRange()) {
+        setRescueFeedback("Aproxime-se a <= 12m para chamar pelo nome [Q]!");
+        return false;
+    }
+
+    if (!player_.consumeCallDogCooldown()) {
+        return false;
+    }
+
+    dogAI_.applyNameCallHesitation(config::kRescueCallHesitateDuration);
+    ++dogCallsTotal_;
+    eventLog_.emit(GameplayEventType::DogCalled);
+    eventLog_.emit(GameplayEventType::DogDistracted);
+    advanceOnboardingOnAction(OnboardingStep::ModeAbility);
+    syncProgressionFrame();
+    setRescueFeedback("Voce chamou o cachorro! Ele hesitou por 1s!");
     return true;
 }
 
@@ -1391,6 +2128,8 @@ bool Game::attemptManualCapture() {
     bool blockedByObstacle = false;
     if (canCaptureDogNow(&blockedByObstacle)) {
         dogAI_.markCaught();
+        eventLog_.emit(GameplayEventType::DogCaptured);
+        advanceOnboardingOnAction(OnboardingStep::ModeAbility);
         triggerVictory();
         return true;
     }
@@ -1518,6 +2257,14 @@ bool Game::isDogWithinTreatRange() const {
     return dz >= 0.0f && dz <= config::kRescueTreatRange;
 }
 
+bool Game::isDogWithinCallRange() const {
+    if (gameMode_ != GameMode::Rescue) {
+        return false;
+    }
+    const float dz = player_.position().z - dogAI_.position().z;
+    return dz >= 0.0f && dz <= config::kRescueCallRange;
+}
+
 bool Game::canCaptureDogNow(bool* outBlockedByObstacle) const {
     if (outBlockedByObstacle != nullptr) {
         *outBlockedByObstacle = false;
@@ -1560,7 +2307,7 @@ bool Game::canCaptureDogNow(bool* outBlockedByObstacle) const {
 
 int Game::score() const {
     const int distancePts = static_cast<int>(std::floor(distanceTraveled_));
-    const int total = distancePts + biscuitsCollected_ * config::kBiscuitScorePoints;
+    const int total = distancePts + biscuitsCollected_ * config::kBiscuitScorePoints + combo_.bonusScore();
     return (total > 0) ? total : 0;
 }
 
@@ -1580,36 +2327,48 @@ float Game::progressiveBaseSpeed() const {
 
 IntroStimulusRenderState Game::introStimulusRenderState() const {
     IntroStimulusRenderState st;
-    if (state_ != GameState::IntroCutscene || introAnimTime_ < 0.65f || introAnimTime_ > 2.45f) {
+    if (state_ != GameState::IntroCutscene || introAnimTime_ < 0.95f || introAnimTime_ > 4.35f) {
         return st;
     }
 
     const float introOriginZ = (gameMode_ == GameMode::Escape) ? 6.0f : 0.0f;
     st.visible = true;
-    st.wingPhase = introAnimTime_ * 26.0f;
+    st.wingPhase = introAnimTime_ * 24.0f;
 
-    if (introAnimTime_ < 1.15f) {
-        const float segDur = 0.50f;
-        const float u = clamp((introAnimTime_ - 0.65f) / segDur, 0.0f, 1.0f);
+    if (introAnimTime_ < config::kIntroPhase1WalkEnd) {
+        // Chegada suave da borboleta aproximando-se do cachorro pela esquerda
+        const float segDur = config::kIntroPhase1WalkEnd - 0.95f;
+        const float u = clamp((introAnimTime_ - 0.95f) / segDur, 0.0f, 1.0f);
         st.position = Vec3(
-            lerp(-2.20f, 0.40f, u),
-            lerp(1.55f, 1.25f, u) + 0.08f * std::sin(u * kPi * 2.0f),
-            lerp(introOriginZ + 0.60f, introOriginZ - 0.35f, u)
+            lerp(-1.95f, 0.56f, u),
+            lerp(1.42f, 0.86f, u) + 0.06f * std::sin(u * kPi * 2.0f),
+            lerp(introOriginZ + 1.10f, introOriginZ + 0.60f, u)
         );
-        const float vx = (0.40f - (-2.20f)) / segDur;
-        const float vz = (-0.35f - 0.60f) / segDur;
+        const float vx = (0.56f - (-1.95f)) / segDur;
+        const float vz = (0.60f - 1.10f) / segDur;
         st.yawDegrees = std::atan2(-vx, -vz) * (180.0f / kPi);
-    } else {
-        const float segDur = 1.30f;
-        const float u = clamp((introAnimTime_ - 1.15f) / segDur, 0.0f, 1.0f);
-        const float zProgress = 0.55f * u + 0.45f * u * u;
+    } else if (introAnimTime_ < config::kIntroPhase2AttentionEnd) {
+        // Borboleta paira e danca bem perto do focinho do cachorro (~0.65m .. 1.05m), chamando atencao
+        const float segDur = config::kIntroPhase2AttentionEnd - config::kIntroPhase1WalkEnd;
+        const float u = clamp((introAnimTime_ - config::kIntroPhase1WalkEnd) / segDur, 0.0f, 1.0f);
         st.position = Vec3(
-            lerp(0.40f, -0.45f, u) + 0.45f * std::sin(u * kPi * 2.0f),
-            lerp(1.25f, 1.85f, u) + 0.14f * std::sin(u * kPi * 3.0f),
-            lerp(introOriginZ - 0.35f, introOriginZ - 14.50f, zProgress)
+            0.44f + 0.24f * std::sin(u * kPi * 2.0f),
+            0.78f + 0.14f * std::sin(u * kPi * 3.0f),
+            lerp(introOriginZ + 0.55f, introOriginZ + 0.15f, u)
         );
-        const float vx = ((-0.45f - 0.40f) + 0.45f * 2.0f * kPi * std::cos(u * kPi * 2.0f)) / segDur;
-        const float vz = ((-14.50f - (-0.35f)) * (0.55f + 0.90f * u)) / segDur;
+        st.yawDegrees = 22.0f * std::cos(u * kPi * 2.0f);
+    } else {
+        // Borboleta dispara pela rua (-Z) enquanto o cachorro se solta e corre atras
+        const float segDur = 4.35f - config::kIntroPhase2AttentionEnd;
+        const float u = clamp((introAnimTime_ - config::kIntroPhase2AttentionEnd) / segDur, 0.0f, 1.0f);
+        const float zProgress = 0.45f * u + 0.55f * u * u;
+        st.position = Vec3(
+            lerp(0.44f, -0.35f, u) + 0.40f * std::sin(u * kPi * 2.0f),
+            lerp(0.84f, 1.85f, u) + 0.12f * std::sin(u * kPi * 3.0f),
+            lerp(introOriginZ + 0.15f, introOriginZ - 14.50f, zProgress)
+        );
+        const float vx = ((-0.35f - 0.44f) + 0.40f * 2.0f * kPi * std::cos(u * kPi * 2.0f)) / segDur;
+        const float vz = ((-14.50f - 0.15f) * (0.45f + 1.10f * u)) / segDur;
         st.yawDegrees = std::atan2(-vx, -vz) * (180.0f / kPi);
     }
     return st;
@@ -1647,6 +2406,13 @@ DogRenderState Game::dogRenderState() const {
         st.boostedJump = player_.isBoostedJumping();
         st.timeSinceLaunch = player_.timeSinceLaunch();
         st.landingImpactTimer = player_.landingImpactTimer();
+        st.protectiveCollarActive = player_.isProtectiveCollarActive();
+        st.protectiveCollarTimer = player_.protectiveCollarTimeRemaining();
+        st.superJumpActive = player_.isSuperJumpActive();
+        st.superJumpTimer = player_.superJumpTimeRemaining();
+        st.superScentActive = player_.isSuperScentActive();
+        st.superScentTimer = player_.superScentTimeRemaining();
+        st.shieldBreakTimer = player_.shieldBreakTimer();
 
         if (state_ == GameState::IntroCutscene) {
             applyIntroCutsceneToDog(gameMode_, player_.position(), introAnimTime_, st);
@@ -1670,6 +2436,8 @@ DogRenderState Game::dogRenderState() const {
         st.slopeDegrees = dogAI_.isGrounded() ? dogAI_.supportSlopeDegrees() : 0.0f;
         st.verticalVelocity = dogAI_.verticalVelocity();
         st.leanDegrees = dogAI_.leanDegrees();
+        st.yawDegrees = dogAI_.yawDegrees();
+        st.headYawDegrees = dogAI_.headYawDegrees();
         st.animPhase = dogAI_.animPhase();
         st.tailPhase = dogAI_.tailPhase();
         st.grounded = dogAI_.isGrounded();
@@ -1678,6 +2446,8 @@ DogRenderState Game::dogRenderState() const {
         st.penaltyTimer = dogAI_.collisionRecoverTimeRemaining();
         st.attracted = dogAI_.isAttracted();
         st.attractedTimer = dogAI_.attractedTimeRemaining();
+        st.favoriteToyAttracted = dogAI_.isFavoriteToyAttracted();
+        st.calledHesitating = dogAI_.isCalledHesitating();
         st.escaping = (dogAI_.state() == DogState::Escaping);
         st.caught = (dogAI_.state() == DogState::Caught);
         st.boostedJump = dogAI_.isBoostedJumping();
@@ -1826,6 +2596,66 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.showMenuInstructions = (menuScreen_ == MenuScreen::Instructions);
     snap.menuSelectedOption = menuSelectedOption_;
     snap.modeSelectedOption = modeSelectedOption_;
+    snap.instructionsTab = instructionsTab_;
+
+    snap.onboardingActive = onboardingActive_;
+    snap.onboardingStep = onboardingStep_;
+    snap.onboardingSpeedScale = onboardingSpeedScale_;
+    snap.onboardingAlreadyCompletedForMode = progression_.hasCompletedOnboarding(gameMode_);
+
+    snap.protectiveCollarActive = player_.isProtectiveCollarActive();
+    snap.protectiveCollarRemaining = player_.protectiveCollarTimeRemaining();
+    snap.superJumpActive = player_.isSuperJumpActive();
+    snap.superJumpRemaining = player_.superJumpTimeRemaining();
+    snap.superScentActive = player_.isSuperScentActive();
+    snap.superScentRemaining = player_.superScentTimeRemaining();
+    snap.mudSlowRemaining = player_.mudSlowTimeRemaining();
+    snap.sprinklerSlowRemaining = player_.sprinklerSlowTimeRemaining();
+
+    snap.comboCount = combo_.actionCount();
+    snap.comboMultiplier = combo_.multiplier();
+    snap.maxComboCount = combo_.maxActionCount();
+    snap.maxComboMultiplier = combo_.maxMultiplier();
+    snap.comboTimeRemaining = combo_.timeRemaining();
+    snap.comboBannerTimer = combo_.bannerTimer();
+    std::snprintf(snap.comboBannerText, sizeof(snap.comboBannerText), "%s", combo_.bannerText());
+
+    snap.favoriteToyInventory = player_.favoriteToyInventory();
+    snap.favoriteToyMaxInventory = config::kRescueMaxFavoriteToys;
+    snap.favoriteToyCooldownRemaining = player_.favoriteToyCooldownRemaining();
+    snap.callDogCooldownRemaining = player_.callDogCooldownRemaining();
+    snap.dogWithinCallRange = isDogWithinCallRange();
+    snap.dogCalledHesitating = dogAI_.isCalledHesitating();
+    snap.dogCalledTimer = dogAI_.callHesitateTimeRemaining();
+
+    snap.activeWorldEvent = activeWorldEvent_;
+    snap.worldEventTimeRemaining = worldEventTimer_;
+    snap.worldEventBannerTimer = worldEventBannerTimer_;
+    std::snprintf(snap.worldEventBannerText, sizeof(snap.worldEventBannerText), "%s", worldEventBannerText_);
+
+    snap.activeMissionCount = progression_.activeMissionCount();
+    snap.completedMissionsInRun = progression_.completedMissionsInRun();
+    for (int i = 0; i < snap.activeMissionCount && i < 3; ++i) {
+        const RunMission& rm = progression_.activeMissions()[static_cast<std::size_t>(i)];
+        std::snprintf(snap.missions[i].title, sizeof(snap.missions[i].title), "%s", rm.title);
+        std::snprintf(snap.missions[i].description, sizeof(snap.missions[i].description), "%s", rm.description);
+        snap.missions[i].progress = rm.progress;
+        snap.missions[i].target = rm.target;
+        snap.missions[i].completed = rm.completed;
+    }
+    snap.missionToastTimer = progression_.missionToastTimer();
+    std::snprintf(snap.missionToastText, sizeof(snap.missionToastText), "%s", progression_.missionToastText());
+
+    snap.achievementCount = ProgressionSystem::kAchievementCount;
+    snap.unlockedAchievementCount = progression_.unlockedAchievementCount();
+    for (int i = 0; i < ProgressionSystem::kAchievementCount && i < 8; ++i) {
+        const AchievementEntry& ae = progression_.achievements()[static_cast<std::size_t>(i)];
+        std::snprintf(snap.achievements[i].title, sizeof(snap.achievements[i].title), "%s", ae.title);
+        std::snprintf(snap.achievements[i].description, sizeof(snap.achievements[i].description), "%s", ae.description);
+        snap.achievements[i].progress = ae.progress;
+        snap.achievements[i].target = ae.target;
+        snap.achievements[i].unlocked = ae.unlocked;
+    }
 
     const DogAppearance& dogApp = selectedDogAppearance();
     snap.selectedDogBreed = dogApp.breed;
@@ -2001,6 +2831,10 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     timestep_.resetAll();
     collision_.reset();
     lastCollisionResult_.clear();
+    combo_.reset();
+    eventLog_.resetRun();
+    particles_.clear();
+    progression_.startRun(gameMode_, seed);
 
     gameOverReason_ = GameOverReason::None;
     isNewRecord_ = false;
@@ -2013,12 +2847,35 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     biscuitsCollected_ = 0;
     treatsCollectedTotal_ = 0;
     treatsUsedTotal_ = 0;
+    favoriteToysUsedTotal_ = 0;
+    dogCallsTotal_ = 0;
+    powerUpsCollectedTotal_ = 0;
+    destroyedObjectsTotal_ = 0;
+    nextMilestoneMeters_ = 50;
     totalCollisions_ = 0;
     biscuitAnimTime_ = 0.0f;
     gameOverAnimTime_ = 0.0f;
     introAnimTime_ = 0.0f;
     rescueFeedbackTimer_ = 0.0f;
     rescueFeedbackMessage_.clear();
+
+    onboardingActive_ = false;
+    onboardingStep_ = OnboardingStep::None;
+    onboardingSpeedScale_ = 1.0f;
+    onboardingRampTimer_ = 0.0f;
+    onboardingStepTimer_ = 0.0f;
+
+    laneBeforeRecentSwitch_ = 0;
+    recentLaneSwitchZ_ = 0.0f;
+    hasRecentLaneSwitch_ = false;
+    wasSuperJumpAir_ = false;
+    lastGroundedElevatedSurfaceId_ = 0u;
+    activeWorldEvent_ = WorldEventType::None;
+    worldEventTimer_ = 0.0f;
+    worldEventBannerTimer_ = 0.0f;
+    worldEventBannerText_[0] = '\0';
+    nextWorldEventDistance_ = config::kWorldEventIntervalDistance;
+    worldEventCycleCount_ = 0;
 
     if (gameMode_ == GameMode::Rescue) {
         player_.resetAs(CharacterType::Owner);
@@ -2048,7 +2905,13 @@ void Game::triggerGameOver(GameOverReason reason) {
     state_ = GameState::GameOver;
     gameOverReason_ = reason;
     gameOverAnimTime_ = 0.0f;
+    combo_.breakCombo();
     timestep_.resetAccumulator();
+
+    eventLog_.emit(GameplayEventType::RunFinished, 0u, static_cast<int>(reason), distanceTraveled_);
+    const RunProgressSummary summary = buildRunProgressSummary(true, false);
+    progression_.processEvents(eventLog_.frameEvents(), summary);
+    progression_.finalizeRun(summary);
 
     // No Modo Fuga, salva novo recorde de pontuacao; no Modo Resgate, derrotas NUNCA atualizam o melhor tempo
     if (gameMode_ == GameMode::Escape) {
@@ -2070,6 +2933,11 @@ void Game::triggerVictory() {
     gameOverReason_ = GameOverReason::None;
     gameOverAnimTime_ = 0.0f;
     timestep_.resetAccumulator();
+
+    eventLog_.emit(GameplayEventType::RunFinished, 0u, 0, distanceTraveled_);
+    const RunProgressSummary summary = buildRunProgressSummary(true, true);
+    progression_.processEvents(eventLog_.frameEvents(), summary);
+    progression_.finalizeRun(summary);
 
     if (gameMode_ == GameMode::Rescue) {
         if (rescueRecord_.updateBestTimeInMemory(matchElapsedTime_)) {
@@ -2097,6 +2965,9 @@ void Game::saveDirtyRecords() {
     }
     if (rescueRecord_.isDirty()) {
         rescueRecord_.save();
+    }
+    if (progression_.isDirty()) {
+        progression_.save();
     }
 }
 

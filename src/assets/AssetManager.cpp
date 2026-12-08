@@ -18,6 +18,7 @@ const char* const kHousePackObjRelativePath = "assets/models/LowPoly_House_20_Pa
 const char* const kTreePackObjRelativePath = "assets/models/LowPoly_Tree_Collection_01_obj.obj";
 const char* const kCarPackObjRelativePath = "assets/models/LowPoly_Cars_01_obj.obj";
 const char* const kCuratedCityPropsObjRelativePath = "assets/models/LowPoly_City_Props_Curated.obj";
+const char* const kExpansionPropsObjRelativePath = "assets/models/Gameplay_Expansion_Props.obj";
 const char* const kPaletteBmpRelativePath = "assets/textures/houses/color_512x512.bmp";
 
 struct SceneryPropSpec {
@@ -316,6 +317,24 @@ const MtlMaterial* findMtlByName(const std::vector<MtlMaterial>& materials, cons
     return nullptr;
 }
 
+const char* expansionPropObjectName(ExpansionPropMesh id) {
+    switch (id) {
+        case ExpansionPropMesh::ProtectiveCollar: return "protective_collar";
+        case ExpansionPropMesh::SuperJumpBoots:   return "super_jump_boots";
+        case ExpansionPropMesh::SuperScent:       return "super_scent";
+        case ExpansionPropMesh::FavoriteToy:      return "favorite_toy";
+        case ExpansionPropMesh::ButterflyWing:    return "butterfly_wing";
+        case ExpansionPropMesh::CardboardBox:     return "cardboard_box";
+        case ExpansionPropMesh::InteractiveBin:   return "interactive_bin";
+        case ExpansionPropMesh::LeafPile:         return "leaf_pile";
+        case ExpansionPropMesh::MudPuddle:        return "mud_puddle";
+        case ExpansionPropMesh::WaterSprinkler:   return "water_sprinkler";
+        case ExpansionPropMesh::RollingBall:      return "rolling_ball";
+        case ExpansionPropMesh::TimedGate:        return "timed_gate";
+        default:                                  return "";
+    }
+}
+
 // Metas de escala para encaixe harmonioso das casas na calcada/gramado sem sobreposicao
 constexpr float kTargetHouseMaxHeight = 6.20f;
 constexpr float kTargetHouseMaxFrontage = 11.20f;
@@ -348,6 +367,7 @@ AssetManager::AssetManager()
       ownerModels_(),
       envTextures_(),
       characterTextures_(),
+      expansionProps_(static_cast<std::size_t>(ExpansionPropMesh::Count)),
       paletteTextureId_(0u),
       usingFallbackTexture_(false),
       totalCompiledTriangles_(0),
@@ -530,6 +550,7 @@ bool AssetManager::init() {
     loadSceneryProps();
     loadAllDogModels();
     loadAllOwnerModels();
+    loadExpansionPropModels();
 
     return hasHouseModels() || hasTreeModels() || hasCarModels() || hasVanModels() || hasTruckModels() || (sceneryPropCount() > 0) || hasAnyDogModel() || hasAnyOwnerModel();
 }
@@ -1261,6 +1282,15 @@ void AssetManager::shutdown() {
     clearAllOwnerAssets();
     clearAllDogAssets();
     clearEnvironmentTextures();
+    for (std::size_t i = 0; i < expansionProps_.size(); ++i) {
+        if (expansionProps_[i].displayList != 0u) {
+            glDeleteLists(expansionProps_[i].displayList, 1);
+            expansionProps_[i].displayList = 0u;
+        }
+        expansionProps_[i].name.clear();
+        expansionProps_[i].size = Vec3(0.0f, 0.0f, 0.0f);
+        expansionProps_[i].triangleCount = 0;
+    }
 
     if (paletteTextureId_ != 0u) {
         glDeleteTextures(1, &paletteTextureId_);
@@ -1594,6 +1624,66 @@ void AssetManager::drawOwnerPart(
     const GLfloat defaultSpecular[4] = {0.18f, 0.18f, 0.18f, 1.0f};
     glMaterialfv(GL_FRONT, GL_SPECULAR, defaultSpecular);
     glMaterialf(GL_FRONT, GL_SHININESS, 18.0f);
+}
+
+void AssetManager::loadExpansionPropModels() {
+    expansionProps_.assign(static_cast<std::size_t>(ExpansionPropMesh::Count), PropModelAsset());
+
+    ObjPack pack;
+    std::string objErr;
+    const std::string resolvedObj = resolveRelativeAssetPath(kExpansionPropsObjRelativePath);
+    if (!loadObjPack(resolvedObj, pack, true, &objErr)) {
+        std::fprintf(stderr, "[AssetManager] Aviso: %s. Usando geometria procedural para itens/props.\n", objErr.c_str());
+        return;
+    }
+
+    for (int idx = 0; idx < static_cast<int>(ExpansionPropMesh::Count); ++idx) {
+        const ExpansionPropMesh propId = static_cast<ExpansionPropMesh>(idx);
+        const char* targetName = expansionPropObjectName(propId);
+        for (std::size_t m = 0; m < pack.meshes.size(); ++m) {
+            const ObjMesh& mesh = pack.meshes[m];
+            if (mesh.name == targetName && !mesh.empty()) {
+                const GLuint listId = compileMeshToDisplayList(mesh);
+                if (listId != 0u) {
+                    PropModelAsset asset;
+                    asset.name = mesh.name;
+                    asset.displayList = listId;
+                    asset.size = mesh.size();
+                    asset.triangleCount = static_cast<int>(mesh.triangleCount());
+                    expansionProps_[static_cast<std::size_t>(idx)] = asset;
+                    totalCompiledTriangles_ += asset.triangleCount;
+                }
+                break;
+            }
+        }
+    }
+}
+
+bool AssetManager::hasExpansionProp(ExpansionPropMesh id) const {
+    return expansionProp(id) != nullptr;
+}
+
+const PropModelAsset* AssetManager::expansionProp(ExpansionPropMesh id) const {
+    const int idx = static_cast<int>(id);
+    if (idx < 0 || idx >= static_cast<int>(expansionProps_.size())) {
+        return nullptr;
+    }
+    const PropModelAsset& asset = expansionProps_[static_cast<std::size_t>(idx)];
+    return (asset.displayList != 0u) ? &asset : nullptr;
+}
+
+bool AssetManager::drawExpansionProp(ExpansionPropMesh id, float targetHeight) const {
+    const PropModelAsset* asset = expansionProp(id);
+    if (asset == nullptr || asset->displayList == 0u) {
+        return false;
+    }
+    const float refY = (asset->size.y > 0.01f) ? asset->size.y : 1.0f;
+    const float scale = (targetHeight > 0.01f) ? (targetHeight / refY) : 1.0f;
+    glPushMatrix();
+        glScalef(scale, scale, scale);
+        glCallList(asset->displayList);
+    glPopMatrix();
+    return true;
 }
 
 } // namespace paw
