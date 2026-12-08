@@ -18,10 +18,12 @@ obj/
 data/
 highscore.dat
 rescue_record.dat
+achievements.dat
 backup_phase3_mvp/
 backup_phase3_1/
 backup_phase3_2/
 backup_phase3_3/
+backup_phase_final_pre/
 
 # Logs e arquivos temporários
 *.log

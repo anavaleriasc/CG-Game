@@ -70,6 +70,35 @@ struct VehicleModelAsset {
           triangleCount(0) {}
 };
 
+enum class ExpansionPropMesh : int {
+    ProtectiveCollar = 0,
+    SuperJumpBoots = 1,
+    SuperScent = 2,
+    FavoriteToy = 3,
+    ButterflyWing = 4,
+    CardboardBox = 5,
+    InteractiveBin = 6,
+    LeafPile = 7,
+    MudPuddle = 8,
+    WaterSprinkler = 9,
+    RollingBall = 10,
+    TimedGate = 11,
+    Count = 12
+};
+
+struct PropModelAsset {
+    std::string name;
+    GLuint displayList;
+    Vec3 size;
+    int triangleCount;
+
+    PropModelAsset()
+        : name(),
+          displayList(0u),
+          size(0.0f, 0.0f, 0.0f),
+          triangleCount(0) {}
+};
+
 // Gerenciador de recursos OpenGL 1.1 (Display Lists + Texturas 2D) com fallback seguro e RAII.
 class AssetManager {
 public:
@@ -114,6 +143,10 @@ public:
     void drawVanModel(int variantIndex) const;
     void drawTruckModel(int variantIndex) const;
 
+    bool hasExpansionProp(ExpansionPropMesh id) const;
+    const PropModelAsset* expansionProp(ExpansionPropMesh id) const;
+    bool drawExpansionProp(ExpansionPropMesh id, float targetHeight) const;
+
 private:
     AssetManager(const AssetManager&) = delete;
     AssetManager& operator=(const AssetManager&) = delete;
@@ -125,12 +158,14 @@ private:
     void loadHouseModels();
     void loadTreeModels();
     void loadVehicleModels();
+    void loadExpansionPropModels();
 
     std::vector<HouseModelAsset> houseModels_;
     std::vector<TreeModelAsset> treeModels_;
     std::vector<VehicleModelAsset> carModels_;
     std::vector<VehicleModelAsset> vanModels_;
     std::vector<VehicleModelAsset> truckModels_;
+    std::vector<PropModelAsset> expansionProps_;
     GLuint paletteTextureId_;
     bool usingFallbackTexture_;
     int totalCompiledTriangles_;

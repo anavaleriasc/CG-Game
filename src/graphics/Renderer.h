@@ -14,6 +14,7 @@ public:
     void shutdown();
     void reshape(int width, int height);
     void render(const Game& game) const;
+    void renderNoSwap(const Game& game) const;
 
     int viewportWidth() const { return viewportWidth_; }
     int viewportHeight() const { return viewportHeight_; }
@@ -53,9 +54,14 @@ private:
     void drawLoadingTrailerObstacle(const Obstacle& obs) const;
     void drawConstructionPlatformObstacle(const Obstacle& obs) const;
     void drawHighWallObstacle(const Obstacle& obs) const;
+    void drawCardboardBoxObstacle(const Obstacle& obs) const;
+    void drawInteractiveTrashBinObstacle(const Obstacle& obs) const;
     void drawRampSurface(const WalkableSurface& ramp) const;
     void drawTrampoline(const Trampoline& trampoline) const;
+    void drawPowerUpItem(const PowerUpItem& item, float animTime, float shadowY) const;
+    void drawDynamicProp(const DynamicProp& prop, float animTime) const;
     void drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY) const;
+    void drawParticles(const ParticleSystem& particles) const;
 
     // Proxies geometricos dos personagens (desacoplados do controlador: Player vs IA;
     // substituiveis por modelos externos uma unica vez na Fase 4)

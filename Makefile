@@ -1,24 +1,21 @@
 # =============================================================================
 # Pega Toto! — Makefile (UFPI — Computacao Grafica 2026.2)
-# Toolchain verificado na Fase 0: MinGW.org GCC 6.3.0-1 (x86 32-bit, C++14)
-# Build tool: C:\MinGW\bin\mingw32-make.exe (GNU Make 3.82.90)
+# Toolchain adaptado para Linux (Ubuntu) com g++ nativo e C++14
 # =============================================================================
 
-SHELL := cmd.exe
-
-# Compilador explicitamente fixado para evitar conflito com MSYS2 64-bit no PATH
-CXX := C:\MinGW\bin\g++.exe
+SHELL := /bin/sh
+CXX ?= g++
 
 # Flags comuns de compilacao e diagnostico
-# Nota GCC 6.3.0 x86: -fno-ipa-cp previne corrupcao de pilha em clones .constprop de metodos thiscall sob -O2
+# -fno-ipa-cp preservado para estabilidade em builds otimizadas (-O2)
 COMMON_CXXFLAGS := -std=c++14 -Wall -Wextra -Wpedantic -MMD -MP -Isrc
 DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) -g -O0
-RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) -O2 -fno-ipa-cp -DNDEBUG -DFREEGLUT_STATIC
+RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) -O2 -fno-ipa-cp -DNDEBUG
 TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) -g -O0 -Itests
 
-# Bibliotecas OpenGL 1.1 + GLU + FreeGLUT (32-bit x86 em C:\MinGW\lib)
-DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32
-RELEASE_LDFLAGS := -static-libgcc -static-libstdc++ -lfreeglut_static -lglu32 -lopengl32 -lwinmm -lgdi32
+# Bibliotecas OpenGL 1.1 + GLU + FreeGLUT (Linux / Ubuntu)
+DEBUG_LDFLAGS   := -lglut -lGLU -lGL
+RELEASE_LDFLAGS := -lglut -lGLU -lGL
 
 # Diretorios de saida (somente caminhos relativos)
 BUILD_DIR       := build
@@ -26,10 +23,10 @@ DEBUG_OBJ_DIR   := $(BUILD_DIR)/obj/debug
 RELEASE_OBJ_DIR := $(BUILD_DIR)/obj/release
 TEST_OBJ_DIR    := $(BUILD_DIR)/obj/test
 
-# Executaveis gerados
-DEBUG_TARGET    := $(BUILD_DIR)/fur_away.exe
-RELEASE_TARGET  := $(BUILD_DIR)/fur_away_release.exe
-TEST_TARGET     := $(BUILD_DIR)/fur_away_tests.exe
+# Executaveis nativos Linux (sem extensao .exe)
+DEBUG_TARGET    := $(BUILD_DIR)/fur_away
+RELEASE_TARGET  := $(BUILD_DIR)/fur_away_release
+TEST_TARGET     := $(BUILD_DIR)/fur_away_tests
 
 # Fontes puros de logica (ZERO dependencias de OpenGL / FreeGLUT / Windows)
 LOGIC_SRCS := \
@@ -37,6 +34,7 @@ LOGIC_SRCS := \
 	src/core/OwnerCatalog.cpp \
 	src/core/FixedTimestep.cpp \
 	src/core/HighScore.cpp \
+	src/core/Progression.cpp \
 	src/core/Game.cpp \
 	src/gameplay/Camera.cpp \
 	src/gameplay/Player.cpp \
@@ -44,6 +42,7 @@ LOGIC_SRCS := \
 	src/gameplay/DogAI.cpp \
 	src/gameplay/WalkableSurface.cpp \
 	src/gameplay/Collision.cpp \
+	src/gameplay/ParticleSystem.cpp \
 	src/gameplay/World.cpp \
 	src/assets/ObjLoader.cpp \
 	src/assets/ImageLoader.cpp
@@ -57,7 +56,7 @@ GRAPHICS_SRCS := \
 
 APP_SRCS := $(LOGIC_SRCS) $(GRAPHICS_SRCS)
 
-# Fontes de testes headless (Fases 1 a 3.3 preservadas + Fase 3.4)
+# Fontes de testes headless (Fases 1 a 3.4 preservadas + expansao final)
 TEST_SRCS := \
 	tests/test_main.cpp \
 	tests/test_math.cpp \
@@ -77,7 +76,8 @@ TEST_SRCS := \
 	tests/test_dog_catalog_and_selection.cpp \
 	tests/test_vertical_gameplay.cpp \
 	tests/test_trampoline_highwall.cpp \
-	tests/test_assets.cpp
+	tests/test_assets.cpp \
+	tests/test_final_gameplay_expansion.cpp
 
 DEBUG_OBJS   := $(patsubst %.cpp,$(DEBUG_OBJ_DIR)/%.o,$(APP_SRCS))
 RELEASE_OBJS := $(patsubst %.cpp,$(RELEASE_OBJ_DIR)/%.o,$(APP_SRCS))
@@ -91,34 +91,34 @@ all: $(DEBUG_TARGET)
 release: $(RELEASE_TARGET)
 
 test: $(TEST_TARGET)
-	@echo === Executando testes headless ===
-	build\fur_away_tests.exe
+	@echo "=== Executando testes headless ==="
+	./$(TEST_TARGET)
 
 $(DEBUG_TARGET): $(DEBUG_OBJS)
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@mkdir -p $(dir $@)
 	$(CXX) $(DEBUG_OBJS) -o $@ $(DEBUG_LDFLAGS)
 
 $(RELEASE_TARGET): $(RELEASE_OBJS)
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@mkdir -p $(dir $@)
 	$(CXX) $(RELEASE_OBJS) -o $@ $(RELEASE_LDFLAGS)
 
 $(TEST_TARGET): $(TEST_OBJS)
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@mkdir -p $(dir $@)
 	$(CXX) $(TEST_OBJS) -o $@
 
 $(DEBUG_OBJ_DIR)/%.o: %.cpp
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@mkdir -p $(dir $@)
 	$(CXX) $(DEBUG_CXXFLAGS) -c $< -o $@
 
 $(RELEASE_OBJ_DIR)/%.o: %.cpp
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@mkdir -p $(dir $@)
 	$(CXX) $(RELEASE_CXXFLAGS) -c $< -o $@
 
 $(TEST_OBJ_DIR)/%.o: %.cpp
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@mkdir -p $(dir $@)
 	$(CXX) $(TEST_CXXFLAGS) -c $< -o $@
 
 clean:
-	@if exist "$(BUILD_DIR)" rmdir /s /q "$(BUILD_DIR)"
+	@rm -rf $(BUILD_DIR)
 
 -include $(ALL_DEPS)

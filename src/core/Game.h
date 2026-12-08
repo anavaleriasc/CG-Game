@@ -8,11 +8,15 @@
 #include "core/FixedTimestep.h"
 #include "core/GameConfig.h"
 #include "core/GameState.h"
+#include "core/GameplayEvents.h"
 #include "core/HighScore.h"
+#include "core/Progression.h"
 #include "gameplay/Camera.h"
 #include "gameplay/Collision.h"
+#include "gameplay/ComboSystem.h"
 #include "gameplay/DogAI.h"
 #include "gameplay/OwnerAI.h"
+#include "gameplay/ParticleSystem.h"
 #include "gameplay/Player.h"
 #include "gameplay/World.h"
 #include "math/MathTypes.h"
@@ -23,7 +27,8 @@ class Game {
 public:
     explicit Game(
         const std::string& highScorePath = config::kHighScoreFilePath,
-        const std::string& rescueRecordPath = ""
+        const std::string& rescueRecordPath = "",
+        const std::string& achievementsPath = ""
     );
 
     // Inicializa no estado Menu (padrao: Modo Fuga pre-selecionado para compatibilidade)
@@ -57,6 +62,9 @@ public:
     void menuGoBack();
     void toggleMenuInstructions();
     void closeSubMenu();
+    bool setInstructionsTab(int tab);
+    int instructionsTab() const { return instructionsTab_; }
+    void setQuickPlayModeAndOpenSelect(GameMode mode);
     MenuScreen menuScreen() const { return menuScreen_; }
     int menuSelectedOption() const { return menuSelectedOption_; }
     int modeSelectedOption() const { return modeSelectedOption_; }
@@ -94,7 +102,17 @@ public:
     bool duckOrFastFallPlayer();
     bool activateMischiefMode();  // Modo Fuga (E)
     bool offerTreat();            // Modo Resgate (E)
+    bool useFavoriteToy();        // Modo Resgate (T)
+    bool callDogByName();         // Modo Resgate (Q)
     bool attemptManualCapture();  // Modo Resgate (F)
+
+    // Onboarding guiado com ritmo lento na primeira explicacao
+    void enableOnboardingForRun(bool forceRestart = true);
+    void requestTutorialReplay();
+    void skipOnboarding();
+    bool isOnboardingActive() const { return onboardingActive_; }
+    OnboardingStep onboardingStep() const { return onboardingStep_; }
+    float onboardingSpeedScale() const { return onboardingSpeedScale_; }
 
     // Controles de estado, camera e depuracao
     void setState(GameState state);
@@ -131,6 +149,12 @@ public:
     const Camera& camera() const { return camera_; }
     const FixedTimestep& timestep() const { return timestep_; }
     const CollisionFrameResult& lastCollisionResult() const { return lastCollisionResult_; }
+    const ComboSystem& comboSystem() const { return combo_; }
+    const GameplayEventLog& eventLog() const { return eventLog_; }
+    const ParticleSystem& particleSystem() const { return particles_; }
+    const ProgressionSystem& progression() const { return progression_; }
+    ProgressionSystem& mutableProgressionForTest() { return progression_; }
+    bool isDogWithinCallRange() const;
     ProxyEntityState playerProxy() const { return player_.proxySnapshot(); }
     ProxyEntityState ownerProxy() const;
     const RenderDebugOptions& renderOptions() const { return renderOptions_; }
@@ -185,6 +209,19 @@ private:
     void resetMatchEntities(std::uint32_t seed);
     void fixedUpdateEscape(float dt);
     void fixedUpdateRescue(float dt);
+    void updateSuperScentPull(float dt);
+    void updateObstacleClearancesAndCombo(
+        const Vec3& prevPos,
+        const Vec3& currPos,
+        bool wasGrounded,
+        std::uint64_t prevSurfaceId,
+        SurfaceType prevSurfaceType
+    );
+    void updateWorldEvents(float dt);
+    void updateOnboarding(float dt);
+    void advanceOnboardingOnAction(OnboardingStep requiredStep);
+    void syncProgressionFrame();
+    RunProgressSummary buildRunProgressSummary(bool runEnded, bool wonRescue) const;
     void triggerGameOver(GameOverReason reason);
     void triggerVictory();
     void setRescueFeedback(const char* text);
@@ -202,6 +239,7 @@ private:
     int menuSelectedOption_;
     int lastMainSecondaryOption_;
     int modeSelectedOption_;
+    int instructionsTab_;
 
     DogCatalog dogCatalog_;
     DogBreed selectedDogBreed_;
@@ -216,6 +254,10 @@ private:
     World world_;
     CollisionSystem collision_;
     CollisionFrameResult lastCollisionResult_;
+    ComboSystem combo_;
+    GameplayEventLog eventLog_;
+    ParticleSystem particles_;
+    ProgressionSystem progression_;
     Camera camera_;
     HighScore highScore_;
     RescueRecord rescueRecord_;
@@ -227,6 +269,11 @@ private:
     int biscuitsCollected_;
     int treatsCollectedTotal_;
     int treatsUsedTotal_;
+    int favoriteToysUsedTotal_;
+    int dogCallsTotal_;
+    int powerUpsCollectedTotal_;
+    int destroyedObjectsTotal_;
+    int nextMilestoneMeters_;
     int totalCollisions_;
     float biscuitAnimTime_;
     float gameOverAnimTime_;
@@ -234,6 +281,27 @@ private:
     float smoothedFps_;
     float rescueFeedbackTimer_;
     std::string rescueFeedbackMessage_;
+
+    // Estado de onboarding guiado
+    bool onboardingActive_;
+    bool tutorialReplayRequested_;
+    OnboardingStep onboardingStep_;
+    float onboardingSpeedScale_;
+    float onboardingRampTimer_;
+    float onboardingStepTimer_;
+
+    // Rastreamento de desvio em trajetoria e eventos de mundo
+    int laneBeforeRecentSwitch_;
+    float recentLaneSwitchZ_;
+    bool hasRecentLaneSwitch_;
+    bool wasSuperJumpAir_;
+    std::uint64_t lastGroundedElevatedSurfaceId_;
+    WorldEventType activeWorldEvent_;
+    float worldEventTimer_;
+    float worldEventBannerTimer_;
+    char worldEventBannerText_[64];
+    float nextWorldEventDistance_;
+    int worldEventCycleCount_;
 };
 
 } // namespace paw
