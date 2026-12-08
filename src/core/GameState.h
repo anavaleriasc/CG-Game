@@ -513,6 +513,8 @@ struct DebugHudSnapshot {
     float superScentRemaining;
     float mudSlowRemaining;
     float sprinklerSlowRemaining;
+    float shieldClearRemaining;
+    float shieldSmokeIntensity;
 
     int comboCount;
     int comboMultiplier;
@@ -705,6 +707,8 @@ struct DebugHudSnapshot {
           superScentRemaining(0.0f),
           mudSlowRemaining(0.0f),
           sprinklerSlowRemaining(0.0f),
+          shieldClearRemaining(0.0f),
+          shieldSmokeIntensity(0.0f),
           comboCount(0),
           comboMultiplier(1),
           maxComboCount(0),

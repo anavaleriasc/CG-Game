@@ -1,0 +1,9 @@
+tag=05_stageD
+avg_fps=59.1573
+avg_frame_ms=16.9041
+p95_frame_ms=24.048
+rendered_objects=332
+culled_objects=6
+loaded_textures=16
+loaded_models=85
+active_particles=0

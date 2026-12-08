@@ -954,6 +954,74 @@ void HUD::render(const DebugHudSnapshot &snapshot, int viewportWidth,
   glPushMatrix();
   glLoadIdentity();
 
+  // Efeito de fumaca na tela ao quebrar o escudo (mascara a remocao dos obstaculos)
+  if (snapshot.shieldSmokeIntensity > 0.005f) {
+    const float w = static_cast<float>(viewportWidth);
+    const float h = static_cast<float>(viewportHeight);
+    const float inten = clamp(snapshot.shieldSmokeIntensity, 0.0f, 1.0f);
+    const float spread = 1.0f - inten;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    // Veu suave central cobrindo a pista no pico da fumaca
+    glColor4f(0.86f, 0.94f, 0.96f, 0.62f * inten);
+    glBegin(GL_QUADS);
+    glVertex2f(0.0f, 0.0f);
+    glVertex2f(w, 0.0f);
+    glVertex2f(w, h);
+    glVertex2f(0.0f, h);
+    glEnd();
+
+    // 18 nuvens fofas de fumaca cartoon expandindo e dissipando pela tela
+    struct SmokePuff {
+      float nx;
+      float ny;
+      float rad;
+      float dx;
+      float dy;
+      bool cyanTint;
+    };
+    const SmokePuff kPuffs[18] = {
+        {0.50f, 0.48f, 0.24f,  0.00f,  0.04f, false},
+        {0.34f, 0.45f, 0.22f, -0.14f,  0.03f, true },
+        {0.66f, 0.45f, 0.22f,  0.14f,  0.03f, true },
+        {0.20f, 0.52f, 0.20f, -0.18f,  0.08f, false},
+        {0.80f, 0.52f, 0.20f,  0.18f,  0.08f, false},
+        {0.42f, 0.62f, 0.21f, -0.07f,  0.12f, false},
+        {0.58f, 0.62f, 0.21f,  0.07f,  0.12f, false},
+        {0.28f, 0.30f, 0.22f, -0.15f, -0.08f, false},
+        {0.72f, 0.30f, 0.22f,  0.15f, -0.08f, false},
+        {0.50f, 0.26f, 0.23f,  0.00f, -0.10f, true },
+        {0.14f, 0.28f, 0.19f, -0.16f, -0.06f, true },
+        {0.86f, 0.28f, 0.19f,  0.16f, -0.06f, true },
+        {0.18f, 0.72f, 0.18f, -0.14f,  0.14f, true },
+        {0.82f, 0.72f, 0.18f,  0.14f,  0.14f, true },
+        {0.50f, 0.75f, 0.19f,  0.00f,  0.15f, false},
+        {0.36f, 0.55f, 0.17f, -0.09f,  0.06f, true },
+        {0.64f, 0.55f, 0.17f,  0.09f,  0.06f, true },
+        {0.50f, 0.40f, 0.20f,  0.00f, -0.03f, false}
+    };
+    const float baseDim = (w < h) ? w : h;
+    for (int i = 0; i < 18; ++i) {
+      const float cx = (kPuffs[i].nx + kPuffs[i].dx * spread) * w;
+      const float cy = (kPuffs[i].ny + kPuffs[i].dy * spread) * h;
+      const float r = kPuffs[i].rad * baseDim * (0.85f + 0.45f * spread);
+      const float cr = kPuffs[i].cyanTint ? 0.72f : 0.94f;
+      const float cg = kPuffs[i].cyanTint ? 0.94f : 0.97f;
+      const float cb = kPuffs[i].cyanTint ? 0.98f : 0.99f;
+      glBegin(GL_TRIANGLE_FAN);
+      glColor4f(cr, cg, cb, 0.82f * inten);
+      glVertex2f(cx, cy);
+      glColor4f(cr, cg, cb, 0.0f);
+      for (int s = 0; s <= 18; ++s) {
+        const float a = 2.0f * kPi * static_cast<float>(s) / 18.0f;
+        glVertex2f(cx + std::cos(a) * r, cy + std::sin(a) * r);
+      }
+      glEnd();
+    }
+  }
+
   if (snapshot.gameState == GameState::Menu) {
     drawMenuScreen(snapshot, viewportWidth, viewportHeight, hoveredAction);
   } else if (snapshot.gameState == GameState::IntroCutscene) {
@@ -1724,6 +1792,182 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   }
 }
 
+static void drawPowerUpIcon2D(int kind, float cx, float cy, float r, float g,
+                              float b) {
+  glColor4f(r, g, b, 0.98f);
+  if (kind == 0) {
+    // Escudo (Coleira Protetora)
+    glBegin(GL_POLYGON);
+    glVertex2f(cx, cy + 9.0f);
+    glVertex2f(cx + 8.0f, cy + 5.5f);
+    glVertex2f(cx + 6.5f, cy - 3.5f);
+    glVertex2f(cx, cy - 9.0f);
+    glVertex2f(cx - 6.5f, cy - 3.5f);
+    glVertex2f(cx - 8.0f, cy + 5.5f);
+    glEnd();
+    glColor4f(0.95f, 0.99f, 1.0f, 0.95f);
+    glBegin(GL_POLYGON);
+    glVertex2f(cx, cy + 5.0f);
+    glVertex2f(cx + 4.0f, cy + 2.8f);
+    glVertex2f(cx + 3.0f, cy - 2.0f);
+    glVertex2f(cx, cy - 5.0f);
+    glVertex2f(cx - 3.0f, cy - 2.0f);
+    glVertex2f(cx - 4.0f, cy + 2.8f);
+    glEnd();
+  } else if (kind == 1) {
+    // Setas duplas para cima (Botinhas Superpulo)
+    glLineWidth(2.6f);
+    for (int row = 0; row < 2; ++row) {
+      const float dy = (row == 0) ? 2.5f : -4.5f;
+      glBegin(GL_LINE_STRIP);
+      glVertex2f(cx - 7.0f, cy + dy - 3.5f);
+      glVertex2f(cx, cy + dy + 3.5f);
+      glVertex2f(cx + 7.0f, cy + dy - 3.5f);
+      glEnd();
+    }
+    glLineWidth(1.0f);
+  } else if (kind == 2) {
+    // Ondas olfativas concentricas (Superfaro)
+    glLineWidth(2.0f);
+    for (int ring = 0; ring < 2; ++ring) {
+      const float rad = (ring == 0) ? 4.5f : 8.5f;
+      glBegin(GL_LINE_LOOP);
+      for (int s = 0; s < 14; ++s) {
+        const float a = 2.0f * kPi * static_cast<float>(s) / 14.0f;
+        glVertex2f(cx + std::cos(a) * rad, cy + std::sin(a) * rad);
+      }
+      glEnd();
+    }
+    glColor4f(1.0f, 0.96f, 0.72f, 1.0f);
+    glBegin(GL_POLYGON);
+    for (int s = 0; s < 10; ++s) {
+      const float a = 2.0f * kPi * static_cast<float>(s) / 10.0f;
+      glVertex2f(cx + std::cos(a) * 2.4f, cy + std::sin(a) * 2.4f);
+    }
+    glEnd();
+    glLineWidth(1.0f);
+  } else {
+    // Gota (Lama / Agua)
+    glBegin(GL_POLYGON);
+    glVertex2f(cx, cy + 8.5f);
+    glVertex2f(cx + 6.0f, cy - 1.5f);
+    glVertex2f(cx + 4.5f, cy - 6.5f);
+    glVertex2f(cx, cy - 8.5f);
+    glVertex2f(cx - 4.5f, cy - 6.5f);
+    glVertex2f(cx - 6.0f, cy - 1.5f);
+    glEnd();
+  }
+}
+
+static void drawActiveEffectsTray(const DebugHudSnapshot &snapshot, int width,
+                                  int height) {
+  struct ActiveEffectSpec {
+    bool active;
+    int iconKind;
+    float remaining;
+    float maxDuration;
+    const char *label;
+    float r;
+    float g;
+    float b;
+  };
+  const ActiveEffectSpec kEffects[6] = {
+      {snapshot.protectiveCollarActive, 0, snapshot.protectiveCollarRemaining,
+       config::kProtectiveCollarDuration, "ESCUDO", 0.20f, 0.92f, 0.98f},
+      {snapshot.shieldClearRemaining > 0.0f, 0, snapshot.shieldClearRemaining,
+       config::kShieldClearObstaclesDuration, "PISTA LIMPA", 0.48f, 0.96f,
+       0.98f},
+      {snapshot.superJumpActive, 1, snapshot.superJumpRemaining,
+       config::kSuperJumpBootsDuration, "SUPERPULO", 0.24f, 0.94f, 0.56f},
+      {snapshot.superScentActive, 2, snapshot.superScentRemaining,
+       config::kSuperScentDuration, "SUPERFARO", 1.00f, 0.82f, 0.22f},
+      {snapshot.mudSlowRemaining > 0.0f, 3, snapshot.mudSlowRemaining,
+       config::kMudSlowDuration, "LAMA -VEL", 0.82f, 0.56f, 0.30f},
+      {snapshot.sprinklerSlowRemaining > 0.0f, 4,
+       snapshot.sprinklerSlowRemaining, config::kSprinklerSlowDuration,
+       "AGUA -VEL", 0.42f, 0.84f, 1.00f}};
+
+  int activeIndices[6];
+  int activeCount = 0;
+  for (int i = 0; i < 6; ++i) {
+    if (kEffects[i].active) {
+      activeIndices[activeCount++] = i;
+    }
+  }
+  if (activeCount == 0) {
+    return;
+  }
+
+  const float w = static_cast<float>(width);
+  const float h = static_cast<float>(height);
+  const float cardW = 186.0f;
+  const float cardH = 44.0f;
+  const float gap = 10.0f;
+  const float totalW = static_cast<float>(activeCount) * cardW +
+                       static_cast<float>(activeCount - 1) * gap;
+  const float startX = (w - totalW) * 0.5f;
+  const float topY =
+      (snapshot.gameMode == GameMode::Rescue) ? (h - 112.0f) : (h - 94.0f);
+  const float botY = topY - cardH;
+
+  char timerBuf[32];
+  for (int k = 0; k < activeCount; ++k) {
+    const ActiveEffectSpec &fx = kEffects[activeIndices[k]];
+    const float x0 = startX + static_cast<float>(k) * (cardW + gap);
+    const float x1 = x0 + cardW;
+    const float ratio = (fx.maxDuration > kEpsilon)
+                            ? clamp(fx.remaining / fx.maxDuration, 0.0f, 1.0f)
+                            : 0.0f;
+    const bool expiringSoon = (fx.remaining > 0.0f && fx.remaining < 2.5f);
+    const float pulse =
+        expiringSoon
+            ? (0.55f + 0.45f * std::fabs(std::sin(fx.remaining * 10.0f)))
+            : 1.0f;
+
+    // Cartao destacado com borda luminosa colorida
+    drawRoundedRect(x0, botY, x1, topY, 10.0f, 0.06f, 0.09f, 0.14f, 0.90f);
+    drawRoundedRectOutline(x0, botY, x1, topY, 10.0f, fx.r, fx.g, fx.b,
+                           0.96f * pulse, expiringSoon ? 2.4f : 1.9f);
+
+    // Badge circular/arredondado do icone a esquerda
+    const float iconX0 = x0 + 7.0f;
+    const float iconY0 = botY + 7.0f;
+    const float iconSize = 30.0f;
+    drawRoundedRect(iconX0, iconY0, iconX0 + iconSize, iconY0 + iconSize, 8.0f,
+                    fx.r * 0.22f, fx.g * 0.22f, fx.b * 0.22f, 0.95f);
+    drawRoundedRectOutline(iconX0, iconY0, iconX0 + iconSize, iconY0 + iconSize,
+                           8.0f, fx.r, fx.g, fx.b, 0.85f, 1.2f);
+    drawPowerUpIcon2D(fx.iconKind, iconX0 + iconSize * 0.5f,
+                      iconY0 + iconSize * 0.5f, fx.r, fx.g, fx.b);
+
+    // Titulo em negrito + tempo restante claro a direita
+    const float textX = iconX0 + iconSize + 8.0f;
+    drawBoldBitmapString(textX, topY - 17.0f, GLUT_BITMAP_HELVETICA_12,
+                         fx.label, fx.r, fx.g, fx.b);
+
+    std::snprintf(timerBuf, sizeof(timerBuf), "%.1fs",
+                  static_cast<double>(fx.remaining));
+    const float timerW = static_cast<float>(glutBitmapLength(
+        GLUT_BITMAP_HELVETICA_12,
+        reinterpret_cast<const unsigned char *>(timerBuf)));
+    drawBoldBitmapString(x1 - timerW - 8.0f, topY - 17.0f,
+                         GLUT_BITMAP_HELVETICA_12, timerBuf, 0.98f, 0.98f,
+                         0.94f);
+
+    // Barra regressiva de duracao preenchida proporcionalmente
+    const float barX0 = textX;
+    const float barX1 = x1 - 8.0f;
+    const float barY0 = botY + 8.0f;
+    const float barY1 = barY0 + 8.0f;
+    drawRoundedRect(barX0, barY0, barX1, barY1, 3.5f, 0.16f, 0.20f, 0.26f,
+                    0.94f);
+    if (ratio > 0.005f) {
+      drawRoundedRect(barX0, barY0, barX0 + (barX1 - barX0) * ratio, barY1,
+                      3.5f, fx.r, fx.g, fx.b, 0.96f * pulse);
+    }
+  }
+}
+
 void HUD::drawEscapeGameplayOverlay(const DebugHudSnapshot &snapshot, int width,
                                     int height, HudHitAction hoveredAction) {
   const float w = static_cast<float>(width);
@@ -1942,41 +2186,10 @@ void HUD::drawEscapeGameplayOverlay(const DebugHudSnapshot &snapshot, int width,
                    PillVariant::Secondary, false, hovAct, false);
   }
 
-  // Chips compactos apenas para power-ups/lentidao atualmente ativos
-  float chipY0 = actRect.y1 + 10.0f;
-  const struct {
-    bool active;
-    float timer;
-    const char *label;
-    float r, g, b;
-  } kChips[5] = {
-      {snapshot.protectiveCollarActive, snapshot.protectiveCollarRemaining,
-       "Coleira Escudo", 0.22f, 0.90f, 0.96f},
-      {snapshot.superJumpActive, snapshot.superJumpRemaining,
-       "Botinhas Superpulo", 0.26f, 0.92f, 0.58f},
-      {snapshot.superScentActive, snapshot.superScentRemaining,
-       "Superfaro (4m)", 1.00f, 0.80f, 0.26f},
-      {snapshot.mudSlowRemaining > 0.0f, snapshot.mudSlowRemaining, "Lama -vel",
-       0.78f, 0.54f, 0.32f},
-      {snapshot.sprinklerSlowRemaining > 0.0f, snapshot.sprinklerSlowRemaining,
-       "Agua -vel", 0.42f, 0.82f, 1.00f}};
-  for (int i = 0; i < 5; ++i) {
-    if (!kChips[i].active) {
-      continue;
-    }
-    const HudRect chip(w - 196.0f, chipY0, w - 16.0f, chipY0 + 24.0f);
-    drawRoundedRect(chip.x0, chip.y0, chip.x1, chip.y1, 8.0f, 0.08f, 0.12f,
-                    0.18f, 0.88f);
-    drawRoundedRectOutline(chip.x0, chip.y0, chip.x1, chip.y1, 8.0f,
-                           kChips[i].r, kChips[i].g, kChips[i].b, 0.92f, 1.3f);
-    std::snprintf(line, sizeof(line), "%s: %.1fs", kChips[i].label,
-                  static_cast<double>(kChips[i].timer));
-    drawCenteredBoldString(chip, GLUT_BITMAP_HELVETICA_12, -4.0f, line,
-                           kChips[i].r, kChips[i].g, kChips[i].b);
-    chipY0 += 28.0f;
-  }
+  // 4. Bandeja destacada de power-ups/efeitos ativos no topo central (com icone e barra regressiva)
+  drawActiveEffectsTray(snapshot, width, height);
 
-  // 4. Onboarding guiado (se ativo) e widget superior direito
+  // 5. Onboarding guiado (se ativo) e widget superior direito
   drawOnboardingOverlay(snapshot, width, height, hoveredAction);
   drawVulnerabilityAndPursuitWidget(snapshot, width, height, hoveredAction);
 }
@@ -2211,8 +2424,8 @@ void HUD::drawRescueGameplayOverlay(const DebugHudSnapshot &snapshot, int width,
         ready ? 0.98f : 0.78f, ready ? 0.64f : 0.86f);
   }
 
-  // 4. Onboarding guiado (se ativo) e indicador de vulnerabilidade/pausa (topo
-  // direito)
+  // 4. Bandeja destacada de efeitos ativos + Onboarding + widget superior direito
+  drawActiveEffectsTray(snapshot, width, height);
   drawOnboardingOverlay(snapshot, width, height, hoveredAction);
   drawVulnerabilityAndPursuitWidget(snapshot, width, height, hoveredAction);
 }

@@ -283,6 +283,8 @@ constexpr int kMainMenuOptionCount = 5; // Jogar, Instrucoes, Recordes, Conquist
 // Power-ups enxutos do Modo Fuga, Sistema de Combos e Efeitos Ambientais
 // ============================================================================
 constexpr float kProtectiveCollarDuration = 15.0f;
+constexpr float kShieldClearObstaclesDuration = 5.0f; // Apos quebrar o escudo, obstaculos somem por 5s
+constexpr float kShieldSmokeScreenDuration = 1.45f;   // Fumaca na tela mascarando a remocao dos obstaculos
 constexpr float kSuperJumpBootsDuration = 8.0f;
 constexpr float kSuperJumpImpulseMultiplier = 1.26f; // ~1.25x do salto normal (~2.85m discreto -> supera HighWall 2.60m)
 constexpr float kSuperScentDuration = 10.0f;

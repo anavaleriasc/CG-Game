@@ -718,4 +718,22 @@ PAW_TEST(Assets_LoadArticulatedFourOwnersPartsMtlAndTextures) {
     }
 }
 
+PAW_TEST(Assets_LoadBlenderDogBiscuitModelAndTexture) {
+    ObjMesh mesh;
+    std::vector<ObjMaterialGroup> groups;
+    std::vector<MtlMaterial> mtls;
+    std::string err;
+    PAW_EXPECT_TRUE(loadObjMeshWithMaterials("assets/models/items/biscuit.obj", mesh, groups, mtls, &err));
+    PAW_EXPECT_FALSE(mesh.empty());
+    PAW_EXPECT_TRUE(hasValidNormalizedUVs(mesh, 0.10f));
+    PAW_EXPECT_TRUE(groups.size() >= 1u);
+    PAW_EXPECT_TRUE(mesh.triangleCount() >= 500u && mesh.triangleCount() <= 3000u);
+
+    ImageData tex;
+    PAW_EXPECT_TRUE(loadBmp24("assets/models/items/textures/biscuit_diffuse.bmp", tex, &err));
+    PAW_EXPECT_TRUE(tex.valid());
+    PAW_EXPECT_EQ(tex.width, 512);
+    PAW_EXPECT_EQ(tex.height, 512);
+}
+
 } // namespace

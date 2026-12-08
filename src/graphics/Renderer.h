@@ -51,9 +51,10 @@ private:
     void setupLighting(const RenderDebugOptions& options) const;
     void setupFog(const RenderDebugOptions& options) const;
     void drawSkyDomeAndClouds(const Vec3& cameraEye, float animTime) const;
-    void drawHorizonBackdrop(const Vec3& cameraEye, float animTime) const;
+    void drawHorizonBackdrop(const Vec3& cameraEye, float animTime, bool includeRearBackdrop) const;
 
     void drawWorld(const World& world, float biscuitAnimTime, const Vec3& cameraEye, bool cullBehindCamera) const;
+    void drawRearStreetExtension(const World& world, float maxZBack, float biscuitAnimTime) const;
     void drawSegment(const World& world, const Segment& segment, float biscuitAnimTime, const Vec3& cameraEye, bool cullBehindCamera) const;
     void drawResidentialLot(const HouseProp& house, float zFront, float zBack, bool isLeft) const;
     void drawStreetDetails(const Segment& segment) const;
@@ -119,6 +120,8 @@ private:
         bool recoverFlash
     ) const;
     void drawIntroLeash(const Vec3& handPos, const Vec3& collarPos, const Vec3& collarColor) const;
+    Vec3 computeIntroOwnerHandWorld(const OwnerRenderState& owner) const;
+    Vec3 computeIntroDogCollarWorld(const DogRenderState& dog) const;
     void drawIntroStimulus(const IntroStimulusRenderState& stimulus) const;
     void drawContactShadow(
         float x,
@@ -200,6 +203,8 @@ private:
     GLuint skyDomeList_;
     GLuint unitSphereLowList_;
     GLuint unitConeLowList_;
+    GLuint biscuitList_;
+    std::array<GLuint, 4> powerUpLists_;
     mutable RenderFrameStats frameStats_;
     mutable std::array<GameplayParticle, kMaxGameplayParticles> particles_;
     mutable std::size_t nextParticleSlot_;

@@ -322,6 +322,9 @@ public:
     const PropModelAsset* expansionProp(ExpansionPropMesh id) const;
     bool drawExpansionProp(ExpansionPropMesh id, float targetHeight) const;
 
+    bool hasBiscuitModel() const { return biscuitModelLoaded_; }
+    void drawBiscuitModel() const;
+
 private:
     AssetManager(const AssetManager&) = delete;
     AssetManager& operator=(const AssetManager&) = delete;
@@ -377,6 +380,8 @@ private:
     void loadEnvironmentTextures();
     void clearEnvironmentTextures();
     void loadExpansionPropModels();
+    void loadBiscuitModel();
+    void clearBiscuitModel();
 
     std::vector<HouseModelAsset> houseModels_;
     std::vector<TreeModelAsset> treeModels_;
@@ -389,6 +394,8 @@ private:
     std::array<GLuint, static_cast<std::size_t>(EnvironmentTexture::Count)> envTextures_;
     std::vector<NamedTexture> characterTextures_;
     std::vector<PropModelAsset> expansionProps_;
+    CharacterPartAsset biscuitModel_;
+    bool biscuitModelLoaded_;
     GLuint paletteTextureId_;
     bool usingFallbackTexture_;
     int totalCompiledTriangles_;

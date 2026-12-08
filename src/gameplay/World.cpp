@@ -43,6 +43,7 @@ World::World()
       gameMode_(GameMode::Escape),
       verticalDebugCourseEnabled_(false),
       trampolineDebugCourseEnabled_(false),
+      suppressObstacles_(false),
       debugCourseStage_(0),
       segmentsUntilNextHighWall_(0),
       segmentsUntilNextPowerUp_(2),
@@ -84,6 +85,7 @@ void World::init(
     nextEntityId_ = 1u;
     lastSafeLane_ = 0;
     debugCourseStage_ = 0;
+    suppressObstacles_ = false;
     segmentsUntilNextHighWall_ = 0;
     segmentsUntilNextPowerUp_ = 2;
     activeWorldEvent_ = WorldEventType::None;
@@ -186,6 +188,40 @@ void World::clearAllGameplayEntities() {
         segments_[i].routeProfile = SegmentRouteProfile::Safe;
     }
     pendingVertical_ = PendingVerticalContinuation();
+}
+
+void World::clearAllObstaclesAndHazards() {
+    for (std::size_t i = 0; i < segments_.size(); ++i) {
+        Segment& seg = segments_[i];
+        seg.obstacles.clear();
+        seg.dynamicProps.clear();
+        seg.surfaces.clear();
+        seg.trampolines.clear();
+        seg.hasGameplayRows = false;
+        seg.verticalPattern = VerticalPatternType::Conventional;
+        seg.routeProfile = SegmentRouteProfile::Safe;
+        for (std::size_t b = 0; b < seg.biscuits.size(); ++b) {
+            if (seg.biscuits[b].position.y > 0.65f) {
+                const float dy = 0.45f - seg.biscuits[b].position.y;
+                seg.biscuits[b].position.y = 0.45f;
+                seg.biscuits[b].bounds.min.y += dy;
+                seg.biscuits[b].bounds.max.y += dy;
+            }
+        }
+    }
+    pendingVertical_ = PendingVerticalContinuation();
+}
+
+void World::repopulateObstaclesSafelyAhead(float maxAllowedZBack, float difficultyFactor) {
+    pendingVertical_ = PendingVerticalContinuation();
+    const int count = segmentCount();
+    for (int order = 0; order < count; ++order) {
+        const int idx = (rearIndex_ + order) % count;
+        Segment& seg = segments_[static_cast<std::size_t>(idx)];
+        if (seg.zBack <= maxAllowedZBack && seg.obstacles.empty() && seg.surfaces.empty()) {
+            populateGameplayContent(seg, difficultyFactor);
+        }
+    }
 }
 
 bool World::addManualObstacle(const Obstacle& obstacle) {
@@ -935,6 +971,19 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
 
     if (verticalDebugCourseEnabled_) {
         populateDebugVerticalCourseSegment(seg);
+        return;
+    }
+
+    // Durante os 5s de pista limpa apos quebra do escudo, nao gera obstaculos nem perigos
+    if (suppressObstacles_) {
+        const float startZ = seg.zBack - 3.5f;
+        const int lane = lastSafeLane_;
+        for (int k = 0; k < 3; ++k) {
+            const float bz = startZ - static_cast<float>(k) * 4.5f;
+            if (bz > seg.zFront + 1.0f) {
+                seg.biscuits.push_back(createCanonicalBiscuit(nextEntityId_++, lane, 0.45f, bz));
+            }
+        }
         return;
     }
 

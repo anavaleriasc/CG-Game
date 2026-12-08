@@ -188,6 +188,18 @@ PAW_TEST(FinalExpansion_ProtectiveCollarSuperJumpBootsAndSuperScent) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
     PAW_EXPECT_FALSE(game.player().isProtectiveCollarActive());
     PAW_EXPECT_EQ(game.eventLog().countForRun(paw::GameplayEventType::PowerUpExpired), 1);
+    PAW_EXPECT_EQ(game.world().activeObstacleCount(), 0);
+    PAW_EXPECT_TRUE(game.world().isSuppressingObstacles());
+    PAW_EXPECT_TRUE(game.hudSnapshot().shieldClearRemaining > 4.0f);
+    PAW_EXPECT_TRUE(game.hudSnapshot().shieldSmokeIntensity > 0.1f);
+
+    // Apos 5 segundos, os obstaculos voltam a ser gerados normalmente
+    for (int i = 0; i < 310; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    PAW_EXPECT_FALSE(game.world().isSuppressingObstacles());
+    PAW_EXPECT_NEAR(game.hudSnapshot().shieldClearRemaining, 0.0f, 1e-4f);
+    PAW_EXPECT_NEAR(game.hudSnapshot().shieldSmokeIntensity, 0.0f, 1e-4f);
 
     // 2. Superpulo (Botinhas): impulso maior e termino no ar sem corte abrupto
     game.mutableWorldForTest().clearAllGameplayEntities();

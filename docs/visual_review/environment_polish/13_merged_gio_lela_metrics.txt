@@ -1,0 +1,9 @@
+tag=13_merged_gio_lela
+avg_fps=67.0851
+avg_frame_ms=14.9064
+p95_frame_ms=23.006
+rendered_objects=298
+culled_objects=77
+loaded_textures=44
+loaded_models=101
+active_particles=4

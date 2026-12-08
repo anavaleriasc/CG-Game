@@ -1,0 +1,9 @@
+tag=06_final_release
+avg_fps=86.8755
+avg_frame_ms=11.5107
+p95_frame_ms=16.998
+rendered_objects=276
+culled_objects=58
+loaded_textures=16
+loaded_models=85
+active_particles=4

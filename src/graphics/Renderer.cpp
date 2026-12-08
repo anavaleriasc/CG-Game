@@ -57,6 +57,8 @@ Renderer::Renderer()
       skyDomeList_(0u),
       unitSphereLowList_(0u),
       unitConeLowList_(0u),
+      biscuitList_(0u),
+      powerUpLists_{{0u, 0u, 0u, 0u}},
       frameStats_(),
       particles_(),
       nextParticleSlot_(0u),
@@ -185,6 +187,234 @@ void Renderer::compileProceduralDisplayLists() {
         glPopMatrix();
         glEndList();
     }
+
+    // 4. Biscoito-osso 3D esculpido (haste acinturada + 4 lobulos suaves + relevo creme assado)
+    biscuitList_ = glGenLists(1);
+    if (biscuitList_ != 0u) {
+        glNewList(biscuitList_, GL_COMPILE);
+        const int kShaftRings = 6;
+        const int kShaftSlices = 16;
+        const float kHalfLen = 0.175f;
+
+        glColor3f(0.96f, 0.74f, 0.23f);
+        for (int r = 0; r < kShaftRings; ++r) {
+            const float t0 = -1.0f + 2.0f * static_cast<float>(r) / static_cast<float>(kShaftRings);
+            const float t1 = -1.0f + 2.0f * static_cast<float>(r + 1) / static_cast<float>(kShaftRings);
+            const float x0 = t0 * kHalfLen;
+            const float x1 = t1 * kHalfLen;
+            const float ry0 = 0.044f + 0.025f * t0 * t0;
+            const float ry1 = 0.044f + 0.025f * t1 * t1;
+            const float rz0 = ry0 * 0.74f;
+            const float rz1 = ry1 * 0.74f;
+
+            glBegin(GL_QUAD_STRIP);
+            for (int s = 0; s <= kShaftSlices; ++s) {
+                const float a = 2.0f * kPi * static_cast<float>(s) / static_cast<float>(kShaftSlices);
+                const float ca = std::cos(a);
+                const float sa = std::sin(a);
+                // Normal suave perpendicular a secao eliptica da haste
+                const float ny = ca / ry0;
+                const float nz = sa / rz0;
+                const float nLen = std::sqrt(ny * ny + nz * nz);
+                glNormal3f(0.0f, ny / nLen, nz / nLen);
+                glVertex3f(x0, ca * ry0, sa * rz0);
+
+                const float ny1 = ca / ry1;
+                const float nz1 = sa / rz1;
+                const float nLen1 = std::sqrt(ny1 * ny1 + nz1 * nz1);
+                glNormal3f(0.0f, ny1 / nLen1, nz1 / nLen1);
+                glVertex3f(x1, ca * ry1, sa * rz1);
+            }
+            glEnd();
+        }
+
+        // Quatro extremidades arredondadas estilizadas (lobulos elipsoidais integrados)
+        const float knobOffsets[4][2] = {
+            {-0.180f,  0.062f},
+            {-0.180f, -0.062f},
+            { 0.180f,  0.062f},
+            { 0.180f, -0.062f}
+        };
+        for (int i = 0; i < 4; ++i) {
+            glColor3f(0.95f, 0.72f, 0.21f);
+            glPushMatrix();
+                glTranslatef(knobOffsets[i][0], knobOffsets[i][1], 0.0f);
+                glScalef(1.06f, 1.00f, 0.72f);
+                glutSolidSphere(0.076, 14, 10);
+            glPopMatrix();
+        }
+
+        // Relevo central claro (efeito biscoito assado em dois tons) nas duas faces
+        glColor3f(1.00f, 0.90f, 0.56f);
+        for (int face = -1; face <= 1; face += 2) {
+            const float fz = static_cast<float>(face) * 0.036f;
+            glPushMatrix();
+                glTranslatef(0.0f, 0.0f, fz);
+                glScalef(1.65f, 0.44f, 0.26f);
+                glutSolidSphere(0.068, 12, 8);
+            glPopMatrix();
+            for (int end = -1; end <= 1; end += 2) {
+                glPushMatrix();
+                    glTranslatef(static_cast<float>(end) * 0.175f, 0.0f, fz * 1.15f);
+                    glScalef(0.60f, 0.85f, 0.28f);
+                    glutSolidSphere(0.042, 10, 6);
+                glPopMatrix();
+            }
+        }
+        glEndList();
+    }
+
+    // 5. Modelos 3D multi-cor pre-compilados dos 4 Power-ups
+    // [0] Coleira Protetora (ciano + fivela prata + escudo dourado com nucleo brilhante)
+    powerUpLists_[0] = glGenLists(1);
+    if (powerUpLists_[0] != 0u) {
+        glNewList(powerUpLists_[0], GL_COMPILE);
+        glPushMatrix();
+            glRotatef(22.0f, 1.0f, 0.0f, 0.0f);
+            glColor3f(0.16f, 0.86f, 0.96f);
+            glutSolidTorus(0.056, 0.185, 14, 24);
+
+            // Fivela metalica superior
+            glColor3f(0.86f, 0.91f, 0.96f);
+            glPushMatrix();
+                glTranslatef(0.0f, 0.195f, 0.0f);
+                drawBox(0.11f, 0.075f, 0.085f);
+            glPopMatrix();
+
+            // Medalhao de escudo dourado na frente
+            glColor3f(1.00f, 0.82f, 0.18f);
+            glPushMatrix();
+                glTranslatef(0.0f, -0.22f, -0.055f);
+                glScalef(1.05f, 1.22f, 0.36f);
+                glutSolidSphere(0.095, 12, 10);
+            glPopMatrix();
+
+            // Nucleo luminoso do escudo
+            glColor3f(0.92f, 0.99f, 1.00f);
+            glPushMatrix();
+                glTranslatef(0.0f, -0.22f, -0.082f);
+                glScalef(0.65f, 0.78f, 0.22f);
+                glutSolidSphere(0.072, 10, 8);
+            glPopMatrix();
+        glPopMatrix();
+        glEndList();
+    }
+
+    // [1] Botinhas Superpulo (par de botinhas verde-esmeralda + solado creme + asinhas douradas)
+    powerUpLists_[1] = glGenLists(1);
+    if (powerUpLists_[1] != 0u) {
+        glNewList(powerUpLists_[1], GL_COMPILE);
+        for (int side = -1; side <= 1; side += 2) {
+            const float s = static_cast<float>(side);
+            glPushMatrix();
+                glTranslatef(s * 0.115f, (side < 0) ? -0.02f : 0.04f, (side < 0) ? 0.03f : -0.03f);
+                glRotatef(s * -10.0f, 0.0f, 0.0f, 1.0f);
+                glRotatef((side < 0) ? 10.0f : -12.0f, 1.0f, 0.0f, 0.0f);
+
+                // Solado creme esportivo
+                glColor3f(0.98f, 0.94f, 0.84f);
+                glPushMatrix();
+                    glTranslatef(0.0f, -0.105f, -0.02f);
+                    glScalef(0.88f, 0.42f, 1.48f);
+                    glutSolidSphere(0.088, 12, 8);
+                glPopMatrix();
+
+                // Corpo da botinha (verde-esmeralda)
+                glColor3f(0.16f, 0.86f, 0.48f);
+                glPushMatrix();
+                    glTranslatef(0.0f, -0.055f, -0.025f);
+                    glScalef(0.84f, 0.78f, 1.38f);
+                    glutSolidSphere(0.082, 12, 8);
+                glPopMatrix();
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.045f, 0.025f);
+                    glScalef(0.80f, 1.25f, 0.86f);
+                    glutSolidSphere(0.075, 12, 8);
+                glPopMatrix();
+
+                // Faixa branca no tornozelo
+                glColor3f(0.98f, 0.99f, 1.00f);
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.115f, 0.025f);
+                    glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
+                    glutSolidTorus(0.018, 0.064, 8, 16);
+                glPopMatrix();
+
+                // Asinha dourada na lateral externa
+                glColor3f(1.00f, 0.84f, 0.18f);
+                glPushMatrix();
+                    glTranslatef(s * 0.082f, 0.05f, 0.05f);
+                    glRotatef(s * -24.0f, 0.0f, 1.0f, 0.0f);
+                    glRotatef(22.0f, 1.0f, 0.0f, 0.0f);
+                    glScalef(0.26f, 0.72f, 1.45f);
+                    glutSolidSphere(0.068, 10, 8);
+                glPopMatrix();
+            glPopMatrix();
+        }
+        glEndList();
+    }
+
+    // [2] Superfaro (nucleo de ossinho dourado + 2 ondas olfativas concentricas)
+    powerUpLists_[2] = glGenLists(1);
+    if (powerUpLists_[2] != 0u) {
+        glNewList(powerUpLists_[2], GL_COMPILE);
+        // Mini ossinho dourado central
+        glPushMatrix();
+            glRotatef(18.0f, 0.0f, 0.0f, 1.0f);
+            glScalef(0.76f, 0.76f, 0.76f);
+            if (biscuitList_ != 0u) {
+                glCallList(biscuitList_);
+            }
+        glPopMatrix();
+
+        // Duas ondas olfativas douradas/creme envolvendo o ossinho
+        glColor3f(1.00f, 0.78f, 0.18f);
+        glPushMatrix();
+            glRotatef(35.0f, 1.0f, 0.4f, 0.0f);
+            glutSolidTorus(0.022, 0.21f, 10, 24);
+        glPopMatrix();
+
+        glColor3f(1.00f, 0.93f, 0.56f);
+        glPushMatrix();
+            glRotatef(-42.0f, 1.0f, -0.5f, 0.0f);
+            glutSolidTorus(0.016, 0.28f, 10, 24);
+        glPopMatrix();
+        glEndList();
+    }
+
+    // [3] Brinquedo Favorito (bolinha rosa-coral estilizada + faixa creme + laco/alca dourada)
+    powerUpLists_[3] = glGenLists(1);
+    if (powerUpLists_[3] != 0u) {
+        glNewList(powerUpLists_[3], GL_COMPILE);
+        glColor3f(1.00f, 0.34f, 0.56f);
+        glutSolidSphere(0.195, 16, 12);
+
+        // Faixa esportiva creme inclinada ao redor da bola
+        glColor3f(0.98f, 0.95f, 0.84f);
+        glPushMatrix();
+            glRotatef(38.0f, 1.0f, 0.0f, 0.4f);
+            glutSolidTorus(0.024, 0.186, 10, 24);
+        glPopMatrix();
+
+        // Medalhao/bolinha amarela de destaque na frente e verso
+        glColor3f(1.00f, 0.84f, 0.22f);
+        for (int face = -1; face <= 1; face += 2) {
+            glPushMatrix();
+                glTranslatef(0.0f, 0.0f, static_cast<float>(face) * 0.185f);
+                glScalef(1.0f, 1.0f, 0.35f);
+                glutSolidSphere(0.068, 12, 8);
+            glPopMatrix();
+        }
+
+        // Alca/laco de mordedor no topo
+        glColor3f(1.00f, 0.78f, 0.20f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.22f, 0.0f);
+            glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
+            glutSolidTorus(0.024, 0.075, 10, 18);
+        glPopMatrix();
+        glEndList();
+    }
 }
 
 void Renderer::destroyProceduralDisplayLists() {
@@ -199,6 +429,16 @@ void Renderer::destroyProceduralDisplayLists() {
     if (unitConeLowList_ != 0u) {
         glDeleteLists(unitConeLowList_, 1);
         unitConeLowList_ = 0u;
+    }
+    if (biscuitList_ != 0u) {
+        glDeleteLists(biscuitList_, 1);
+        biscuitList_ = 0u;
+    }
+    for (std::size_t i = 0; i < powerUpLists_.size(); ++i) {
+        if (powerUpLists_[i] != 0u) {
+            glDeleteLists(powerUpLists_[i], 1);
+            powerUpLists_[i] = 0u;
+        }
     }
 }
 
@@ -255,7 +495,8 @@ void Renderer::renderNoSwap(const Game& game) const {
         (assets_.hasOwnerModel(OwnerAvatar::Clara) ? 1 : 0) +
         (assets_.hasOwnerModel(OwnerAvatar::Maya) ? 1 : 0) +
         (assets_.hasOwnerModel(OwnerAvatar::Sofia) ? 1 : 0) +
-        (assets_.hasOwnerModel(OwnerAvatar::Lia) ? 1 : 0);
+        (assets_.hasOwnerModel(OwnerAvatar::Lia) ? 1 : 0) +
+        (assets_.hasBiscuitModel() ? 1 : 0);
     frameStats_.loadedTextures = assets_.loadedTextureCount();
 
     const RenderDebugOptions& options = game.renderOptions();
@@ -284,7 +525,7 @@ void Renderer::renderNoSwap(const Game& game) const {
     setupFog(options);
 
     // 2. Camadas distantes de horizonte (colinas, arvores e baloes aereos sem colisao)
-    drawHorizonBackdrop(activeCameraEye, game.biscuitAnimTime());
+    drawHorizonBackdrop(activeCameraEye, game.biscuitAnimTime(), !cullBehindCamera);
 
     drawWorld(game.world(), game.biscuitAnimTime(), activeCameraEye, cullBehindCamera);
     const DogRenderState dogState = game.dogRenderState();
@@ -294,7 +535,13 @@ void Renderer::renderNoSwap(const Game& game) const {
     updateAndDrawGameplayParticles(game, dogState, ownerState);
 
     if (dogState.leashVisible && ownerState.leashVisible) {
-        drawIntroLeash(ownerState.leashHandWorld, dogState.leashCollarWorld, dogState.collarColor);
+        const Vec3 handAnchor = assets_.hasOwnerModel(ownerState.avatar)
+            ? computeIntroOwnerHandWorld(ownerState)
+            : ownerState.leashHandWorld;
+        const Vec3 collarAnchor = assets_.hasDogModel(dogState.breed)
+            ? computeIntroDogCollarWorld(dogState)
+            : dogState.leashCollarWorld;
+        drawIntroLeash(handAnchor, collarAnchor, dogState.collarColor);
     }
     const IntroStimulusRenderState introStimulus = game.introStimulusRenderState();
     if (introStimulus.visible) {
@@ -634,23 +881,25 @@ void Renderer::drawSkyDomeAndClouds(const Vec3& cameraEye, float animTime) const
     glPopAttrib();
 }
 
-void Renderer::drawHorizonBackdrop(const Vec3& cameraEye, float animTime) const {
+void Renderer::drawHorizonBackdrop(const Vec3& cameraEye, float animTime, bool includeRearBackdrop) const {
     // Terreno estendido + colinas suaves + silhuetas distantes acompanhando o avanco em Z
     // (sem colisoes, baixo custo geometrico, derretendo suavemente na neblina do horizonte)
     const float baseZ = std::floor(cameraEye.z / 36.0f) * 36.0f;
     const float roadOuterGrassX = config::kRoadWidth * 0.5f + config::kSidewalkWidth + config::kGrassWidth + 14.0f;
+    const float rearGrassLimit = includeRearBackdrop ? (baseZ + 175.0f) : (baseZ + 45.0f);
 
     applyMaterialStyle(MaterialKind::MatteTerrain);
 
     // 1. Extensao suave do campo alem dos lotes residenciais (elimina o corte abrupto do gramado)
     glColor3f(palette_.farHillNear.x, palette_.farHillNear.y, palette_.farHillNear.z);
-    drawGroundQuad(-130.0f, -roadOuterGrassX + 0.2f, -0.04f, baseZ - 175.0f, baseZ + 45.0f);
-    drawGroundQuad(roadOuterGrassX - 0.2f, 130.0f, -0.04f, baseZ - 175.0f, baseZ + 45.0f);
+    drawGroundQuad(-130.0f, -roadOuterGrassX + 0.2f, -0.04f, baseZ - 175.0f, rearGrassLimit);
+    drawGroundQuad(roadOuterGrassX - 0.2f, 130.0f, -0.04f, baseZ - 175.0f, rearGrassLimit);
 
     // 2. Silhuetas suaves de arvores e colinas distantes nos dois lados do bairro (deterministicas por bloco Z)
+    const int kMaxBlock = includeRearBackdrop ? 4 : 1;
     for (int side = -1; side <= 1; side += 2) {
         const float s = static_cast<float>(side);
-        for (int k = -4; k <= 1; ++k) {
+        for (int k = -4; k <= kMaxBlock; ++k) {
             const float blockZ = baseZ + static_cast<float>(k) * 36.0f;
             const int hash = static_cast<int>(std::fabs(blockZ * 0.37f)) + (side < 0 ? 11 : 29);
 
@@ -700,7 +949,7 @@ void Renderer::drawHorizonBackdrop(const Vec3& cameraEye, float animTime) const 
         }
     }
 
-    // 3. Cordilheira suave ao fundo do horizonte (-Z distante, acompanhando a camera)
+    // 3. Cordilheira suave ao fundo do horizonte (-Z distante, e +Z quando a camera olha para tras nas cutscenes)
     const float farZ = cameraEye.z - 142.0f;
     glColor3f(palette_.farHillFar.x, palette_.farHillFar.y, palette_.farHillFar.z);
     for (int i = -3; i <= 3; ++i) {
@@ -712,6 +961,19 @@ void Renderer::drawHorizonBackdrop(const Vec3& cameraEye, float animTime) const 
             if (unitSphereLowList_ != 0u) { glCallList(unitSphereLowList_); } else { glutSolidSphere(1.0, 7, 5); }
         glPopMatrix();
         ++frameStats_.renderedObjects;
+    }
+    if (includeRearBackdrop) {
+        const float rearFarZ = cameraEye.z + 142.0f;
+        for (int i = -3; i <= 3; ++i) {
+            const float hx = static_cast<float>(i) * 38.0f;
+            const float hh = 11.0f + (((i + 1) * (i + 1)) % 3) * 4.5f;
+            glPushMatrix();
+                glTranslatef(hx, -2.5f, rearFarZ + ((i % 2 == 0) ? 4.0f : 0.0f));
+                glScalef(28.0f, hh, 16.0f);
+                if (unitSphereLowList_ != 0u) { glCallList(unitSphereLowList_); } else { glutSolidSphere(1.0, 7, 5); }
+            glPopMatrix();
+            ++frameStats_.renderedObjects;
+        }
     }
 
     // 4. Baloes de ar quente 3D estilizados flutuando alto no ceu de fim de tarde (sem colisao)
@@ -764,14 +1026,174 @@ void Renderer::drawWorld(
     bool cullBehindCamera
 ) const {
     const int count = world.segmentCount();
+    float maxZBack = -1e9f;
     for (int i = 0; i < count; ++i) {
         const Segment& seg = world.segmentAtOrder(i);
+        if (seg.zBack > maxZBack) {
+            maxZBack = seg.zBack;
+        }
         // Frustum/distance culling de segmento totalmente atras da camera em 3a pessoa
         if (cullBehindCamera && seg.zFront > cameraEye.z + 10.0f) {
             frameStats_.culledObjects += 10;
             continue;
         }
         drawSegment(world, seg, biscuitAnimTime, cameraEye, cullBehindCamera);
+    }
+
+    // Extensao visual continua da rua e vizinhanca atras do primeiro segmento (+Z)
+    // para eliminar limites visiveis do mapa em cutscenes e cameras laterais/orbitais
+    if (!cullBehindCamera && count > 0) {
+        drawRearStreetExtension(world, maxZBack, biscuitAnimTime);
+    }
+}
+
+void Renderer::drawRearStreetExtension(const World& world, float maxZBack, float biscuitAnimTime) const {
+    const int count = world.segmentCount();
+    if (count <= 0) {
+        return;
+    }
+
+    const float segLen = config::kSegmentLength;
+    const float roadHalfW = config::kRoadWidth * 0.5f;
+    const float sidewalkOuterX = roadHalfW + config::kSidewalkWidth;
+    const float grassOuterX = sidewalkOuterX + config::kGrassWidth + 14.0f;
+    const float swY = config::kSidewalkHeight;
+    const float curbW = 0.22f;
+    const float shoulderX = roadHalfW - 0.30f;
+    const float lineHalfW = config::kLaneLineWidth * 0.5f;
+    const float dividerLeftX = -config::kLaneWidth * 0.5f;
+    const float dividerRightX = config::kLaneWidth * 0.5f;
+    const float dashStep = config::kLaneDashLength + config::kLaneDashGap;
+    const float gutterW = 0.24f;
+
+    const GLuint asphaltTex = assets_.environmentTextureId(EnvironmentTexture::Asphalt);
+    const GLuint sidewalkTex = assets_.environmentTextureId(EnvironmentTexture::Sidewalk);
+    const GLuint grassTex = assets_.environmentTextureId(EnvironmentTexture::Grass);
+
+    const int kRearSlices = 6; // +108 m atras do segmento inicial, fundindo-se na neblina
+    for (int slice = 0; slice < kRearSlices; ++slice) {
+        const float zFront = maxZBack + static_cast<float>(slice) * segLen;
+        const float zBack = zFront + segLen;
+        const Segment& tmpl = world.segmentAtOrder((slice + 1) % count);
+
+        applyMaterialStyle(MaterialKind::MatteTerrain);
+
+        // Asfalto continuo
+        if (asphaltTex != 0u) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, asphaltTex);
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+            glColor3f(0.98f, 0.98f, 0.99f);
+            drawTexturedGroundQuad(
+                -roadHalfW, roadHalfW, 0.0f, zFront, zBack,
+                -roadHalfW / 4.8f, roadHalfW / 4.8f,
+                -zFront / 4.8f, -zBack / 4.8f
+            );
+            glBindTexture(GL_TEXTURE_2D, 0u);
+            glDisable(GL_TEXTURE_2D);
+        } else {
+            glColor3f(palette_.asphalt.x, palette_.asphalt.y, palette_.asphalt.z);
+            drawGroundQuad(-roadHalfW, roadHalfW, 0.0f, zFront, zBack);
+        }
+
+        // Sarjetas + linhas de acostamento + faixas tracejadas
+        glColor3f(palette_.gutter.x, palette_.gutter.y, palette_.gutter.z);
+        drawGroundQuad(-roadHalfW, -roadHalfW + gutterW, 0.004f, zFront, zBack);
+        drawGroundQuad(roadHalfW - gutterW, roadHalfW, 0.004f, zFront, zBack);
+
+        glColor3f(palette_.shoulderLine.x, palette_.shoulderLine.y, palette_.shoulderLine.z);
+        drawGroundQuad(-shoulderX - lineHalfW, -shoulderX + lineHalfW, 0.012f, zFront, zBack);
+        drawGroundQuad(shoulderX - lineHalfW, shoulderX + lineHalfW, 0.012f, zFront, zBack);
+
+        glColor3f(palette_.laneMarking.x, palette_.laneMarking.y, palette_.laneMarking.z);
+        const int kFirst = static_cast<int>(std::floor(-zBack / dashStep)) - 1;
+        const int kLast = static_cast<int>(std::ceil(-zFront / dashStep)) + 1;
+        for (int k = kFirst; k <= kLast; ++k) {
+            const float rawBack = -(static_cast<float>(k) * dashStep + 0.6f);
+            const float rawFront = rawBack - config::kLaneDashLength;
+            const float dashBack = (rawBack < zBack) ? rawBack : zBack;
+            const float dashFront = (rawFront > zFront) ? rawFront : zFront;
+            if (dashBack - dashFront > 0.04f) {
+                drawGroundQuad(dividerLeftX - lineHalfW, dividerLeftX + lineHalfW, 0.014f, dashFront, dashBack);
+                drawGroundQuad(dividerRightX - lineHalfW, dividerRightX + lineHalfW, 0.014f, dashFront, dashBack);
+            }
+        }
+
+        // Calcadas, meio-fio e gramado escuro
+        for (int side = -1; side <= 1; side += 2) {
+            const bool isLeft = (side < 0);
+            const float innerX = isLeft ? -(roadHalfW + curbW) : (roadHalfW + curbW);
+            const float outerX = isLeft ? -sidewalkOuterX : sidewalkOuterX;
+            const float x0 = isLeft ? outerX : innerX;
+            const float x1 = isLeft ? innerX : outerX;
+
+            if (sidewalkTex != 0u) {
+                glEnable(GL_TEXTURE_2D);
+                glBindTexture(GL_TEXTURE_2D, sidewalkTex);
+                glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+                glColor3f(0.99f, 0.98f, 0.97f);
+                drawTexturedGroundQuad(x0, x1, swY, zFront, zBack, 0.0f, 1.0f, -zFront / 5.2f, -zBack / 5.2f);
+                glBindTexture(GL_TEXTURE_2D, 0u);
+                glDisable(GL_TEXTURE_2D);
+            } else {
+                glColor3f(palette_.sidewalk.x, palette_.sidewalk.y, palette_.sidewalk.z);
+                drawGroundQuad(x0, x1, swY, zFront, zBack);
+            }
+
+            const float curbX0 = isLeft ? -(roadHalfW + curbW) : roadHalfW;
+            const float curbX1 = isLeft ? -roadHalfW : (roadHalfW + curbW);
+            glColor3f(palette_.curb.x, palette_.curb.y, palette_.curb.z);
+            drawGroundQuad(curbX0, curbX1, swY + 0.002f, zFront, zBack);
+
+            const float gx0 = isLeft ? -grassOuterX : sidewalkOuterX;
+            const float gx1 = isLeft ? -sidewalkOuterX : grassOuterX;
+            if (grassTex != 0u) {
+                glEnable(GL_TEXTURE_2D);
+                glBindTexture(GL_TEXTURE_2D, grassTex);
+                glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+                glColor3f(0.98f, 0.99f, 0.96f);
+                drawTexturedGroundQuad(gx0, gx1, 0.02f, zFront, zBack, gx0 / 7.5f, gx1 / 7.5f, -zFront / 7.5f, -zBack / 7.5f);
+                glBindTexture(GL_TEXTURE_2D, 0u);
+                glDisable(GL_TEXTURE_2D);
+            } else {
+                glColor3f(palette_.grassPrimary.x, palette_.grassPrimary.y, palette_.grassPrimary.z);
+                drawGroundQuad(gx0, gx1, 0.02f, zFront, zBack);
+            }
+        }
+
+        // Casas, cercas, arvores e postes continuos atras da cutscene (apenas visual, sem colisao)
+        applyMaterialStyle(MaterialKind::Default);
+        const float houseBaseX = sidewalkOuterX + 4.4f;
+        const float leftHouseZ = zBack + tmpl.leftHouse.localZ;
+        const float rightHouseZ = zBack + tmpl.rightHouse.localZ;
+        drawHouse(tmpl.leftHouse, -houseBaseX, leftHouseZ, true);
+        drawHouse(tmpl.rightHouse, houseBaseX, rightHouseZ, false);
+
+        const float fenceX = sidewalkOuterX + 0.35f;
+        if (tmpl.hasFenceLeft) {
+            drawFence(-fenceX, zFront, zBack, tmpl.leftHouse.fenceStyle, leftHouseZ, 1.15f);
+        }
+        if (tmpl.hasFenceRight) {
+            drawFence(fenceX, zFront, zBack, tmpl.rightHouse.fenceStyle, rightHouseZ, 1.15f);
+        }
+
+        for (std::size_t i = 0; i < tmpl.leftTrees.size(); ++i) {
+            const TreeProp& t = tmpl.leftTrees[i];
+            drawTree(t, -(roadHalfW + t.offsetFromRoadEdge), zBack + t.localZ, biscuitAnimTime);
+        }
+        for (std::size_t i = 0; i < tmpl.rightTrees.size(); ++i) {
+            const TreeProp& t = tmpl.rightTrees[i];
+            drawTree(t, roadHalfW + t.offsetFromRoadEdge, zBack + t.localZ, biscuitAnimTime);
+        }
+
+        const float lampX = roadHalfW + 0.55f;
+        const float segMidZ = 0.5f * (zFront + zBack);
+        if (tmpl.hasLampLeft) {
+            drawStreetLamp(-lampX, segMidZ, true);
+        }
+        if (tmpl.hasLampRight) {
+            drawStreetLamp(lampX, segMidZ, false);
+        }
     }
 }
 
@@ -2303,25 +2725,15 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
     glPushMatrix();
         glTranslatef(biscuit.position.x, biscuit.position.y + bobY, biscuit.position.z);
         glRotatef(rotY, 0.0f, 1.0f, 0.0f);
+        glRotatef(10.0f * std::sin(animTime * 2.6f + phase), 0.0f, 0.0f, 1.0f);
 
-        // Biscoito em formato de osso dourado com brilho moderado para leitura imediata
-        glColor3f(0.98f, 0.79f, 0.28f);
-
-        // Haste central do osso
-        drawBox(0.38f, 0.11f, 0.12f);
-
-        // Quatro extremidades arredondadas caracteristicas de osso
-        const float knobOffsets[4][2] = {
-            {-0.19f,  0.065f},
-            {-0.19f, -0.065f},
-            { 0.19f,  0.065f},
-            { 0.19f, -0.065f}
-        };
-        for (int i = 0; i < 4; ++i) {
-            glPushMatrix();
-                glTranslatef(knobOffsets[i][0], knobOffsets[i][1], 0.0f);
-                glutSolidSphere(0.085, 8, 6);
-            glPopMatrix();
+        if (assets_.hasBiscuitModel()) {
+            assets_.drawBiscuitModel();
+        } else if (biscuitList_ != 0u) {
+            glCallList(biscuitList_);
+        } else {
+            glColor3f(0.98f, 0.79f, 0.28f);
+            drawBox(0.38f, 0.11f, 0.12f);
         }
     glPopMatrix();
     // Brilho dourado leve quando atraido pelo Superfaro
@@ -3273,27 +3685,49 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
         glPopMatrix();
     }
 
-    // Aura sutil da Coleira Protetora ao redor do cachorro
-    if (dog.protectiveCollarActive) {
+    // Aura 3D clara da Coleira Protetora ao redor do cachorro (anel + cupula translucida ciano)
+    if (dog.protectiveCollarActive && !dog.heldByOwner) {
         const float pulseR = 0.62f + 0.04f * std::sin(dog.protectiveCollarTimer * 7.0f);
-        drawGroundRing(pos.x, pos.z, pulseR, 0.22f, 0.92f, 0.96f, 0.58f, pos.y + 0.02f);
+        drawGroundRing(pos.x, pos.z, pulseR, 0.22f, 0.92f, 0.96f, 0.72f, pos.y + 0.02f);
+
+        glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
+        glDisable(GL_LIGHTING);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        const float bubbleAlpha = (dog.protectiveCollarTimer < 2.5f)
+            ? (0.10f + 0.09f * std::fabs(std::sin(dog.protectiveCollarTimer * 12.0f)))
+            : 0.16f;
+        glColor4f(0.24f, 0.92f, 0.98f, bubbleAlpha);
+        glPushMatrix();
+            glTranslatef(pos.x, pos.y + 0.36f, pos.z);
+            glScalef(0.56f, 0.50f, 0.68f);
+            glutSolidSphere(1.0, 14, 10);
+        glPopMatrix();
+        glPopAttrib();
     }
 
-    // Ondas olfativas douradas a frente do focinho durante o Superfaro
-    if (dog.superScentActive) {
-        const float pulse = std::fmod(dog.superScentTimer * 2.4f, 1.0f);
-        drawGroundRing(
-            pos.x,
-            pos.z - 0.35f,
-            0.35f + 0.48f * (1.0f - pulse),
-            1.00f, 0.80f, 0.24f, 0.45f,
-            pos.y + 0.22f
-        );
+    // Duas ondas olfativas douradas expandindo a frente do focinho durante o Superfaro
+    if (dog.superScentActive && !dog.heldByOwner) {
+        for (int w = 0; w < 2; ++w) {
+            const float pulse = std::fmod(dog.superScentTimer * 2.2f + static_cast<float>(w) * 0.5f, 1.0f);
+            drawGroundRing(
+                pos.x,
+                pos.z - 0.30f - 0.18f * pulse,
+                0.34f + 0.68f * pulse,
+                1.00f, 0.82f, 0.22f, 0.68f * (1.0f - pulse),
+                pos.y + 0.24f
+            );
+        }
     }
 
-    // Brilho sob as botinhas no salto com Superpulo
-    if (dog.superJumpActive && !dog.grounded) {
-        drawGroundRing(pos.x, pos.z, 0.38f, 0.18f, 0.88f, 0.94f, 0.52f, pos.y - 0.04f);
+    // Aura verde-esmeralda nas patas (no chao e no ar) quando Botinhas Superpulo estao ativas
+    if (dog.superJumpActive && !dog.heldByOwner) {
+        const float pulse = 0.50f + 0.25f * std::sin(dog.superJumpTimer * 9.0f);
+        drawGroundRing(pos.x, pos.z, dog.grounded ? 0.54f : 0.44f, 0.20f, 0.92f, 0.54f, pulse, pos.y + 0.02f);
+        if (!dog.grounded) {
+            drawGroundRing(pos.x, pos.z, 0.64f, 0.55f, 1.00f, 0.72f, 0.48f, pos.y - 0.08f);
+        }
     }
 }
 
@@ -4060,7 +4494,7 @@ void Renderer::drawOwnerProxy(const OwnerRenderState& owner) const {
 
     // Estrelinhas douradas girando acima da cabeca da tutora no tombo de Game Over
     if (owner.dizzyActive) {
-        drawDizzyStars(pos.x, pos.y + hipY + 1.04f, pos.z - 0.08f, owner.dizzyPhase, 0.30f);
+        drawDizzyStars(pos.x, pos.y + hipY + 1.12f, pos.z - 0.06f, owner.dizzyPhase, 0.32f);
     }
 }
 
@@ -4748,38 +5182,115 @@ void Renderer::drawLandingDustRing(
 }
 
 void Renderer::drawDizzyStars(float cx, float cy, float cz, float phase, float radius) const {
-    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT);
     glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);
 
-    const int kStarCount = 3;
+    const int kStarCount = 4;
+    const int kPoints = 5;
+    const float kOuterR = 0.085f;
+    const float kInnerR = 0.036f;
+    const float kHalfZ = 0.018f;
+
     for (int i = 0; i < kStarCount; ++i) {
         const float angle = phase + static_cast<float>(i) * (2.0f * kPi / static_cast<float>(kStarCount));
         const float sx = cx + std::cos(angle) * radius;
-        const float sy = cy + 0.04f * std::sin(angle * 2.0f + phase);
+        const float sy = cy + 0.045f * std::sin(angle * 2.0f + phase);
         const float sz = cz + std::sin(angle) * radius;
-        const float spin = phase * 95.0f + static_cast<float>(i) * 120.0f;
+        const float spin = phase * 95.0f + static_cast<float>(i) * 90.0f;
 
         glPushMatrix();
             glTranslatef(sx, sy, sz);
             glRotatef(spin, 0.0f, 1.0f, 0.0f);
-            glRotatef(25.0f, 1.0f, 0.0f, 0.0f);
+            glRotatef(18.0f, 1.0f, 0.0f, 0.0f);
 
-            glColor3f(1.0f, 0.86f, 0.20f);
-            glPushMatrix();
-                glScalef(0.068f, 0.068f, 0.022f);
-                glutSolidOctahedron();
-            glPopMatrix();
-
-            glColor3f(1.0f, 0.98f, 0.78f);
-            glPushMatrix();
-                glRotatef(45.0f, 0.0f, 0.0f, 1.0f);
-                glScalef(0.048f, 0.048f, 0.032f);
-                glutSolidOctahedron();
-            glPopMatrix();
+            // Estrela 3D de 5 pontas (frente e verso com centro luminoso e pontas douradas)
+            for (int side = -1; side <= 1; side += 2) {
+                const float apexZ = static_cast<float>(side) * kHalfZ;
+                glBegin(GL_TRIANGLE_FAN);
+                    glColor3f(1.00f, 0.98f, 0.72f);
+                    glVertex3f(0.0f, 0.0f, apexZ);
+                    for (int k = 0; k <= kPoints * 2; ++k) {
+                        const float a = kPi * 0.5f + static_cast<float>(k) * (kPi / static_cast<float>(kPoints));
+                        const float r = ((k % 2) == 0) ? kOuterR : kInnerR;
+                        if ((k % 2) == 0) {
+                            glColor3f(1.00f, 0.82f, 0.14f);
+                        } else {
+                            glColor3f(0.98f, 0.68f, 0.10f);
+                        }
+                        glVertex3f(std::cos(a) * r, std::sin(a) * r, 0.0f);
+                    }
+                glEnd();
+            }
         glPopMatrix();
     }
 
     glPopAttrib();
+}
+
+namespace {
+
+Vec3 rotateAxisAngleDeg(const Vec3& v, const Vec3& axis, float deg) {
+    const float rad = deg * (kPi / 180.0f);
+    const float c = std::cos(rad);
+    const float s = std::sin(rad);
+    const Vec3 k = axis.normalized();
+    const float kd = dot(k, v);
+    const Vec3 cxv = cross(k, v);
+    return Vec3(
+        v.x * c + cxv.x * s + k.x * kd * (1.0f - c),
+        v.y * c + cxv.y * s + k.y * kd * (1.0f - c),
+        v.z * c + cxv.z * s + k.z * kd * (1.0f - c)
+    );
+}
+
+} // namespace
+
+Vec3 Renderer::computeIntroOwnerHandWorld(const OwnerRenderState& owner) const {
+    const OwnerAvatar avatar = owner.avatar;
+    const Vec3 pelvisPivot = assets_.ownerPartLocalPivot(avatar, OwnerPart::Pelvis);
+    const Vec3 torsoPivot  = assets_.ownerPartLocalPivot(avatar, OwnerPart::Torso);
+    const Vec3 upperPivot  = assets_.ownerPartLocalPivot(avatar, OwnerPart::UpperArmR);
+    const Vec3 forePivot   = assets_.ownerPartLocalPivot(avatar, OwnerPart::ForearmR);
+    const Vec3 handPivot   = assets_.ownerPartLocalPivot(avatar, OwnerPart::HandR);
+
+    const float stride = std::sin(owner.animPhase);
+    const float bobY = owner.grounded ? (0.05f * std::fabs(stride)) : 0.0f;
+    const float aPoseComp = 14.0f;
+
+    // Centro da palma da mao direita em coordenadas locais de HandR
+    Vec3 p = handPivot + Vec3(0.015f, -0.048f, -0.012f);
+    p = rotateAxisAngleDeg(p, Vec3(0.913545f, 0.406737f, 0.0f), owner.introRightElbowFlex);
+    p = p + forePivot;
+    p = rotateAxisAngleDeg(p, Vec3(0.0f, 0.0f, 1.0f), -aPoseComp);
+    p = rotateAxisAngleDeg(p, Vec3(1.0f, 0.0f, 0.0f), owner.introRightArmPitch);
+    p = rotateAxisAngleDeg(p, Vec3(0.0f, 0.0f, 1.0f), owner.introRightArmSpread);
+    p = p + upperPivot + torsoPivot;
+    p = rotateAxisAngleDeg(p, Vec3(1.0f, 0.0f, 0.0f), owner.introBendDegrees);
+    p = p + Vec3(pelvisPivot.x, pelvisPivot.y, pelvisPivot.z);
+    p = rotateAxisAngleDeg(p, Vec3(0.0f, 0.0f, 1.0f), owner.leanDegrees);
+
+    return Vec3(owner.position.x + p.x, owner.position.y + bobY + p.y, owner.position.z + p.z);
+}
+
+Vec3 Renderer::computeIntroDogCollarWorld(const DogRenderState& dog) const {
+    const DogBreed breed = dog.breed;
+    const Vec3 neckPivot   = assets_.dogPartLocalPivot(breed, DogPart::Neck);
+    const Vec3 collarPivot = assets_.dogPartLocalPivot(breed, DogPart::Collar);
+
+    const float gallop = std::sin(dog.animPhase);
+    const float bobY = dog.grounded ? (0.04f * std::fabs(gallop)) : 0.0f;
+    const float neckPitchDeg = -3.5f * gallop;
+
+    // Argola superior/traseira da coleira no pescoco do modelo 3D articulado
+    Vec3 p = collarPivot + Vec3(0.0f, 0.036f, 0.022f);
+    p = rotateAxisAngleDeg(p, Vec3(1.0f, 0.0f, 0.0f), neckPitchDeg);
+    p = p + neckPivot;
+    p = rotateAxisAngleDeg(p, Vec3(1.0f, 0.0f, 0.0f), dog.introPitchDegrees);
+    p = rotateAxisAngleDeg(p, Vec3(0.0f, 1.0f, 0.0f), dog.yawDegrees);
+    p = rotateAxisAngleDeg(p, Vec3(0.0f, 0.0f, 1.0f), dog.leanDegrees);
+
+    return Vec3(dog.position.x + p.x, dog.position.y + bobY + p.y, dog.position.z + p.z);
 }
 
 void Renderer::drawIntroLeash(
@@ -5280,46 +5791,77 @@ void Renderer::drawInteractiveTrashBinObstacle(const Obstacle& obs) const {
 
 void Renderer::drawPowerUpItem(const PowerUpItem& item, float animTime, float shadowY) const {
     const float phase = static_cast<float>(item.id % 13u) * 0.7f;
-    const float bobY = 0.09f * std::sin(animTime * 4.2f + phase);
-    const float rotY = std::fmod(animTime * 115.0f + phase * 35.0f, 360.0f);
+    const float bobY = 0.10f * std::sin(animTime * 4.2f + phase);
+    const float rotY = std::fmod(animTime * 105.0f + phase * 35.0f, 360.0f);
+    const float pulse = 0.5f + 0.5f * std::sin(animTime * 5.0f + phase);
 
-    drawContactShadow(item.position.x, item.position.z, 0.34f, 0.34f, shadowY);
+    drawContactShadow(item.position.x, item.position.z, 0.38f, 0.38f, shadowY);
 
-    float ringR = 0.22f;
+    float ringR = 0.20f;
     float ringG = 0.90f;
     float ringB = 0.96f;
-    ExpansionPropMesh meshId = ExpansionPropMesh::ProtectiveCollar;
+    std::size_t listIdx = 0u;
     switch (item.type) {
         case PowerUpType::ProtectiveCollar:
-            meshId = ExpansionPropMesh::ProtectiveCollar;
-            ringR = 0.20f; ringG = 0.90f; ringB = 0.96f;
+            listIdx = 0u;
+            ringR = 0.18f; ringG = 0.90f; ringB = 0.98f;
             break;
         case PowerUpType::SuperJumpBoots:
-            meshId = ExpansionPropMesh::SuperJumpBoots;
-            ringR = 0.24f; ringG = 0.88f; ringB = 0.56f;
+            listIdx = 1u;
+            ringR = 0.20f; ringG = 0.90f; ringB = 0.52f;
             break;
         case PowerUpType::SuperScent:
-            meshId = ExpansionPropMesh::SuperScent;
-            ringR = 1.00f; ringG = 0.78f; ringB = 0.22f;
+            listIdx = 2u;
+            ringR = 1.00f; ringG = 0.80f; ringB = 0.20f;
             break;
         case PowerUpType::FavoriteToy:
-            meshId = ExpansionPropMesh::FavoriteToy;
-            ringR = 1.00f; ringG = 0.38f; ringB = 0.58f;
+            listIdx = 3u;
+            ringR = 1.00f; ringG = 0.36f; ringB = 0.58f;
             break;
     }
 
-    drawGroundRing(item.position.x, item.position.z, 0.44f, ringR, ringG, ringB, 0.68f, shadowY + 0.01f);
+    // Pedestal luminoso no chao + segundo anel pulsante para leitura imediata a distancia
+    drawGroundRing(item.position.x, item.position.z, 0.46f, ringR, ringG, ringB, 0.78f, shadowY + 0.01f);
+    drawGroundRing(item.position.x, item.position.z, 0.46f + 0.14f * pulse, ringR, ringG, ringB, 0.42f * (1.0f - pulse), shadowY + 0.015f);
 
+    // Feixe suave vertical destacando o power-up na pista
+    glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    const int kBeamSlices = 12;
+    const float beamR = 0.34f;
+    const float beamBottom = shadowY + 0.02f;
+    const float beamTop = item.position.y + 0.58f;
+    glBegin(GL_QUAD_STRIP);
+    for (int s = 0; s <= kBeamSlices; ++s) {
+        const float a = 2.0f * kPi * static_cast<float>(s) / static_cast<float>(kBeamSlices);
+        const float cx = item.position.x + std::cos(a) * beamR;
+        const float cz = item.position.z + std::sin(a) * beamR;
+        glColor4f(ringR, ringG, ringB, 0.22f);
+        glVertex3f(cx, beamBottom, cz);
+        glColor4f(ringR, ringG, ringB, 0.00f);
+        glVertex3f(cx, beamTop, cz);
+    }
+    glEnd();
+    glPopAttrib();
+
+    applyMaterialStyle(MaterialKind::Glossy);
     glPushMatrix();
-        glTranslatef(item.position.x, item.position.y + bobY, item.position.z);
+        glTranslatef(item.position.x, item.position.y + 0.08f + bobY, item.position.z);
         glRotatef(rotY, 0.0f, 1.0f, 0.0f);
-        glColor3f(ringR, ringG, ringB);
-        if (!assets_.drawExpansionProp(meshId, 0.52f)) {
+        glScalef(1.18f, 1.18f, 1.18f);
+        if (listIdx < powerUpLists_.size() && powerUpLists_[listIdx] != 0u) {
+            glCallList(powerUpLists_[listIdx]);
+        } else {
+            glColor3f(ringR, ringG, ringB);
             glutSolidSphere(0.24, 12, 10);
-            glColor3f(1.0f, 0.96f, 0.86f);
-            glutWireTorus(0.05, 0.30, 8, 16);
         }
     glPopMatrix();
+    applyMaterialStyle(MaterialKind::Default);
+    ++frameStats_.renderedObjects;
 }
 
 void Renderer::drawDynamicProp(const DynamicProp& prop, float animTime) const {

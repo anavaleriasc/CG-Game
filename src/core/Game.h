@@ -302,6 +302,8 @@ private:
     char worldEventBannerText_[64];
     float nextWorldEventDistance_;
     int worldEventCycleCount_;
+    float shieldObstacleClearTimer_;
+    float shieldSmokeTimer_;
 };
 
 } // namespace paw
