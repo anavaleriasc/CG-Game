@@ -248,6 +248,33 @@ void runVisualReviewCaptureSequence() {
     gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Lia);
     renderAndSave("select_lia");
 
+    // 9. Quebra do escudo em obstaculo de Game Over: fumaca na tela + pista limpa por 5s
+    gApp->game.selectDogBreed(paw::DogBreed::Poodle);
+    gApp->game.selectOwnerAvatar(paw::OwnerAvatar::Clara);
+    gApp->game.startGameWithSeed(paw::GameMode::Escape, kReviewSeed);
+    for (int i = 0; i < 60; ++i) {
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    gApp->game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::ProtectiveCollar);
+    gApp->game.mutableWorldForTest().addManualObstacle(
+        paw::World::createCanonicalObstacle(
+            99001u,
+            paw::ObstacleType::HighBlocking,
+            paw::ObstacleVisualStyle::HighBarrier,
+            gApp->game.player().currentLane(),
+            gApp->game.player().position().z - 1.2f,
+            paw::GameMode::Escape
+        )
+    );
+    for (int i = 0; i < 12; ++i) {
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    renderAndSave("shield_smoke");
+    for (int i = 0; i < 75; ++i) {
+        gApp->game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    renderAndSave("shield_clear_road");
+
     requestCleanExit();
 }
 

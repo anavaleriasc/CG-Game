@@ -368,6 +368,8 @@ AssetManager::AssetManager()
       envTextures_(),
       characterTextures_(),
       expansionProps_(static_cast<std::size_t>(ExpansionPropMesh::Count)),
+      biscuitModel_(),
+      biscuitModelLoaded_(false),
       paletteTextureId_(0u),
       usingFallbackTexture_(false),
       totalCompiledTriangles_(0),
@@ -551,6 +553,7 @@ bool AssetManager::init() {
     loadAllDogModels();
     loadAllOwnerModels();
     loadExpansionPropModels();
+    loadBiscuitModel();
 
     return hasHouseModels() || hasTreeModels() || hasCarModels() || hasVanModels() || hasTruckModels() || (sceneryPropCount() > 0) || hasAnyDogModel() || hasAnyOwnerModel();
 }
@@ -1281,6 +1284,7 @@ void AssetManager::shutdown() {
     clearSceneryProps();
     clearAllOwnerAssets();
     clearAllDogAssets();
+    clearBiscuitModel();
     clearEnvironmentTextures();
     for (std::size_t i = 0; i < expansionProps_.size(); ++i) {
         if (expansionProps_[i].displayList != 0u) {
@@ -1684,6 +1688,116 @@ bool AssetManager::drawExpansionProp(ExpansionPropMesh id, float targetHeight) c
         glCallList(asset->displayList);
     glPopMatrix();
     return true;
+}
+
+void AssetManager::clearBiscuitModel() {
+    for (std::size_t i = 0; i < biscuitModel_.subMeshes.size(); ++i) {
+        if (biscuitModel_.subMeshes[i].displayList != 0u) {
+            glDeleteLists(biscuitModel_.subMeshes[i].displayList, 1);
+            biscuitModel_.subMeshes[i].displayList = 0u;
+        }
+    }
+    biscuitModel_.subMeshes.clear();
+    biscuitModel_.triangleCount = 0;
+    biscuitModelLoaded_ = false;
+}
+
+void AssetManager::loadBiscuitModel() {
+    clearBiscuitModel();
+
+    const std::string resolvedObj = resolveRelativeAssetPath("assets/models/items/biscuit.obj");
+    ObjMesh mesh;
+    std::vector<ObjMaterialGroup> groups;
+    std::vector<MtlMaterial> materials;
+    std::string objErr;
+    if (!loadObjMeshWithMaterials(resolvedObj, mesh, groups, materials, &objErr) || mesh.empty()) {
+        std::fprintf(
+            stderr,
+            "[AssetManager] Aviso: falha ao carregar biscoito 3D (%s). Usando Display List procedural.\n",
+            objErr.c_str()
+        );
+        return;
+    }
+
+    if (groups.empty()) {
+        ObjMaterialGroup fallbackGrp;
+        fallbackGrp.materialName = "Mat_Biscuit";
+        fallbackGrp.startVertex = 0u;
+        fallbackGrp.vertexCount = mesh.vertexCount();
+        groups.push_back(fallbackGrp);
+    }
+
+    biscuitModel_.id = "biscuit";
+    biscuitModel_.subMeshes.reserve(groups.size());
+    int totalTris = 0;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const ObjMaterialGroup& grp = groups[g];
+        const GLuint listId = compileMeshRangeToDisplayList(mesh, grp.startVertex, grp.vertexCount);
+        if (listId == 0u) {
+            clearBiscuitModel();
+            return;
+        }
+
+        CharacterMaterialSubMesh sub;
+        sub.displayList = listId;
+        sub.triangleCount = static_cast<int>(grp.vertexCount / 3u);
+        sub.isFur = false;
+        sub.isCollar = false;
+
+        const MtlMaterial* mtl = findMtlByName(materials, grp.materialName);
+        if (mtl != nullptr && !mtl->mapKd.empty()) {
+            const std::string bmpFile = replaceExtensionWithBmp(extractFileBaseName(mtl->mapKd));
+            sub.textureId = loadOrGetCharacterTexture("assets/models/items/textures/" + bmpFile);
+        }
+
+        if (sub.textureId != 0u) {
+            sub.diffuseColor = Vec3(1.0f, 1.0f, 1.0f);
+            sub.specularColor = Vec3(0.14f, 0.12f, 0.08f);
+            sub.shininess = 18.0f;
+        } else if (mtl != nullptr && mtl->hasDiffuse) {
+            sub.diffuseColor = linearToSrgbColor(mtl->diffuse);
+            sub.specularColor = Vec3(0.12f, 0.10f, 0.08f);
+            sub.shininess = 14.0f;
+        } else {
+            sub.diffuseColor = Vec3(0.96f, 0.78f, 0.30f);
+            sub.specularColor = Vec3(0.12f, 0.10f, 0.08f);
+            sub.shininess = 14.0f;
+        }
+
+        totalTris += sub.triangleCount;
+        biscuitModel_.subMeshes.push_back(sub);
+    }
+
+    biscuitModel_.triangleCount = totalTris;
+    biscuitModelLoaded_ = true;
+    totalCompiledTriangles_ += totalTris;
+}
+
+void AssetManager::drawBiscuitModel() const {
+    if (!biscuitModelLoaded_) {
+        return;
+    }
+    for (std::size_t i = 0; i < biscuitModel_.subMeshes.size(); ++i) {
+        const CharacterMaterialSubMesh& sub = biscuitModel_.subMeshes[i];
+        if (sub.displayList == 0u) {
+            continue;
+        }
+        const GLfloat spec[4] = {sub.specularColor.x, sub.specularColor.y, sub.specularColor.z, 1.0f};
+        glMaterialfv(GL_FRONT, GL_SPECULAR, spec);
+        glMaterialf(GL_FRONT, GL_SHININESS, sub.shininess);
+        if (sub.textureId != 0u) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, sub.textureId);
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, 0u);
+            glDisable(GL_TEXTURE_2D);
+        }
+        glColor3f(sub.diffuseColor.x, sub.diffuseColor.y, sub.diffuseColor.z);
+        glCallList(sub.displayList);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0u);
+    glDisable(GL_TEXTURE_2D);
 }
 
 } // namespace paw

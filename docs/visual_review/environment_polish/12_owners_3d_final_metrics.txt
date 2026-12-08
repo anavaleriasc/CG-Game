@@ -1,0 +1,9 @@
+tag=12_owners_3d_final
+avg_fps=73.1329
+avg_frame_ms=13.6737
+p95_frame_ms=19.049
+rendered_objects=295
+culled_objects=77
+loaded_textures=44
+loaded_models=101
+active_particles=4

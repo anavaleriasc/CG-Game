@@ -1,0 +1,555 @@
+{
+  "character": "beagle",
+  "display_name": "Mel (Beagle)",
+  "game": "Pega Toto",
+  "blender_version": "3.6.23",
+  "source_blend": "assets/source/beagle/beagle.blend",
+  "complete_mesh": "assets/models/characters/beagle/beagle_complete.obj",
+  "complete_material": "assets/models/characters/beagle/beagle_complete.mtl",
+  "coordinate_convention": {
+    "game_opengl": {
+      "right": "+X",
+      "up": "+Y",
+      "forward": "-Z"
+    },
+    "blender_source": {
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z"
+    },
+    "export_operator": "bpy.ops.wm.obj_export(forward_axis='NEGATIVE_Z', up_axis='Y')",
+    "conversion_applied_once": true
+  },
+  "scale": 1.0,
+  "dimensions_meters_opengl": {
+    "width_x": 0.3414,
+    "height_y": 0.65,
+    "length_z": 0.6934,
+    "min_y": -0.0,
+    "max_y": 0.65,
+    "target_game_standing_height": 0.65,
+    "aabb_reference": {
+      "half_width": 0.3,
+      "normal_height": 0.65,
+      "duck_height": 0.32,
+      "half_length": 0.58
+    }
+  },
+  "totals": {
+    "objects": 12,
+    "vertices": 5298,
+    "triangles": 10496
+  },
+  "textures": [
+    "assets/models/characters/beagle/textures/coat_diffuse.png",
+    "assets/models/characters/beagle/textures/collar_diffuse.png"
+  ],
+  "materials": [
+    "Mat_Coat",
+    "Mat_Collar",
+    "Mat_Eye_White",
+    "Mat_Eyes",
+    "Mat_Mouth",
+    "Mat_Nose",
+    "Mat_Tag_Gold"
+  ],
+  "hierarchy_root": "body",
+  "parts": {
+    "body": {
+      "id": "body",
+      "parent": null,
+      "mesh_path": "assets/models/characters/beagle/parts/body.obj",
+      "material_path": "assets/models/characters/beagle/parts/body.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 1027,
+      "triangles": 2050,
+      "pivot_world_opengl": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "neck": {
+      "id": "neck",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/beagle/parts/neck.obj",
+      "material_path": "assets/models/characters/beagle/parts/neck.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 162,
+      "triangles": 320,
+      "pivot_world_opengl": [
+        0.0,
+        0.354936,
+        -0.139419
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.354936,
+        -0.139419
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.139419,
+        0.354936
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.139419,
+        0.354936
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "head": {
+      "id": "head",
+      "parent": "neck",
+      "mesh_path": "assets/models/characters/beagle/parts/head.obj",
+      "material_path": "assets/models/characters/beagle/parts/head.mtl",
+      "materials": [
+        "Mat_Coat",
+        "Mat_Eye_White",
+        "Mat_Eyes",
+        "Mat_Mouth",
+        "Mat_Nose"
+      ],
+      "vertices": 1471,
+      "triangles": 2882,
+      "pivot_world_opengl": [
+        0.0,
+        0.43732,
+        -0.156319
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.082384,
+        -0.016899
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.156319,
+        0.43732
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.016899,
+        0.082384
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ear_left": {
+      "id": "ear_left",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/beagle/parts/ear_left.obj",
+      "material_path": "assets/models/characters/beagle/parts/ear_left.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 352,
+      "triangles": 700,
+      "pivot_world_opengl": [
+        -0.107733,
+        0.545053,
+        -0.160544
+      ],
+      "pivot_local_opengl": [
+        -0.107733,
+        0.107733,
+        -0.004225
+      ],
+      "pivot_world_blender": [
+        -0.107733,
+        0.160544,
+        0.545053
+      ],
+      "pivot_local_blender": [
+        -0.107733,
+        0.004225,
+        0.107733
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ear_right": {
+      "id": "ear_right",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/beagle/parts/ear_right.obj",
+      "material_path": "assets/models/characters/beagle/parts/ear_right.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 352,
+      "triangles": 700,
+      "pivot_world_opengl": [
+        0.107733,
+        0.545053,
+        -0.160544
+      ],
+      "pivot_local_opengl": [
+        0.107733,
+        0.107733,
+        -0.004225
+      ],
+      "pivot_world_blender": [
+        0.107733,
+        0.160544,
+        0.545053
+      ],
+      "pivot_local_blender": [
+        0.107733,
+        0.004225,
+        0.107733
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "front_leg_left": {
+      "id": "front_leg_left",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/beagle/parts/front_leg_left.obj",
+      "material_path": "assets/models/characters/beagle/parts/front_leg_left.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 332,
+      "triangles": 660,
+      "pivot_world_opengl": [
+        -0.067597,
+        0.24509,
+        -0.121464
+      ],
+      "pivot_local_opengl": [
+        -0.067597,
+        0.24509,
+        -0.121464
+      ],
+      "pivot_world_blender": [
+        -0.067597,
+        0.121464,
+        0.24509
+      ],
+      "pivot_local_blender": [
+        -0.067597,
+        0.121464,
+        0.24509
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "front_leg_right": {
+      "id": "front_leg_right",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/beagle/parts/front_leg_right.obj",
+      "material_path": "assets/models/characters/beagle/parts/front_leg_right.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 332,
+      "triangles": 660,
+      "pivot_world_opengl": [
+        0.067597,
+        0.24509,
+        -0.121464
+      ],
+      "pivot_local_opengl": [
+        0.067597,
+        0.24509,
+        -0.121464
+      ],
+      "pivot_world_blender": [
+        0.067597,
+        0.121464,
+        0.24509
+      ],
+      "pivot_local_blender": [
+        0.067597,
+        0.121464,
+        0.24509
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "rear_leg_left": {
+      "id": "rear_leg_left",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/beagle/parts/rear_leg_left.obj",
+      "material_path": "assets/models/characters/beagle/parts/rear_leg_left.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 342,
+      "triangles": 680,
+      "pivot_world_opengl": [
+        -0.071822,
+        0.249315,
+        0.160544
+      ],
+      "pivot_local_opengl": [
+        -0.071822,
+        0.249315,
+        0.160544
+      ],
+      "pivot_world_blender": [
+        -0.071822,
+        -0.160544,
+        0.249315
+      ],
+      "pivot_local_blender": [
+        -0.071822,
+        -0.160544,
+        0.249315
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "rear_leg_right": {
+      "id": "rear_leg_right",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/beagle/parts/rear_leg_right.obj",
+      "material_path": "assets/models/characters/beagle/parts/rear_leg_right.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 342,
+      "triangles": 680,
+      "pivot_world_opengl": [
+        0.071822,
+        0.249315,
+        0.160544
+      ],
+      "pivot_local_opengl": [
+        0.071822,
+        0.249315,
+        0.160544
+      ],
+      "pivot_world_blender": [
+        0.071822,
+        -0.160544,
+        0.249315
+      ],
+      "pivot_local_blender": [
+        0.071822,
+        -0.160544,
+        0.249315
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "tail": {
+      "id": "tail",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/beagle/parts/tail.obj",
+      "material_path": "assets/models/characters/beagle/parts/tail.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 262,
+      "triangles": 520,
+      "pivot_world_opengl": [
+        0.0,
+        0.323249,
+        0.227085
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.323249,
+        0.227085
+      ],
+      "pivot_world_blender": [
+        0.0,
+        -0.227085,
+        0.323249
+      ],
+      "pivot_local_blender": [
+        0.0,
+        -0.227085,
+        0.323249
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "collar": {
+      "id": "collar",
+      "parent": "neck",
+      "mesh_path": "assets/models/characters/beagle/parts/collar.obj",
+      "material_path": "assets/models/characters/beagle/parts/collar.mtl",
+      "materials": [
+        "Mat_Collar"
+      ],
+      "vertices": 192,
+      "triangles": 384,
+      "pivot_world_opengl": [
+        0.0,
+        0.392959,
+        -0.145757
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.038023,
+        -0.006337
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.145757,
+        0.392959
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.006337,
+        0.038023
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "collar_tag": {
+      "id": "collar_tag",
+      "parent": "collar",
+      "mesh_path": "assets/models/characters/beagle/parts/collar_tag.obj",
+      "material_path": "assets/models/characters/beagle/parts/collar_tag.mtl",
+      "materials": [
+        "Mat_Tag_Gold"
+      ],
+      "vertices": 132,
+      "triangles": 260,
+      "pivot_world_opengl": [
+        0.0,
+        0.357563,
+        -0.227085
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        -0.035396,
+        -0.081328
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.227085,
+        0.357563
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.081328,
+        -0.035396
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  }
+}

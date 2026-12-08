@@ -1,0 +1,411 @@
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <string>
+
+#include "TestFramework.h"
+#include "assets/ImageLoader.h"
+#include "assets/ObjLoader.h"
+#include "math/MathTypes.h"
+
+namespace {
+
+using namespace paw;
+
+PAW_TEST(Assets_LoadHouseObjPackAll20MeshesCenteredAndValid) {
+    ObjPack pack;
+    std::string err;
+    PAW_EXPECT_TRUE(loadObjPack("assets/models/LowPoly_House_20_Pack_obj.obj", pack, true, &err));
+    PAW_EXPECT_EQ(static_cast<int>(pack.meshes.size()), 20);
+
+    std::size_t totalTriangles = 0u;
+    for (std::size_t i = 0; i < pack.meshes.size(); ++i) {
+        const ObjMesh& mesh = pack.meshes[i];
+        PAW_EXPECT_FALSE(mesh.empty());
+        PAW_EXPECT_TRUE(mesh.triangleCount() >= 500u);
+        PAW_EXPECT_EQ(mesh.positions.size(), mesh.normals.size());
+        PAW_EXPECT_EQ(mesh.vertexCount() * 2u, mesh.texCoords.size());
+
+        // Base alinhada exatamente em Y = 0 e centralizada em X/Z
+        PAW_EXPECT_NEAR(mesh.boundsMin.y, 0.0f, 1e-4f);
+        PAW_EXPECT_NEAR(0.5f * (mesh.boundsMin.x + mesh.boundsMax.x), 0.0f, 1e-3f);
+        PAW_EXPECT_NEAR(0.5f * (mesh.boundsMin.z + mesh.boundsMax.z), 0.0f, 1e-3f);
+
+        const Vec3 sz = mesh.size();
+        PAW_EXPECT_TRUE(sz.x > 8.0f && sz.x < 30.0f);
+        PAW_EXPECT_TRUE(sz.y > 5.0f && sz.y < 15.0f);
+        PAW_EXPECT_TRUE(sz.z > 6.0f && sz.z < 20.0f);
+
+        // Todos os dados finitos
+        for (std::size_t k = 0; k < mesh.positions.size(); k += 97u) {
+            PAW_EXPECT_TRUE(isFiniteFloat(mesh.positions[k]));
+            PAW_EXPECT_TRUE(isFiniteFloat(mesh.normals[k]));
+        }
+        totalTriangles += mesh.triangleCount();
+    }
+    PAW_EXPECT_TRUE(totalTriangles > 100000u);
+}
+
+PAW_TEST(Assets_ConcavePolygonEarClippingPreservesExactArea) {
+    // Poligono concavo em forma de 'L' (6 vertices) com area exata = 2*2 - 1*1 = 3.0
+    const std::string tmpPath = "build/test_concave_l.obj";
+    {
+        std::ofstream out(tmpPath.c_str(), std::ios::out);
+        PAW_EXPECT_TRUE(out.is_open());
+        out << "o concave_L\n"
+            << "v 0 0 0\n"
+            << "v 2 0 0\n"
+            << "v 2 1 0\n"
+            << "v 1 1 0\n"
+            << "v 1 2 0\n"
+            << "v 0 2 0\n"
+            << "vn 0 0 1\n"
+            << "vt 0.1 0.1\n"
+            << "f 1/1/1 2/1/1 3/1/1 4/1/1 5/1/1 6/1/1\n";
+    }
+
+    ObjPack pack;
+    std::string err;
+    PAW_EXPECT_TRUE(loadObjPack(tmpPath, pack, false, &err));
+    PAW_EXPECT_EQ(static_cast<int>(pack.meshes.size()), 1);
+    const ObjMesh& mesh = pack.meshes[0];
+    // 6 vertices -> exatamente 4 triangulos
+    PAW_EXPECT_EQ(static_cast<int>(mesh.triangleCount()), 4);
+
+    // Soma das areas absolutas dos triangulos deve ser exatamente 3.0 (um leque ingenuo daria area incorreta/sobreposta)
+    float totalArea = 0.0f;
+    for (std::size_t t = 0; t < mesh.triangleCount(); ++t) {
+        const std::size_t b = t * 9u;
+        const Vec3 p0(mesh.positions[b + 0u], mesh.positions[b + 1u], mesh.positions[b + 2u]);
+        const Vec3 p1(mesh.positions[b + 3u], mesh.positions[b + 4u], mesh.positions[b + 5u]);
+        const Vec3 p2(mesh.positions[b + 6u], mesh.positions[b + 7u], mesh.positions[b + 8u]);
+        const Vec3 c = cross(p1 - p0, p2 - p0);
+        PAW_EXPECT_TRUE(c.z > 0.0f); // Todos CCW positivos
+        totalArea += 0.5f * c.length();
+    }
+    PAW_EXPECT_NEAR(totalArea, 3.0f, 1e-4f);
+    std::remove(tmpPath.c_str());
+}
+
+PAW_TEST(Assets_LoadHouseTextureBmpAndFallbackSafety) {
+    ImageData img;
+    std::string err;
+    PAW_EXPECT_TRUE(loadBmp24("assets/textures/houses/color_512x512.bmp", img, &err));
+    PAW_EXPECT_TRUE(img.valid());
+    PAW_EXPECT_EQ(img.width, 512);
+    PAW_EXPECT_EQ(img.height, 512);
+
+    // Canto inferior esquerdo (y = 0, x = 10) da paleta deve ser branco (~255,255,255)
+    const std::size_t bottomLeftIdx = static_cast<std::size_t>(10) * 3u;
+    PAW_EXPECT_TRUE(img.rgb[bottomLeftIdx + 0u] > 240u);
+    PAW_EXPECT_TRUE(img.rgb[bottomLeftIdx + 1u] > 240u);
+    PAW_EXPECT_TRUE(img.rgb[bottomLeftIdx + 2u] > 240u);
+
+    // Fallback seguro para arquivos ausentes (OBJ e BMP) sem crash
+    ObjPack missingPack;
+    PAW_EXPECT_FALSE(loadObjPack("assets/models/arquivo_inexistente.obj", missingPack, true, &err));
+    PAW_EXPECT_TRUE(missingPack.empty());
+
+    ImageData missingImg;
+    PAW_EXPECT_FALSE(loadBmp24("assets/textures/arquivo_inexistente.bmp", missingImg, &err));
+    PAW_EXPECT_FALSE(missingImg.valid());
+
+    const ImageData fallback = createFallbackHousePalette();
+    PAW_EXPECT_TRUE(fallback.valid());
+    PAW_EXPECT_EQ(fallback.width, 64);
+    PAW_EXPECT_EQ(fallback.height, 64);
+}
+
+PAW_TEST(Assets_LoadTreeCollectionAndVehiclesWithClustering) {
+    // 1. Pack de arvores (200 modelos completos, centralizados na base Y=0 e UVs validos)
+    {
+        ObjPack treePack;
+        std::string err;
+        PAW_EXPECT_TRUE(loadObjPack("assets/models/LowPoly_Tree_Collection_01_obj.obj", treePack, true, &err));
+        PAW_EXPECT_EQ(static_cast<int>(treePack.meshes.size()), 200);
+
+        int balancedTrees = 0;
+        for (std::size_t i = 0; i < treePack.meshes.size(); ++i) {
+            const ObjMesh& mesh = treePack.meshes[i];
+            PAW_EXPECT_FALSE(mesh.empty());
+            PAW_EXPECT_NEAR(mesh.boundsMin.y, 0.0f, 1e-4f);
+            const Vec3 sz = mesh.size();
+            const float minW = (sz.x < sz.z) ? sz.x : sz.z;
+            const float maxW = (sz.x > sz.z) ? sz.x : sz.z;
+            if (hasValidNormalizedUVs(mesh, 0.25f) && minW >= 1.25f && maxW <= 6.50f &&
+                (maxW / minW) <= 1.65f && sz.y >= 3.00f && sz.y <= 8.80f &&
+                mesh.triangleCount() >= 80u && mesh.triangleCount() <= 1400u) {
+                ++balancedTrees;
+            }
+        }
+        PAW_EXPECT_TRUE(balancedTrees >= 40);
+    }
+
+    // 2. Pack de veiculos (agrupamento espacial de submalhas -> sedans, vans e caminhoes bau)
+    {
+        ObjPack carPack;
+        std::string err;
+        PAW_EXPECT_TRUE(loadObjPack("assets/models/LowPoly_Cars_01_obj.obj", carPack, false, &err));
+        PAW_EXPECT_TRUE(carPack.meshes.size() >= 100u);
+
+        mergeOverlappingObjMeshes(carPack, 0.35f, true);
+
+        int sedans = 0;
+        int vans = 0;
+        int boxTrucks = 0;
+        for (std::size_t i = 0; i < carPack.meshes.size(); ++i) {
+            const ObjMesh& mesh = carPack.meshes[i];
+            if (mesh.empty() || !hasValidNormalizedUVs(mesh, 0.25f)) {
+                continue;
+            }
+            PAW_EXPECT_NEAR(mesh.boundsMin.y, 0.0f, 1e-4f);
+            const Vec3 sz = mesh.size();
+            const bool orientedX = (sz.x > sz.z * 1.15f);
+            const float len = orientedX ? sz.x : sz.z;
+            const float wid = orientedX ? sz.z : sz.x;
+            if (len < 3.50f || wid < 1.20f) {
+                continue;
+            }
+            if (orientedX && len >= 10.5f && sz.y >= 4.20f) {
+                ++boxTrucks;
+            } else if (!orientedX && len >= 4.90f && len <= 6.20f && sz.y >= 1.85f && sz.y <= 2.40f) {
+                ++vans;
+            } else if (!orientedX && len >= 4.20f && len <= 5.20f && sz.y >= 1.20f && sz.y < 1.80f) {
+                ++sedans;
+            }
+        }
+
+        PAW_EXPECT_EQ(sedans, 10);
+        PAW_EXPECT_EQ(vans, 9);
+        PAW_EXPECT_EQ(boxTrucks, 2);
+    }
+}
+
+PAW_TEST(Assets_LoadArticulatedToyPoodlePartsMtlAndTextures) {
+    // 1. Biblioteca MTL completa do Toy Poodle (8 materiais + map_Kd)
+    std::vector<MtlMaterial> completeMtls;
+    std::string err;
+    PAW_EXPECT_TRUE(loadMtlLibrary("assets/models/characters/poodle/poodle_complete.mtl", completeMtls, &err));
+    PAW_EXPECT_EQ(static_cast<int>(completeMtls.size()), 8);
+
+    int mappedCount = 0;
+    for (std::size_t i = 0; i < completeMtls.size(); ++i) {
+        if (!completeMtls[i].mapKd.empty()) {
+            ++mappedCount;
+        }
+    }
+    PAW_EXPECT_EQ(mappedCount, 3);
+
+    // 2. Carregamento de todas as 12 partes articuladas preservando pivos locais + grupos usemtl
+    struct PartCheck {
+        const char* id;
+        int minGroups;
+        Vec3 worldPivotGl;
+    };
+    const PartCheck kParts[12] = {
+        {"body",            1, Vec3( 0.000000f, 0.000000f,  0.000000f)},
+        {"neck",            1, Vec3( 0.000000f, 0.330945f, -0.119631f)},
+        {"head",            4, Vec3( 0.000000f, 0.406711f, -0.137575f)},
+        {"ear_left",        2, Vec3(-0.103680f, 0.500422f, -0.143557f)},
+        {"ear_right",       2, Vec3( 0.103680f, 0.500422f, -0.143557f)},
+        {"front_leg_left",  1, Vec3(-0.063803f, 0.225271f, -0.105674f)},
+        {"front_leg_right", 1, Vec3( 0.063803f, 0.225271f, -0.105674f)},
+        {"rear_leg_left",   1, Vec3(-0.067791f, 0.229259f,  0.144554f)},
+        {"rear_leg_right",  1, Vec3( 0.067791f, 0.229259f,  0.144554f)},
+        {"tail",            1, Vec3( 0.000000f, 0.307019f,  0.209354f)},
+        {"collar",          1, Vec3( 0.000000f, 0.368828f, -0.131594f)},
+        {"collar_tag",      1, Vec3( 0.000000f, 0.335930f, -0.204369f)}
+    };
+
+    std::size_t totalTris = 0u;
+    float minY = 1e9f;
+    float maxY = -1e9f;
+    for (int i = 0; i < 12; ++i) {
+        const std::string path = std::string("assets/models/characters/poodle/parts/") + kParts[i].id + ".obj";
+        ObjMesh mesh;
+        std::vector<ObjMaterialGroup> groups;
+        std::vector<MtlMaterial> mtls;
+        PAW_EXPECT_TRUE(loadObjMeshWithMaterials(path, mesh, groups, mtls, &err));
+        PAW_EXPECT_FALSE(mesh.empty());
+        PAW_EXPECT_TRUE(hasValidNormalizedUVs(mesh, 0.10f));
+        PAW_EXPECT_TRUE(static_cast<int>(groups.size()) >= kParts[i].minGroups);
+        PAW_EXPECT_FALSE(mtls.empty());
+
+        std::size_t groupedVerts = 0u;
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            groupedVerts += groups[g].vertexCount;
+        }
+        PAW_EXPECT_EQ(groupedVerts, mesh.vertexCount());
+
+        totalTris += mesh.triangleCount();
+        const float partMinY = mesh.boundsMin.y + kParts[i].worldPivotGl.y;
+        const float partMaxY = mesh.boundsMax.y + kParts[i].worldPivotGl.y;
+        if (partMinY < minY) minY = partMinY;
+        if (partMaxY > maxY) maxY = partMaxY;
+    }
+
+    PAW_EXPECT_TRUE(totalTris >= 5000u && totalTris <= 15000u);
+    PAW_EXPECT_NEAR(minY, 0.0f, 1e-3f);
+    PAW_EXPECT_NEAR(maxY, 0.65f, 1e-3f);
+
+    // 3. Texturas difusas BMP 512x512 para OpenGL 1.1
+    const char* kTextures[3] = {
+        "assets/models/characters/poodle/textures/fur_primary_diffuse.bmp",
+        "assets/models/characters/poodle/textures/fur_secondary_diffuse.bmp",
+        "assets/models/characters/poodle/textures/collar_diffuse.bmp"
+    };
+    for (int t = 0; t < 3; ++t) {
+        ImageData img;
+        PAW_EXPECT_TRUE(loadBmp24(kTextures[t], img, &err));
+        PAW_EXPECT_TRUE(img.valid());
+        PAW_EXPECT_EQ(img.width, 512);
+        PAW_EXPECT_EQ(img.height, 512);
+    }
+
+    // 4. Fallback seguro para OBJ/MTL inexistente
+    ObjMesh missingMesh;
+    std::vector<ObjMaterialGroup> missingGroups;
+    std::vector<MtlMaterial> missingMtls;
+    PAW_EXPECT_FALSE(loadObjMeshWithMaterials("assets/models/characters/poodle/parts/inexistente.obj", missingMesh, missingGroups, missingMtls, &err));
+    PAW_EXPECT_FALSE(loadMtlLibrary("assets/models/characters/poodle/inexistente.mtl", missingMtls, &err));
+}
+
+PAW_TEST(Assets_LoadArticulatedCorgiHuskyAndBeaglePartsMtlAndCoatAtlases) {
+    struct PartWorldPivot {
+        const char* id;
+        int minGroups;
+        Vec3 worldPivotGl;
+    };
+    struct BreedAssetCheck {
+        const char* slug;
+        int expectedMtlCount;
+        int expectedMappedMtls;
+        PartWorldPivot parts[12];
+    };
+
+    const BreedAssetCheck kBreeds[3] = {
+        {
+            "corgi",
+            7,
+            2,
+            {
+                {"body",            1, Vec3( 0.000000f, 0.000000f,  0.000000f)},
+                {"neck",            1, Vec3( 0.000000f, 0.299678f, -0.162386f)},
+                {"head",            5, Vec3( 0.000000f, 0.385585f, -0.180196f)},
+                {"ear_left",        1, Vec3(-0.079622f, 0.500827f, -0.183339f)},
+                {"ear_right",       1, Vec3( 0.079622f, 0.500827f, -0.183339f)},
+                {"front_leg_left",  1, Vec3(-0.071240f, 0.186531f, -0.136195f)},
+                {"front_leg_right", 1, Vec3( 0.071240f, 0.186531f, -0.136195f)},
+                {"rear_leg_left",   1, Vec3(-0.075431f, 0.188626f,  0.204292f)},
+                {"rear_leg_right",  1, Vec3( 0.075431f, 0.188626f,  0.204292f)},
+                {"tail",            1, Vec3( 0.000000f, 0.274534f,  0.276580f)},
+                {"collar",          1, Vec3( 0.000000f, 0.341584f, -0.172863f)},
+                {"collar_tag",      1, Vec3( 0.000000f, 0.305193f, -0.257722f)}
+            }
+        },
+        {
+            "husky",
+            8,
+            2,
+            {
+                {"body",            1, Vec3( 0.000000f, 0.000000f,  0.000000f)},
+                {"neck",            1, Vec3( 0.000000f, 0.341636f, -0.132459f)},
+                {"head",            6, Vec3( 0.000000f, 0.416206f, -0.149139f)},
+                {"ear_left",        1, Vec3(-0.060833f, 0.531985f, -0.149139f)},
+                {"ear_right",       1, Vec3( 0.060833f, 0.531985f, -0.149139f)},
+                {"front_leg_left",  1, Vec3(-0.062795f, 0.235669f, -0.115779f)},
+                {"front_leg_right", 1, Vec3( 0.062795f, 0.235669f, -0.115779f)},
+                {"rear_leg_left",   1, Vec3(-0.066720f, 0.239594f,  0.152083f)},
+                {"rear_leg_right",  1, Vec3( 0.066720f, 0.239594f,  0.152083f)},
+                {"tail",            1, Vec3( 0.000000f, 0.310239f,  0.213897f)},
+                {"collar",          1, Vec3( 0.000000f, 0.380883f, -0.141290f)},
+                {"collar_tag",      1, Vec3( 0.000000f, 0.347402f, -0.218803f)}
+            }
+        },
+        {
+            "beagle",
+            7,
+            2,
+            {
+                {"body",            1, Vec3( 0.000000f, 0.000000f,  0.000000f)},
+                {"neck",            1, Vec3( 0.000000f, 0.354936f, -0.139419f)},
+                {"head",            5, Vec3( 0.000000f, 0.437320f, -0.156319f)},
+                {"ear_left",        1, Vec3(-0.107733f, 0.545053f, -0.160544f)},
+                {"ear_right",       1, Vec3( 0.107733f, 0.545053f, -0.160544f)},
+                {"front_leg_left",  1, Vec3(-0.067597f, 0.245090f, -0.121464f)},
+                {"front_leg_right", 1, Vec3( 0.067597f, 0.245090f, -0.121464f)},
+                {"rear_leg_left",   1, Vec3(-0.071822f, 0.249315f,  0.160544f)},
+                {"rear_leg_right",  1, Vec3( 0.071822f, 0.249315f,  0.160544f)},
+                {"tail",            1, Vec3( 0.000000f, 0.323249f,  0.227085f)},
+                {"collar",          1, Vec3( 0.000000f, 0.392959f, -0.145757f)},
+                {"collar_tag",      1, Vec3( 0.000000f, 0.357563f, -0.227085f)}
+            }
+        }
+    };
+
+    for (int b = 0; b < 3; ++b) {
+        const BreedAssetCheck& breed = kBreeds[b];
+        const std::string baseDir = std::string("assets/models/characters/") + breed.slug + "/";
+        std::string err;
+
+        // 1. Biblioteca MTL completa (materiais + map_Kd para atlas de pelagem e coleira)
+        std::vector<MtlMaterial> completeMtls;
+        PAW_EXPECT_TRUE(loadMtlLibrary(baseDir + breed.slug + "_complete.mtl", completeMtls, &err));
+        PAW_EXPECT_EQ(static_cast<int>(completeMtls.size()), breed.expectedMtlCount);
+
+        int mappedCount = 0;
+        for (std::size_t i = 0; i < completeMtls.size(); ++i) {
+            if (!completeMtls[i].mapKd.empty()) {
+                ++mappedCount;
+            }
+        }
+        PAW_EXPECT_EQ(mappedCount, breed.expectedMappedMtls);
+
+        // 2. Todas as 12 partes articuladas com pivos locais, UVs e altura canonica 0.6500 m
+        std::size_t totalTris = 0u;
+        float minY = 1e9f;
+        float maxY = -1e9f;
+        for (int i = 0; i < 12; ++i) {
+            const std::string path = baseDir + "parts/" + breed.parts[i].id + ".obj";
+            ObjMesh mesh;
+            std::vector<ObjMaterialGroup> groups;
+            std::vector<MtlMaterial> mtls;
+            PAW_EXPECT_TRUE(loadObjMeshWithMaterials(path, mesh, groups, mtls, &err));
+            PAW_EXPECT_FALSE(mesh.empty());
+            PAW_EXPECT_TRUE(hasValidNormalizedUVs(mesh, 0.10f));
+            PAW_EXPECT_TRUE(static_cast<int>(groups.size()) >= breed.parts[i].minGroups);
+            PAW_EXPECT_FALSE(mtls.empty());
+
+            std::size_t groupedVerts = 0u;
+            for (std::size_t g = 0; g < groups.size(); ++g) {
+                groupedVerts += groups[g].vertexCount;
+            }
+            PAW_EXPECT_EQ(groupedVerts, mesh.vertexCount());
+
+            totalTris += mesh.triangleCount();
+            const float partMinY = mesh.boundsMin.y + breed.parts[i].worldPivotGl.y;
+            const float partMaxY = mesh.boundsMax.y + breed.parts[i].worldPivotGl.y;
+            if (partMinY < minY) minY = partMinY;
+            if (partMaxY > maxY) maxY = partMaxY;
+        }
+
+        PAW_EXPECT_TRUE(totalTris >= 5000u && totalTris <= 15000u);
+        PAW_EXPECT_NEAR(minY, 0.0f, 1e-3f);
+        PAW_EXPECT_NEAR(maxY, 0.65f, 1e-3f);
+
+        // 3. Atlas UV 1024x1024 de pelagem + textura 512x512 da coleira em BMP para OpenGL 1.1
+        ImageData coatImg;
+        PAW_EXPECT_TRUE(loadBmp24(baseDir + "textures/coat_diffuse.bmp", coatImg, &err));
+        PAW_EXPECT_TRUE(coatImg.valid());
+        PAW_EXPECT_EQ(coatImg.width, 1024);
+        PAW_EXPECT_EQ(coatImg.height, 1024);
+
+        ImageData collarImg;
+        PAW_EXPECT_TRUE(loadBmp24(baseDir + "textures/collar_diffuse.bmp", collarImg, &err));
+        PAW_EXPECT_TRUE(collarImg.valid());
+        PAW_EXPECT_EQ(collarImg.width, 512);
+        PAW_EXPECT_EQ(collarImg.height, 512);
+    }
+}
+
+} // namespace

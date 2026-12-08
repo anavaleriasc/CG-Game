@@ -373,6 +373,10 @@ public:
 
     // Utilitario para testes de colisao/gameplay inserirem entidades controladas
     void clearAllGameplayEntities();
+    void clearAllObstaclesAndHazards();
+    void repopulateObstaclesSafelyAhead(float maxAllowedZBack, float difficultyFactor);
+    void setSuppressObstacles(bool suppress) { suppressObstacles_ = suppress; }
+    bool isSuppressingObstacles() const { return suppressObstacles_; }
     bool addManualObstacle(const Obstacle& obstacle);
     bool addManualBiscuit(const Biscuit& biscuit);
     bool addManualSurface(const WalkableSurface& surface);
@@ -624,6 +628,7 @@ private:
 
     bool verticalDebugCourseEnabled_;
     bool trampolineDebugCourseEnabled_;
+    bool suppressObstacles_;
     int debugCourseStage_;
     int segmentsUntilNextHighWall_;
     int segmentsUntilNextPowerUp_;
