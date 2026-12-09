@@ -91,11 +91,16 @@ public:
     void shutdown() const;
 
     static bool hasMenuBrandTitle(MenuScreen screen) {
-        return screen != MenuScreen::Main &&
-               screen != MenuScreen::Instructions;
+        (void)screen;
+        return false;
     }
 
     static bool usesMenuBackdropImage(MenuScreen screen) {
+        (void)screen;
+        return true;
+    }
+
+    static bool usesInitialMenuBackdropImage(MenuScreen screen) {
         return screen == MenuScreen::Main;
     }
 
@@ -107,8 +112,10 @@ public:
     static HudRect mainMenuButtonRect(const HudRect& card, int index) {
         const float cx = (card.x0 + card.x1) * 0.5f;
         if (index == 0) {
-            return HudRect(cx - 142.0f, card.y1 - 260.0f, cx + 142.0f,
-                           card.y1 - 200.0f);
+            const float cardHeight = card.y1 - card.y0;
+            const float buttonBottom = card.y0 + cardHeight * 0.70f;
+            return HudRect(cx - 142.0f, buttonBottom, cx + 142.0f,
+                           buttonBottom + 52.0f);
         }
         if (index == 6) {
             return HudRect(cx - 78.0f, card.y0 + 24.0f, cx + 78.0f,
@@ -120,17 +127,6 @@ public:
         const float startX = cx - totalW * 0.5f;
         const float bx0 = startX + static_cast<float>(index - 1) * (btnW + gap);
         return HudRect(bx0, card.y0 + 82.0f, bx0 + btnW, card.y0 + 130.0f);
-    }
-
-    static HudRect mainMenuStatsRect(const HudRect& card, bool achievementLine) {
-        const HudRect playButton = mainMenuButtonRect(card, 0);
-        const float y0 = playButton.y1 + (achievementLine ? 8.0f : 42.0f);
-        return HudRect(card.x0 + 60.0f, y0, card.x1 - 60.0f, y0 + 28.0f);
-    }
-
-    static HudRect achievementCounterRect(const HudRect& card) {
-        return HudRect(card.x0 + 40.0f, card.y1 - 86.0f,
-                       card.x1 - 40.0f, card.y1 - 56.0f);
     }
 
     static float skillBodyFontPixelHeight() { return 20.0f; }

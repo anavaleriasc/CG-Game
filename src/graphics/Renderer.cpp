@@ -1,6 +1,7 @@
 #include "graphics/Renderer.h"
 
 #include "graphics/DogVisualTuning.h"
+#include "graphics/RenderTuning.h"
 
 #include <cmath>
 
@@ -2758,15 +2759,30 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
         glTranslatef(biscuit.position.x, biscuit.position.y + bobY, biscuit.position.z);
         glRotatef(rotY, 0.0f, 1.0f, 0.0f);
         glRotatef(10.0f * std::sin(animTime * 2.6f + phase), 0.0f, 0.0f, 1.0f);
-        glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
 
         if (assets_.hasBiscuitModel()) {
-            assets_.drawBiscuitModel();
+            glPushMatrix();
+                glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
+                assets_.drawBiscuitModel();
+            glPopMatrix();
         } else if (biscuitList_ != 0u) {
+            // A lista procedural ja esta no plano vertical XY; nao aplicar a rotacao do OBJ.
             glCallList(biscuitList_);
         } else {
             glColor3f(0.98f, 0.79f, 0.28f);
-            drawBox(0.15f, 0.075f, 0.05f);
+            drawBox(0.16f, 0.035f, 0.025f);
+            for (int end = -1; end <= 1; end += 2) {
+                for (int side = -1; side <= 1; side += 2) {
+                    glPushMatrix();
+                        glTranslatef(
+                            static_cast<float>(end) * 0.15f,
+                            static_cast<float>(side) * 0.055f,
+                            0.0f
+                        );
+                        glutSolidSphere(0.06, 8, 6);
+                    glPopMatrix();
+                }
+            }
         }
     glPopMatrix();
     // Brilho dourado leve quando atraido pelo Superfaro
@@ -5417,7 +5433,11 @@ void Renderer::drawIntroStimulus(const IntroStimulusRenderState& stimulus) const
     glPushMatrix();
         glTranslatef(pos.x, pos.y, pos.z);
         glRotatef(stimulus.yawDegrees, 0.0f, 1.0f, 0.0f);
-        glScalef(0.30f, 0.30f, 0.30f);
+        glScalef(
+            kIntroButterflyVisualScale,
+            kIntroButterflyVisualScale,
+            kIntroButterflyVisualScale
+        );
 
         // Corpo esguio da borboleta + antenas visiveis
         glColor3f(0.16f, 0.12f, 0.22f);

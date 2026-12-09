@@ -23,8 +23,9 @@ Todo o código-fonte original desenvolvido para **Pega Totó!** é de autoria da
 | Biblioteca / arquivo | Licença | Origem / Uso |
 | --- | --- | --- |
 | **stb_truetype.h v1.26** (`src/third_party/stb_truetype.h`) | Public Domain; alternativa MIT incluída no próprio header | Sean Barrett / RAD Game Tools; rasterização CPU dos glifos TrueType e geração do atlas |
+| **stb_image.h v2.34** (`src/third_party/stb_image.h`) | Public Domain; alternativa MIT incluída no próprio header | Sean Barrett / RAD Game Tools; decodificação JPEG CPU das imagens de fundo da interface |
 
-`stb_truetype.h` veio do pacote `libstb-dev` e mantém sua nota de licença original no próprio arquivo. Para a Fase 4, `stb_image.h` (Sean Barrett — Public Domain / MIT License) continua sendo a solução preferencial para carregamento de texturas e `TinyObjLoader` (MIT License) uma opção avaliada para modelos `.obj`.
+`stb_truetype.h` veio do pacote `libstb-dev`; ambos os headers mantêm suas notas de licença originais. `stb_image.h` foi obtido do repositório oficial `https://github.com/nothings/stb` e está configurado apenas para JPEG no carregador, sem dependência de link em Linux ou Windows. `TinyObjLoader` (MIT License) continua sendo uma opção avaliada para modelos `.obj`.
 
 ---
 
@@ -42,4 +43,6 @@ Regra obrigatória: todo asset externo adicionado ao diretório `assets/` deve p
 | `assets/models/Gameplay_Expansion_Props.obj` & `scripts/generate_gameplay_props_upbge.py` | Pack com 12 malhas 3D low-poly originais de power-ups, borboleta, objetos destrutíveis e obstáculos dinâmicos | Autoria própria da equipe do projeto (UFPI — 2026.2) gerada via UPBGE 0.30 (Blender 3.0+) | Mesma licença do código-fonte do projeto | Criado em Python (`bpy` / `bmesh`) e exportado em `.obj` triangulado para renderização em OpenGL 1.1 |
 | `assets/fonts/NotoSans-Regular.ttf` | Fonte TrueType Noto Sans Regular | Google | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) | Bundled sem modificações |
 | `assets/textures/title_screen.bmp` & `scripts/generate_title_screen.py` | Arte low-poly procedural da tela inicial | Autoria própria da equipe do projeto (UFPI — 2026.2) | Mesma licença do código-fonte do projeto | Gerada localmente com biblioteca padrão do Python, sem assets externos |
-| `assets/textures/main_menu_background.bmp` (origem: imagem JPEG fornecida pelo usuário) | Imagem de fundo da tela inicial (`2720×1530`) | Fornecida pelo usuário no workspace (`imagem_inicial.jpeg`) | Licença externa não informada; incluída por solicitação do usuário para este projeto | Convertida para BMP 24-bit para compatibilidade com `loadBmp24` e OpenGL 1.1 |
+| `imagem_inicial.jpeg` | Imagem de fundo da página inicial (`2720×1530`) | Fornecida pelo usuário na raiz do workspace | Licença externa não informada; incluída por solicitação do usuário para este projeto | Carregada em tempo de execução por `loadJpeg24` |
+| `imagem_de_fundo.jpeg` | Imagem de fundo das páginas secundárias (`2720×1530`) | Fornecida pelo usuário na raiz do workspace | Licença externa não informada; incluída por solicitação do usuário para este projeto | Carregada em tempo de execução por `loadJpeg24` |
+| `assets/textures/main_menu_background.bmp` | Arte histórica de fundo da página inicial (`2720×1530`) | Imagem JPEG anteriormente fornecida pelo usuário | Licença externa não informada; mantida como asset legado do projeto | Não é mais usada pelo HUD; permanece no repositório sem modificações |

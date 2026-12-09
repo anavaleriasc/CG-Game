@@ -1,8 +1,14 @@
 #include "assets/ImageLoader.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+
+#define STBI_ONLY_JPEG
+#define STBI_FAILURE_USERMSG
+#define STB_IMAGE_IMPLEMENTATION
+#include "third_party/stb_image.h"
 
 namespace paw {
 
@@ -111,6 +117,87 @@ bool loadBmp24(const std::string& path, ImageData& outImage, std::string* outErr
         }
     }
 
+    return true;
+}
+
+bool loadJpeg24(const std::string& path, ImageData& outImage, std::string* outError) {
+    outImage = ImageData();
+
+    std::ifstream file(path.c_str(), std::ios::binary);
+    if (!file.is_open()) {
+        if (outError != nullptr) {
+            *outError = "Nao foi possivel abrir textura JPEG: " + path;
+        }
+        return false;
+    }
+
+    std::uint8_t signature[2] = {0u, 0u};
+    file.read(reinterpret_cast<char*>(signature), 2);
+    if (!file || signature[0] != 0xFFu || signature[1] != 0xD8u) {
+        if (outError != nullptr) {
+            *outError = "Assinatura JPEG invalida em: " + path;
+        }
+        return false;
+    }
+
+    int width = 0;
+    int height = 0;
+    int sourceComponents = 0;
+    if (stbi_info(path.c_str(), &width, &height, &sourceComponents) == 0) {
+        if (outError != nullptr) {
+            const char* reason = stbi_failure_reason();
+            *outError = "JPEG invalido em " + path + ": " +
+                ((reason != nullptr) ? reason : "falha de decodificacao");
+        }
+        return false;
+    }
+    if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
+        if (outError != nullptr) {
+            *outError = "Dimensoes JPEG fora do limite suportado em: " + path;
+        }
+        return false;
+    }
+
+    int decodedWidth = 0;
+    int decodedHeight = 0;
+    int decodedComponents = 0;
+    stbi_uc* decoded = stbi_load(
+        path.c_str(), &decodedWidth, &decodedHeight, &decodedComponents, 3
+    );
+    if (decoded == nullptr || decodedWidth != width || decodedHeight != height) {
+        if (decoded != nullptr) {
+            stbi_image_free(decoded);
+        }
+        if (outError != nullptr) {
+            const char* reason = stbi_failure_reason();
+            *outError = "Falha ao decodificar JPEG " + path + ": " +
+                ((reason != nullptr) ? reason : "dimensoes inconsistentes");
+        }
+        return false;
+    }
+
+    const std::size_t rowBytes = static_cast<std::size_t>(width) * 3u;
+    outImage.width = width;
+    outImage.height = height;
+    outImage.rgb.resize(rowBytes * static_cast<std::size_t>(height));
+    for (int y = 0; y < height; ++y) {
+        const std::size_t sourceOffset = static_cast<std::size_t>(y) * rowBytes;
+        const std::size_t destinationOffset =
+            static_cast<std::size_t>(height - 1 - y) * rowBytes;
+        std::copy(
+            decoded + sourceOffset,
+            decoded + sourceOffset + rowBytes,
+            outImage.rgb.begin() + static_cast<std::ptrdiff_t>(destinationOffset)
+        );
+    }
+    stbi_image_free(decoded);
+    if (!outImage.valid()) {
+        outImage = ImageData();
+        if (outError != nullptr) {
+            *outError = "Buffer RGB JPEG inconsistente em: " + path;
+        }
+        return false;
+    }
     return true;
 }
 

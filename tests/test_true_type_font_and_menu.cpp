@@ -4,6 +4,7 @@
 #include "core/Game.h"
 #include "graphics/DogVisualTuning.h"
 #include "graphics/HUD.h"
+#include "graphics/RenderTuning.h"
 
 PAW_TEST(TrueTypeFont_LoadsBundledFontAndMeasuresUtf8Headlessly) {
     paw::TrueTypeFont font;
@@ -53,63 +54,56 @@ PAW_TEST(Game_MenuExitConfirmationAndSkillsPageFlow) {
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
 }
 
-PAW_TEST(HUD_MenuBrandTitleIsAbsentOnlyFromImageBackedMainScreen) {
-    PAW_EXPECT_FALSE(paw::HUD::hasMenuBrandTitle(paw::MenuScreen::Main));
-    PAW_EXPECT_TRUE(
-        paw::HUD::hasMenuBrandTitle(paw::MenuScreen::ModeSelect));
-    PAW_EXPECT_TRUE(
-        paw::HUD::hasMenuBrandTitle(paw::MenuScreen::CharacterSelect));
-    PAW_EXPECT_FALSE(
-        paw::HUD::hasMenuBrandTitle(paw::MenuScreen::Instructions));
-    PAW_EXPECT_TRUE(paw::HUD::hasMenuBrandTitle(paw::MenuScreen::Skills));
-    PAW_EXPECT_TRUE(paw::HUD::hasMenuBrandTitle(paw::MenuScreen::Records));
-    PAW_EXPECT_TRUE(
-        paw::HUD::hasMenuBrandTitle(paw::MenuScreen::Achievements));
+PAW_TEST(HUD_MenuBrandTitleIsAbsentFromAllMenuPages) {
+    const paw::MenuScreen screens[] = {
+        paw::MenuScreen::Main,
+        paw::MenuScreen::ModeSelect,
+        paw::MenuScreen::DogSelect,
+        paw::MenuScreen::CharacterSelect,
+        paw::MenuScreen::Instructions,
+        paw::MenuScreen::Skills,
+        paw::MenuScreen::Records,
+        paw::MenuScreen::Achievements
+    };
+    for (std::size_t i = 0; i < sizeof(screens) / sizeof(screens[0]); ++i) {
+        PAW_EXPECT_FALSE(paw::HUD::hasMenuBrandTitle(screens[i]));
+    }
 }
 
-PAW_TEST(HUD_MenuBackdropImageIsExclusiveToMainPage) {
-    PAW_EXPECT_TRUE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::Main));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::ModeSelect));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::DogSelect));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::CharacterSelect));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::Instructions));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::Skills));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::Records));
-    PAW_EXPECT_FALSE(
-        paw::HUD::usesMenuBackdropImage(paw::MenuScreen::Achievements));
+PAW_TEST(HUD_MenuPagesUseTheirRequestedBackdropImage) {
+    const paw::MenuScreen screens[] = {
+        paw::MenuScreen::Main,
+        paw::MenuScreen::ModeSelect,
+        paw::MenuScreen::DogSelect,
+        paw::MenuScreen::CharacterSelect,
+        paw::MenuScreen::Instructions,
+        paw::MenuScreen::Skills,
+        paw::MenuScreen::Records,
+        paw::MenuScreen::Achievements
+    };
+    for (std::size_t i = 0; i < sizeof(screens) / sizeof(screens[0]); ++i) {
+        PAW_EXPECT_TRUE(paw::HUD::usesMenuBackdropImage(screens[i]));
+        PAW_EXPECT_EQ(paw::HUD::usesInitialMenuBackdropImage(screens[i]),
+                      screens[i] == paw::MenuScreen::Main);
+    }
 }
 
-PAW_TEST(HUD_MainMenuStatsSitAboveRaisedPlayButtonAndStayCentered) {
+PAW_TEST(HUD_MainMenuKeepsPlayButtonCenteredWithoutStats) {
     const paw::HudRect card(20.0f, 30.0f, 980.0f, 730.0f);
     const paw::HudRect playButton = paw::HUD::mainMenuButtonRect(card, 0);
-    const paw::HudRect scoreStats = paw::HUD::mainMenuStatsRect(card, false);
-    const paw::HudRect achievementStats =
-        paw::HUD::mainMenuStatsRect(card, true);
     const float centerX = (card.x0 + card.x1) * 0.5f;
 
     PAW_EXPECT_NEAR((playButton.x0 + playButton.x1) * 0.5f, centerX, 1e-4f);
-    PAW_EXPECT_NEAR((scoreStats.x0 + scoreStats.x1) * 0.5f, centerX, 1e-4f);
-    PAW_EXPECT_NEAR((achievementStats.x0 + achievementStats.x1) * 0.5f,
-                    centerX, 1e-4f);
-    PAW_EXPECT_NEAR(playButton.y0, card.y1 - 260.0f, 1e-4f);
-    PAW_EXPECT_TRUE(playButton.y0 > card.y1 - 304.0f);
-    PAW_EXPECT_TRUE(achievementStats.y0 > playButton.y1);
-    PAW_EXPECT_TRUE(scoreStats.y0 > achievementStats.y1);
+    const float cardHeight = card.y1 - card.y0;
+    PAW_EXPECT_NEAR(playButton.y0,
+                    card.y0 + cardHeight * 0.70f, 1e-4f);
+    PAW_EXPECT_NEAR(playButton.y1 - playButton.y0, 52.0f, 1e-4f);
+    PAW_EXPECT_TRUE(playButton.y0 > card.y0 + cardHeight * 0.68f);
 }
 
-PAW_TEST(HUD_AchievementCounterIsCenteredUnderBrandTitle) {
-    const paw::HudRect card(20.0f, 30.0f, 980.0f, 730.0f);
-    const paw::HudRect counter = paw::HUD::achievementCounterRect(card);
-    PAW_EXPECT_NEAR((counter.x0 + counter.x1) * 0.5f,
-                    (card.x0 + card.x1) * 0.5f, 1e-4f);
-    PAW_EXPECT_TRUE(counter.y1 < card.y1 - 50.0f);
+PAW_TEST(RendererTuning_IntroButterflyUsesNormalScale) {
+    PAW_EXPECT_TRUE(paw::kIntroButterflyVisualScale > 0.0f);
+    PAW_EXPECT_TRUE(0.44f * paw::kIntroButterflyVisualScale <= 0.06f);
 }
 
 PAW_TEST(HUD_CharacterSelectPreviewCardsShareLargestSize) {

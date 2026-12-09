@@ -1443,10 +1443,6 @@ void Game::fixedUpdateEscape(float dt) {
     const float targetBaseSpeed = progressiveBaseSpeed();
     const bool onboardingProtection = onboardingActive_ &&
         onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None;
-    if (player_.isProtectiveCollarActive() && !world_.isSuppressingObstacles()) {
-        world_.clearAllObstaclesAndHazards();
-        world_.setSuppressObstacles(true);
-    }
     const bool hadCollarBefore = player_.isProtectiveCollarActive();
     const bool hadBootsBefore = player_.isSuperJumpActive();
     const bool hadScentBefore = player_.isSuperScentActive();
@@ -1474,8 +1470,6 @@ void Game::fixedUpdateEscape(float dt) {
 
     if (hadCollarBefore && !player_.isProtectiveCollarActive()) {
         eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::ProtectiveCollar));
-        world_.setSuppressObstacles(false);
-        world_.repopulateObstaclesSafelyAhead(player_.position().z - 38.0f, diff);
     }
     if (hadBootsBefore && !player_.isSuperJumpActive()) {
         eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::SuperJumpBoots));
@@ -1615,11 +1609,6 @@ void Game::fixedUpdateEscape(float dt) {
         }
         ++powerUpsCollectedTotal_;
         player_.activatePowerUp(pev.type);
-        if (pev.type == PowerUpType::ProtectiveCollar &&
-            !world_.isSuppressingObstacles()) {
-            world_.clearAllObstaclesAndHazards();
-            world_.setSuppressObstacles(true);
-        }
         eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
         eventLog_.emit(GameplayEventType::PowerUpActivated, pev.id, static_cast<int>(pev.type));
     }
@@ -1707,7 +1696,27 @@ void Game::fixedUpdateEscape(float dt) {
             combo_.breakCombo();
         }
 
-        if (majorHits > 0) {
+        bool collarPreventedMajorHit = false;
+        if (majorHits > 0 && player_.isProtectiveCollarActive() &&
+            player_.consumeProtectiveCollar()) {
+            float fallbackSafeZ = player_.position().z;
+            for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
+                const ObstacleCollisionEvent& collision =
+                    lastCollisionResult_.enteredObstacles[i];
+                if (collision.severity == CollisionSeverity::Major) {
+                    fallbackSafeZ = std::max(
+                        fallbackSafeZ,
+                        collision.obstacleBounds.max.z +
+                            player_.profile().halfLength + 0.05f);
+                }
+            }
+            player_.applyProtectedShieldDisplacement(
+                player_.currentLane(), 0, 0.0f, fallbackSafeZ);
+            world_.clearAllObstaclesAndHazards();
+            collarPreventedMajorHit = true;
+        }
+
+        if (majorHits > 0 && !collarPreventedMajorHit) {
             highScore_.updateBestInMemory(score());
             if (score() > highScoreAtRunStart_ && score() > 0) {
                 isNewRecord_ = true;

@@ -2,7 +2,7 @@
 
 **Data da verificação:** 08/12/2026  
 **Escopo comparado:** código-fonte (`src/`), suíte de testes *headless* (`tests/`), assets (`assets/`), configuração de build (`Makefile`, `.gitignore`) e documentação (`README.md`, `AGENTS.md`, `docs/`) confrontados com `../Expansão final de gameplay.md` e `../instruções.txt`.  
-**Nota sobre o estado:** os números de build/testes desta auditoria são a linha de base registrada antes do Lote 2 (150 testes, 149 aprovados e 1 reprovado). Os novos arquivos e casos adicionados pelo Lote 2 ainda aguardam a validação completa; não interpretar os resultados de baseline como estado atual.
+**Nota sobre o estado:** a linha de base anterior ao Lote 2 registrava 150 testes (149 aprovados e 1 reprovado). Após os ajustes descritos nesta revisão, `make test` passou com 169/169; `HUD.cpp` foi compilado isoladamente com flags de warning. Build completo, Windows/MinGW e capturas continuam pendentes.
 
 ---
 
@@ -10,11 +10,11 @@
 
 | Área Auditada | Situação Geral | Principais Pontos Observados |
 | :--- | :--- | :--- |
-| **1. Compatibilidade Linux + Windows e Build** | **Validação pendente** | O `Makefile` atual inclui correções para caminhos/comandos Windows e `assets/models/items/biscuit.obj` está presente; build e testes desta revisão ainda não foram executados. |
-| **2. Gameplay, Power-Ups, Combos, `DogAI` e Velocidade** | **Parcial** | 21 eventos, `SpeedComposer`, `ComboSystem`, `SuperJumpBoots`, habilidades do Modo Resgate e curva S da `DogAI` implementados; lacunas na *Coleira Protetora*, alcance transversal do *Superfaro* e destruição de rampas/plataformas no *Modo Travessura*. |
+| **1. Compatibilidade Linux + Windows e Build** | **Testes headless validados; build completo/Windows pendentes** | `make test` passou com 169/169; `HUD.cpp` e `Renderer.cpp` compilaram em Linux com flags de warning. Build completo, `Release` e Windows/MinGW permanecem pendentes. |
+| **2. Gameplay, Power-Ups, Combos, `DogAI` e Velocidade** | **Parcial** | 21 eventos, `SpeedComposer`, `ComboSystem`, `SuperJumpBoots`, habilidades do Modo Resgate, curva S da `DogAI` e proteção da *Coleira Protetora* contra impacto `Major` implementados; permanecem lacunas no alcance transversal do *Superfaro* e na destruição de rampas/plataformas no *Modo Travessura*. |
 | **3. Interatividade Ambiental, Rotas, Missões, Conquistas e UPBGE** | **Parcial** | Props dinâmicos, perfis de rota, eventos leves, 3 missões e 8 conquistas (`achievements.dat`) implementados; falta aviso visual prévio no `WaterSprinkler` e 5 das 12 meshes UPBGE ainda usam fallback procedural no `Renderer`. |
-| **4. Interfaces, Tipografia, Fluxo, Cutscene e Onboarding** | **UI validada no Linux; Windows/capturas pendentes** | Atlas TrueType e fonte bundled, imagem de fundo inicial com fallback sólido, título padronizado, modal de saída, navegação para Habilidades, instruções e cartões ajustados, recordes centralizados e ícones de conquistas. |
-| **5. Testes e Documentação** | **Atualizados; execução pendente** | Casos headless de fonte/menu adicionados; README, GDD, Roadmap, auditoria e licenças atualizados. As capturas não foram regeneradas nesta etapa. |
+| **4. Interfaces, Tipografia, Fluxo, Cutscene e Onboarding** | **UI validada no Linux; Windows/capturas pendentes** | Atlas TrueType, fundos JPEG distintos com fallback sólido, botão Jogar sem stats sobre a página inicial e títulos de marca removidos das páginas. Cabeçalho de Conquistas sem contador e ícones semânticos. |
+| **5. Testes e Documentação** | **Atualizados e headless validados** | 169 testes passaram; README, GDD, Roadmap, auditoria e licenças atualizados. As capturas não foram regeneradas nesta etapa. |
 
 ---
 
@@ -30,7 +30,7 @@
 
 ### Validação pendente
 - **Makefile Windows:** o ramo atual converte separadores para `cmd.exe`, protege o caminho de limpeza e não aplica `FREEGLUT_STATIC` ao build Debug. A compilação nesse toolchain ainda precisa ser confirmada.
-- **Suíte *headless* e `biscuit.obj`:** a auditoria-base registrou historicamente 149/150 casos aprovados antes das correções do Lote 1. O modelo `assets/models/items/biscuit.obj` agora existe; os resultados atuais permanecem desconhecidos até executar `make test`.
+- **Suíte *headless* e `biscuit.obj`:** `make test` passou com 169/169 casos; o modelo `assets/models/items/biscuit.obj` carrega e suas dimensões estão cobertas pela hitbox vertical com margem de coleta.
 
 ---
 
@@ -50,7 +50,7 @@
   - *Captura manual (`F`)*: validação 3D completa com checagem de linha livre de obstáculos sólidos (`canCaptureDogNow`).
   - *Movimento natural da `DogAI`*: [`src/gameplay/DogAI.cpp`](../src/gameplay/DogAI.cpp#L642-L707) aplica curva S suave (`quinticSmootherstep01`), inclinação lateral (`leanDegrees_`), rotação de corpo (`yawDegrees_`), orientação de cabeça (`headYawDegrees_`) e micro-variação orgânica (`organicWeaveBlend_`).
 - **Composição centralizada de velocidade (`SpeedComposer`):** [`src/gameplay/SpeedComposer.h`](../src/gameplay/SpeedComposer.h#L55-L120) centraliza modificadores de `Player` e `DogAI`, aplica apenas a desaceleração mais intensa sobre a `DogAI` (sem empilhamento multiplicativo), garante limites mínimos (`4,2 m/s` jogador, `4,0 m/s` `DogAI`), congela timers na pausa e limpa estados no reinício.
-- **Coleira Protetora (`PowerUpType::ProtectiveCollar`):** ao coletar, limpa obstáculos, perigos, rampas e plataformas presentes; suspende geração, colisão e renderização de obstáculos durante os `15,0 s` do poder. Ao expirar, reativa a geração e repovoa somente segmentos seguros à frente.
+- **Coleira Protetora (`PowerUpType::ProtectiveCollar`):** coletar não limpa nem suprime obstáculos. Enquanto ativa, absorve apenas uma colisão `Major`, desloca o jogador para trás do obstáculo, limpa obstáculos e perigos do mundo e consome a coleira; colisões `Minor` mantêm penalidade e vulnerabilidade normais. Se o tempo expirar sem impacto `Major`, os obstáculos permanecem ativos.
 
 ### Parcial / Incompleto / Divergente
 - **Superfaro (`PowerUpType::SuperScent`) com alcance insuficiente entre as faixas extremas:**
@@ -83,13 +83,15 @@
 
 ### Implementado no Lote 2
 - **Tipografia:** `TrueTypeFont` rasteriza Noto Sans via `stb_truetype` em atlas CPU; o HUD envia o atlas para uma textura OpenGL 1.1. As métricas e o fallback permanecem utilizáveis em headless; fontes de sistema Linux/Windows são tentadas caso o arquivo bundled esteja indisponível. Não há chamadas `glutBitmap*`/`glutStroke*` na HUD.
-- **Menu inicial:** somente a página principal renderiza `assets/textures/main_menu_background.bmp` em OpenGL 1.1; telas secundárias usam fundo sólido sem a imagem. Em caso de imagem ausente/corrompida ou falta de contexto GL, permanece o fallback sólido. Os stats ficam centralizados acima do botão **Jogar**, que foi elevado para liberar a imagem de fundo. Botões incluem hover/feedback e **Sair** abre confirmação, operável por clique, `Enter` e `ESC`.
-- **Fluxo/páginas:** `Main → Jogar → ModeSelect → partida`; `CharacterSelect` permanece acessível como página opcional e sua confirmação pelo menu principal retorna ao `Main`. A seleção apresenta "Escolha os personagens", vitrines de cachorro e tutora com dimensões iguais à maior vitrine, descrições sem frase de modo ou rótulo de raça sob o nome, e título de marca no mesmo tamanho das demais páginas. `Skills` é uma página própria, junto a `Instructions`, `Records` e `Achievements`.
-- **Conteúdo visual:** descrições da seleção ficam sob os nomes; a primeira aba de instruções ilustra rampa/truck, trampolim/muro de tijolos e perigos de rua (poça, irrigador, bola e cancela) com formas OpenGL procedurais. A página de habilidades tem seis ícones próprios, título "Habilidades e poderes", cards compactos e descrições TrueType de 20 px. Recordes pessoais têm cabeçalho acima dos cards e resumo centralizado de 24 px. Conquistas usam ícones de patinhas, osso, chapéu de bobo da corte, combo 3x, coração, baú brilhante e três estrelas; estado concluído é rotulado "CONQUISTADA".
+- **Fundos das páginas:** `MenuScreen::Main` renderiza `imagem_inicial.jpeg`; todas as demais páginas de menu renderizam `imagem_de_fundo.jpeg`. `loadJpeg24` decodifica em CPU via `stb_image` e falhas/arquivos ausentes deixam o fallback sólido do HUD, sem exigir contexto OpenGL nos testes headless.
+- **Página inicial:** botão **Jogar** permanece centralizado e sem stats desenhados sobre a imagem; o logo que já está incorporado no JPEG não foi alterado. Botões incluem hover/feedback e **Sair** abre confirmação, operável por clique, `Enter` e `ESC`.
+- **Fluxo/páginas:** `Main → Jogar → ModeSelect → partida`; `CharacterSelect` permanece acessível como página opcional e sua confirmação pelo menu principal retorna ao `Main`. A seleção apresenta "Escolha os personagens", vitrines de cachorro e tutora com dimensões iguais à maior vitrine, descrições sem frase de modo ou rótulo de raça sob o nome. Títulos de marca desenhados pelo HUD foram removidos; as páginas mantêm seus cabeçalhos específicos e Conquistas aparece sem contador. `Skills` é uma página própria, junto a `Instructions`, `Records` e `Achievements`.
+- **Conteúdo visual:** descrições da seleção ficam sob os nomes; a primeira aba de instruções ilustra rampa/truck, trampolim/muro de tijolos e perigos de rua (poça, irrigador, bola e cancela) com formas OpenGL procedurais. A página de habilidades tem seis ícones próprios, título "Habilidades e poderes", cards compactos e descrições TrueType de 20 px. Recordes pessoais têm cabeçalho acima dos cards e resumo centralizado de 24 px. Conquistas usam patinhas, osso, chapéu de bobo da corte, polígono pontudo com `3x`, coração e três estrelas (duas abaixo e uma acima); estado concluído é rotulado "CONQUISTADA".
+- **Biscoitos e borboleta:** o OBJ de biscoito é girado para exibir a forma de osso em pé no plano vertical; a lista procedural permanece nesse plano sem a rotação do OBJ e representa o fallback. A hitbox com margem de coleta engloba a geometria. A borboleta da cutscene usa escala visual de `0,12`, compatível com tamanho normal.
 - **Raças:** Poodle, Corgi, Husky e Beagle seguem selecionáveis. Poodle preservado; Corgi e Husky recebem redução cosmética de largura da cabeça e profundidade do focinho; Beagle/Mel também recebe redução de escala total. Ajustes limitados ao Renderer, sem alterar AABBs ou física.
 
 ### Validação ainda pendente
-- A suíte headless desta revisão passou com **164/164 testes** e `HUD.cpp` foi compilado isoladamente no Linux; a compilação nativa Windows/MinGW e as capturas finais permanecem pendentes.
+- A suíte headless desta revisão passou com **169/169 testes**. `HUD.cpp` e `Renderer.cpp` foram compilados como objetos Debug Linux sem warnings; a compilação nativa Windows/MinGW e as capturas finais permanecem pendentes.
 - O botão **Pular** da cutscene e o timeout do Passo 4 do onboarding pertencem a itens fora do escopo de UI solicitado neste Lote 2 e permanecem como observações da auditoria-base.
 
 ---
@@ -97,24 +99,25 @@
 ## 5. Testes e Documentação
 
 ### Cobertura dos Testes *Headless*
-- A cobertura histórica da auditoria-base registrava 150 testes e uma falha ligada ao carregamento de `biscuit.obj`; esse resultado não representa o estado atual, pois o asset foi adicionado depois. A execução atual passou com 164 testes e nenhuma falha.
-- `tests/test_true_type_font_and_menu.cpp` acrescenta verificações de métricas TrueType com UTF-8, fallback sem arquivo/fallback headless, modal de saída, página Skills e fluxo de seleção de modo/personagem; também verifica categorias semânticas dos ícones e tamanhos TrueType das descrições de Skills e do resumo de Recordes.
+- A cobertura histórica da auditoria-base registrava 150 testes e uma falha ligada ao carregamento de `biscuit.obj`; esse resultado não representa o estado atual, pois o asset foi adicionado depois. A execução atual passou com **169 testes e nenhuma falha**.
+- `tests/test_assets.cpp` valida os dois JPEGs da raiz, falhas de arquivo ausente/corrompido e o encaixe do OBJ do biscoito em sua hitbox vertical com margem. `tests/test_true_type_font_and_menu.cpp` cobre fundos por página, ausência do título de marca, botão sem stats, escala da borboleta, métricas TrueType com UTF-8, fallback headless, modal de saída, Skills, fluxo de seleção, ícones semânticos e tamanhos das descrições/resumo. `tests/test_final_gameplay_expansion.cpp` verifica que a Coleira não suprime colisões leves e só remove os obstáculos ao absorver um impacto fatal `Major`.
+- `tests/test_final_gameplay_expansion.cpp` mantém a verificação de `RollingBall` desativada: o construtor não ativa a ameaça, a colisão ignora um registro manual reativado e o update o desativa.
 - Continuam fora desta atualização as lacunas de gameplay detalhadas nas seções anteriores; executar a suíte completa antes de tratar a linha de base como resultado atual.
 
 ### Documentação e `docs/screenshots/`
 - [`README.md`](../README.md), [`GDD.md`](GDD.md), [`ROADMAP.md`](ROADMAP.md) e este diagnóstico foram revisados para refletir o título, quatro cães, páginas, modal, TrueType e comandos atuais.
-- [`LICENSES.md`](../LICENSES.md) registra stb_truetype, Noto Sans/OFL e a arte procedural.
+- [`LICENSES.md`](../LICENSES.md) registra `stb_truetype`, `stb_image`, Noto Sans/OFL e as duas imagens de fundo fornecidas no workspace.
 - As imagens em `docs/screenshots/` são capturas anteriores ao Lote 2 e não foram regeneradas devido à restrição de não executar `--capture-showcase`.
 
 ---
 
 ## Resumo Executivo — Próximos Passos Prioritários
 
-1. **Validar build/testes base:** executar a compilação e a suíte headless para obter a contagem atualizada e confirmar a situação de `biscuit.obj` e do ramo Windows.
+1. **Validar build completo e Windows:** executar `make -j$(nproc) all release test` e confirmar a compilação nativa Windows/MinGW; os testes headless e os objetos gráficos alterados já foram validados no Linux.
 2. **Fechar lacunas funcionais de gameplay:**
    - No **Modo Travessura**, desativar também `SurfaceType::Ramp` e a `FlatPlatform` pareada aos veículos destruídos, escalar partículas/bônus por tamanho do objeto e checar `obs.destroyed` em `WalkableSurface` e `DogAI`;
    - Expandir a detecção horizontal do **Superfaro** para cobrir as 3 faixas (`|ΔX| >= 4,6 m` com bloqueio por obstáculos sólidos);
    - Remover o timeout de `4,5 s` do Passo 4 do **Onboarding**;
-   - Renderizar o aviso visual prévio (`openness == 0.5f`) do `WaterSprinkler` e alinhar a **Coleira Protetora** em colisões leves/deslocamento seguro.
-3. **Lote 2 (concluído no código):** tipografia TrueType/atlas, fluxo e telas, modal de saída, arte gerada, ajustes de cães, testes e documentação.
+   - Renderizar o aviso visual prévio (`openness == 0.5f`) do `WaterSprinkler`.
+3. **Polimento da interface (parcialmente validado):** tipografia TrueType/atlas, fluxo e telas, modal de saída, fundos JPEG, ajustes de cães, testes e documentação.
 4. **Validar e capturar:** executar `make -j$(nproc) all release test` e, em ambiente gráfico, `DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots`; sem `make clean`.

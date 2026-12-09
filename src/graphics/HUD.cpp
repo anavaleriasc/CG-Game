@@ -17,21 +17,21 @@ namespace paw {
 namespace {
 
 constexpr float kHudPi = 3.14159265f;
-constexpr float kMenuBrandTitleSize = 64.0f;
 char kSmallFontToken;
 char kMediumFontToken;
 char kSkillBodyFontToken;
 char kRecordsSummaryFontToken;
-char kTitleFontToken;
 
 struct HudFontRuntime {
   TrueTypeFont font;
   GLuint fontTexture;
-  GLuint menuTexture;
+  GLuint initialMenuTexture;
+  GLuint secondaryMenuTexture;
   bool initialized;
 
   HudFontRuntime()
-      : font(), fontTexture(0u), menuTexture(0u), initialized(false) {}
+      : font(), fontTexture(0u), initialMenuTexture(0u),
+        secondaryMenuTexture(0u), initialized(false) {}
 };
 
 HudFontRuntime &fontRuntime() {
@@ -40,9 +40,6 @@ HudFontRuntime &fontRuntime() {
 }
 
 float fontPixelHeight(void *font) {
-  if (font == &kTitleFontToken) {
-    return kMenuBrandTitleSize;
-  }
   if (font == &kMediumFontToken) {
     return 24.0f;
   }
@@ -79,31 +76,40 @@ void initializeHudTextures() {
     glPopAttrib();
   }
 
-  ImageData menuImage;
-  std::string imageError;
-  if (loadBmp24("assets/textures/main_menu_background.bmp", menuImage,
-                &imageError) &&
-      menuImage.valid()) {
+  const auto loadBackdrop = [](const char* path, const char* pageName,
+                               GLuint& texture) {
+    ImageData image;
+    std::string imageError;
+    if (!loadJpeg24(path, image, &imageError) || !image.valid()) {
+      std::fprintf(stderr,
+                   "[HUD] Aviso: fundo %s indisponivel (%s); usando fundo "
+                   "solido.\n",
+                   pageName, imageError.c_str());
+      return;
+    }
+
     glPushAttrib(GL_TEXTURE_BIT | GL_PIXEL_MODE_BIT);
-    glGenTextures(1, &runtime.menuTexture);
-    if (runtime.menuTexture != 0u) {
-      glBindTexture(GL_TEXTURE_2D, runtime.menuTexture);
+    glGenTextures(1, &texture);
+    if (texture != 0u) {
+      glBindTexture(GL_TEXTURE_2D, texture);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
       glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, menuImage.width,
-                   menuImage.height, 0, GL_RGB, GL_UNSIGNED_BYTE,
-                   &menuImage.rgb[0]);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, image.width, image.height, 0,
+                   GL_RGB, GL_UNSIGNED_BYTE, &image.rgb[0]);
+    } else {
+      std::fprintf(stderr,
+                   "[HUD] Aviso: nao foi possivel criar textura do fundo %s; "
+                   "usando fundo solido.\n",
+                   pageName);
     }
     glPopAttrib();
-  } else {
-    std::fprintf(stderr,
-                 "[HUD] Aviso: fundo da tela inicial indisponivel (%s); "
-                 "usando fundo solido.\n",
-                 imageError.c_str());
-  }
+  };
+  loadBackdrop("imagem_inicial.jpeg", "inicial", runtime.initialMenuTexture);
+  loadBackdrop("imagem_de_fundo.jpeg", "secundario",
+               runtime.secondaryMenuTexture);
 }
 
 void shutdownHudTextures() {
@@ -112,9 +118,13 @@ void shutdownHudTextures() {
     glDeleteTextures(1, &runtime.fontTexture);
     runtime.fontTexture = 0u;
   }
-  if (runtime.menuTexture != 0u) {
-    glDeleteTextures(1, &runtime.menuTexture);
-    runtime.menuTexture = 0u;
+  if (runtime.initialMenuTexture != 0u) {
+    glDeleteTextures(1, &runtime.initialMenuTexture);
+    runtime.initialMenuTexture = 0u;
+  }
+  if (runtime.secondaryMenuTexture != 0u) {
+    glDeleteTextures(1, &runtime.secondaryMenuTexture);
+    runtime.secondaryMenuTexture = 0u;
   }
   runtime.initialized = false;
 }
@@ -420,8 +430,7 @@ void drawCenteredStrokeTitle(float cx, float y, float targetHeightPx,
   drawTrueTypeStringAtSize(startX, y, targetHeightPx, text, r, g, b);
 }
 
-void drawMenuBackdropImage(float width, float height) {
-  const GLuint texture = fontRuntime().menuTexture;
+void drawMenuBackdropImage(GLuint texture, float width, float height) {
   if (texture == 0u) {
     return;
   }
@@ -1647,10 +1656,13 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                          int height, HudHitAction hoveredAction) {
   const float w = static_cast<float>(width);
   const float h = static_cast<float>(height);
-  const bool mainScreen = HUD::usesMenuBackdropImage(snapshot.menuScreen);
-
-  if (mainScreen) {
-    drawMenuBackdropImage(w, h);
+  const bool mainScreen =
+      HUD::usesInitialMenuBackdropImage(snapshot.menuScreen);
+  const GLuint backdropTexture =
+      mainScreen ? fontRuntime().initialMenuTexture
+                 : fontRuntime().secondaryMenuTexture;
+  if (HUD::usesMenuBackdropImage(snapshot.menuScreen)) {
+    drawMenuBackdropImage(backdropTexture, w, h);
   }
   drawFilledRect(0.0f, 0.0f, w, h, 0.05f, 0.07f, 0.11f,
                  mainScreen ? 0.34f : 0.58f);
@@ -1660,11 +1672,6 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   const float x1 = card.x1;
   const float y1 = card.y1;
   const float cx = (x0 + x1) * 0.5f;
-
-  if (HUD::hasMenuBrandTitle(snapshot.menuScreen)) {
-    drawCenteredStrokeTitle(cx, y1 - 50.0f, kMenuBrandTitleSize, 2.5f,
-                            "PEGA TOT\xC3\x93!", 1.0f, 0.88f, 0.46f);
-  }
 
   char line[192];
 
@@ -2209,18 +2216,14 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                    "< Voltar", PillVariant::Ghost, false,
                    hoveredAction == HudHitAction::MenuBack);
 
-    std::snprintf(line, sizeof(line), "Conquistas  (%d / %d)",
-                  snapshot.unlockedAchievementCount,
-                  (snapshot.achievementCount > 0) ? snapshot.achievementCount
-                                                  : 8);
     drawCenteredBoldString(
-        HUD::achievementCounterRect(card), &kMediumFontToken, -6.0f, line,
-        0.42f, 0.96f, 0.72f);
+        HudRect(x0 + 120.0f, y1 - 88.0f, x1 - 120.0f, y1 - 56.0f),
+        &kMediumFontToken, -6.0f, "Conquistas", 0.42f, 0.96f, 0.72f);
 
     const float gx0 = x0 + 24.0f;
     const float gx1 = x1 - 24.0f;
     const float gy0 = card.y0 + 22.0f;
-    const float gy1 = y1 - 96.0f;
+    const float gy1 = y1 - 100.0f;
     const float colW = (gx1 - gx0 - 16.0f) * 0.5f;
     const float rowH = (gy1 - gy0 - 30.0f) * 0.25f;
 
@@ -2358,32 +2361,9 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   }
 
   // MenuScreen::Main (JOGAR + personagens e paginas dedicadas)
-  if (snapshot.hasRescueRecord) {
-    std::snprintf(
-        line, sizeof(line),
-        "Fuga: %d pts  |  Resgate: %.2fs",
-        snapshot.highScore, static_cast<double>(snapshot.rescueBestTime));
-  } else {
-    std::snprintf(line, sizeof(line), "Fuga: %d pts  |  Resgate: --",
-                  snapshot.highScore);
-  }
-  char achievementsLine[64];
-  std::snprintf(
-      achievementsLine, sizeof(achievementsLine), "Conquistas: %d/%d",
-      snapshot.unlockedAchievementCount,
-      (snapshot.achievementCount > 0) ? snapshot.achievementCount : 8);
-
-  const HudRect playButton = HUD::mainMenuButtonRect(card, 0);
-  drawPillButton(playButton, &kMediumFontToken, "JOGAR",
+  drawPillButton(HUD::mainMenuButtonRect(card, 0), &kMediumFontToken, "JOGAR",
                  PillVariant::Primary, snapshot.menuSelectedOption == 0,
                  hoveredAction == HudHitAction::MainPlay);
-  const HudRect scoreStats = HUD::mainMenuStatsRect(card, false);
-  const HudRect achievementStats = HUD::mainMenuStatsRect(card, true);
-  drawCenteredBoldString(
-      scoreStats, &kMediumFontToken, -4.0f, line, 0.98f, 0.84f, 0.46f);
-  drawCenteredBoldString(
-      achievementStats, &kMediumFontToken, -4.0f, achievementsLine, 0.98f,
-      0.84f, 0.46f);
 
   const char *secondaryLabels[5] = {
       "Personagens", "Instrucoes", "Habilidades", "Recordes", "Conquistas"};
@@ -3279,7 +3259,7 @@ void HUD::drawDebugPanel(const DebugHudSnapshot &snapshot, int width,
   char line[224];
 
   glColor3f(0.45f, 0.92f, 1.0f);
-  std::snprintf(line, sizeof(line), "Pega Toto! | %s | Controle: %s [F3]",
+  std::snprintf(line, sizeof(line), "%s | Controle: %s [F3]",
                 gameModeName(snapshot.gameMode),
                 characterTypeName(snapshot.controlledCharacter));
   drawTrueTypeString(tx, ty, &kSmallFontToken, line);
