@@ -630,6 +630,7 @@ Game::Game(
       lastCollisionResult_(),
       combo_(),
       eventLog_(),
+      soundEvents_(),
       particles_(),
       progression_(resolveAchievementsPath(highScorePath, achievementsPath)),
       camera_(),
@@ -723,6 +724,7 @@ void Game::startGameWithSeed(GameMode mode, std::uint32_t seed) {
     characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     state_ = GameState::Playing;
+    soundEvents_.push(SoundId::RunStart);
 }
 
 void Game::startGameWithIntro() {
@@ -745,6 +747,7 @@ void Game::startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed) {
     resetMatchEntities(worldSeed_);
     introAnimTime_ = 0.0f;
     state_ = GameState::IntroCutscene;
+    soundEvents_.push(SoundId::RunStart);
 }
 
 void Game::skipIntroCutscene() {
@@ -765,6 +768,7 @@ void Game::resetWithSeed(std::uint32_t seed) {
 }
 
 void Game::returnToMenu() {
+    const bool wasInMenu = (state_ == GameState::Menu);
     saveDirtyRecords();
     menuScreen_ = MenuScreen::Main;
     exitConfirmationOpen_ = false;
@@ -775,6 +779,9 @@ void Game::returnToMenu() {
     characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     state_ = GameState::Menu;
+    if (!wasInMenu) {
+        soundEvents_.push(SoundId::UiBack);
+    }
 }
 
 void Game::shutdown() {
@@ -782,7 +789,7 @@ void Game::shutdown() {
 }
 
 void Game::menuMoveSelection(int delta) {
-    if (state_ != GameState::Menu) {
+    if (state_ != GameState::Menu || delta == 0) {
         return;
     }
     if (menuScreen_ == MenuScreen::Main) {
@@ -790,13 +797,19 @@ void Game::menuMoveSelection(int delta) {
         if (next < 0) {
             next += config::kMainMenuOptionCount;
         }
-        menuSelectedOption_ = next;
+        if (menuSelectedOption_ != next) {
+            menuSelectedOption_ = next;
+            soundEvents_.push(SoundId::UiNavigate);
+        }
     } else if (menuScreen_ == MenuScreen::ModeSelect) {
         int next = (modeSelectedOption_ + delta) % 2;
         if (next < 0) {
             next += 2;
         }
-        modeSelectedOption_ = next;
+        if (modeSelectedOption_ != next) {
+            modeSelectedOption_ = next;
+            soundEvents_.push(SoundId::UiNavigate);
+        }
     } else if (menuScreen_ == MenuScreen::DogSelect) {
         cycleSelectedDog(delta);
     } else if (menuScreen_ == MenuScreen::Instructions) {
@@ -804,7 +817,10 @@ void Game::menuMoveSelection(int delta) {
         if (next < 0) {
             next += 3;
         }
-        instructionsTab_ = next;
+        if (instructionsTab_ != next) {
+            instructionsTab_ = next;
+            soundEvents_.push(SoundId::UiNavigate);
+        }
     }
 }
 
@@ -813,6 +829,7 @@ void Game::menuMoveVertical(int delta) {
         return;
     }
     if (menuScreen_ == MenuScreen::Main) {
+        const int before = menuSelectedOption_;
         if (delta < 0) {
             if (menuSelectedOption_ >= 1 && menuSelectedOption_ < config::kMainMenuOptionCount) {
                 lastMainSecondaryOption_ = menuSelectedOption_;
@@ -821,8 +838,12 @@ void Game::menuMoveVertical(int delta) {
         } else if (menuSelectedOption_ == 0) {
             menuSelectedOption_ = clamp(lastMainSecondaryOption_, 1, config::kMainMenuOptionCount - 1);
         }
+        if (menuSelectedOption_ != before) {
+            soundEvents_.push(SoundId::UiNavigate);
+        }
     } else if (menuScreen_ == MenuScreen::DogSelect) {
         characterSelectFocus_ = (characterSelectFocus_ == 0) ? 1 : 0;
+        soundEvents_.push(SoundId::UiNavigate);
     }
 }
 
@@ -837,15 +858,22 @@ void Game::menuMoveHorizontal(int delta) {
             if (idx < 0) {
                 idx += secCount;
             }
-            menuSelectedOption_ = idx + 1;
-            lastMainSecondaryOption_ = menuSelectedOption_;
+            const int next = idx + 1;
+            if (menuSelectedOption_ != next) {
+                menuSelectedOption_ = next;
+                lastMainSecondaryOption_ = menuSelectedOption_;
+                soundEvents_.push(SoundId::UiNavigate);
+            }
         }
     } else if (menuScreen_ == MenuScreen::ModeSelect) {
         int next = (modeSelectedOption_ + delta) % 2;
         if (next < 0) {
             next += 2;
         }
-        modeSelectedOption_ = next;
+        if (modeSelectedOption_ != next) {
+            modeSelectedOption_ = next;
+            soundEvents_.push(SoundId::UiNavigate);
+        }
     } else if (menuScreen_ == MenuScreen::DogSelect) {
         if (characterSelectFocus_ == 1) {
             cycleSelectedOwner(delta);
@@ -857,7 +885,10 @@ void Game::menuMoveHorizontal(int delta) {
         if (next < 0) {
             next += 3;
         }
-        instructionsTab_ = next;
+        if (instructionsTab_ != next) {
+            instructionsTab_ = next;
+            soundEvents_.push(SoundId::UiNavigate);
+        }
     }
 }
 
@@ -890,9 +921,13 @@ void Game::openMenuScreen(MenuScreen screen) {
     if (state_ != GameState::Menu) {
         return;
     }
+    const bool changed = (menuScreen_ != screen);
     menuScreen_ = screen;
     characterSelectFromMain_ = (screen == MenuScreen::CharacterSelect);
     exitConfirmationOpen_ = false;
+    if (changed) {
+        soundEvents_.push(SoundId::UiConfirm);
+    }
 }
 
 void Game::confirmModeSelection() {
@@ -907,6 +942,7 @@ void Game::confirmModeSelection() {
     selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
     characterSelectFocus_ = 0;
     menuScreen_ = MenuScreen::DogSelect;
+    soundEvents_.push(SoundId::UiConfirm);
 }
 
 void Game::startSelectedMode() {
@@ -949,21 +985,31 @@ void Game::menuGoBack() {
         cancelExitConfirmation();
         return;
     }
+    const MenuScreen prevScreen = menuScreen_;
     if (menuScreen_ == MenuScreen::DogSelect) {
         menuScreen_ = characterSelectFromMain_ ? MenuScreen::Main : MenuScreen::ModeSelect;
         characterSelectFromMain_ = false;
     } else {
         menuScreen_ = MenuScreen::Main;
     }
+    if (menuScreen_ != prevScreen) {
+        soundEvents_.push(SoundId::UiBack);
+    }
 }
 
 void Game::requestExitConfirmation() {
     if (state_ == GameState::Menu && menuScreen_ == MenuScreen::Main) {
+        if (!exitConfirmationOpen_) {
+            soundEvents_.push(SoundId::UiConfirm);
+        }
         exitConfirmationOpen_ = true;
     }
 }
 
 void Game::cancelExitConfirmation() {
+    if (exitConfirmationOpen_) {
+        soundEvents_.push(SoundId::UiBack);
+    }
     exitConfirmationOpen_ = false;
 }
 
@@ -982,6 +1028,7 @@ void Game::toggleMenuInstructions() {
     menuScreen_ = (menuScreen_ == MenuScreen::Instructions)
         ? MenuScreen::Main
         : MenuScreen::Instructions;
+    soundEvents_.push(SoundId::UiConfirm);
 }
 
 void Game::closeSubMenu() {
@@ -996,7 +1043,10 @@ bool Game::setInstructionsTab(int tab) {
     if (tab < 0 || tab >= 3) {
         return false;
     }
-    instructionsTab_ = tab;
+    if (instructionsTab_ != tab) {
+        instructionsTab_ = tab;
+        soundEvents_.push(SoundId::UiNavigate);
+    }
     return true;
 }
 
@@ -1030,6 +1080,7 @@ bool Game::selectDogBreed(DogBreed breed) {
 
 DogBreed Game::cycleSelectedDog(int delta) {
     selectedDogBreed_ = dogCatalog_.cycleSelectable(selectedDogBreed_, delta);
+    soundEvents_.push(SoundId::UiNavigate);
     return selectedDogBreed_;
 }
 
@@ -1052,6 +1103,7 @@ bool Game::selectOwnerAvatar(OwnerAvatar avatar) {
 
 OwnerAvatar Game::cycleSelectedOwner(int delta) {
     selectedOwnerAvatar_ = ownerCatalog_.cycleSelectable(selectedOwnerAvatar_, delta);
+    soundEvents_.push(SoundId::UiNavigate);
     return selectedOwnerAvatar_;
 }
 
@@ -1424,8 +1476,14 @@ RunProgressSummary Game::buildRunProgressSummary(bool runEnded, bool wonRescue) 
 }
 
 void Game::syncProgressionFrame() {
+    const int prevUnlocked = progression_.unlockedAchievementCount();
+    const int prevMissions = progression_.completedMissionsInRun();
     const RunProgressSummary summary = buildRunProgressSummary(false, false);
     progression_.processEvents(eventLog_.frameEvents(), summary);
+    if (progression_.unlockedAchievementCount() > prevUnlocked ||
+        progression_.completedMissionsInRun() > prevMissions) {
+        soundEvents_.push(SoundId::AchievementUnlock);
+    }
 }
 
 void Game::fixedUpdateEscape(float dt) {
@@ -1483,6 +1541,7 @@ void Game::fixedUpdateEscape(float dt) {
             trampEv)) {
         player_.applyTrampolineLaunch(trampEv.trampolineId, trampEv.launchSurfaceY, trampEv.boostVelocity);
         eventLog_.emit(GameplayEventType::TrampolineActivated, trampEv.trampolineId);
+        soundEvents_.push(SoundId::Trampoline);
         combo_.registerValidAction();
     }
 
@@ -1540,6 +1599,7 @@ void Game::fixedUpdateEscape(float dt) {
                         combo_.registerValidAction();
                         combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
                         eventLog_.emit(GameplayEventType::ObjectDestroyed, prop.id);
+                        soundEvents_.push(SoundId::ObstacleDestroy);
                         destroyedByMischief = true;
                     }
                 }
@@ -1566,6 +1626,7 @@ void Game::fixedUpdateEscape(float dt) {
                         combo_.registerValidAction();
                         combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
                         eventLog_.emit(GameplayEventType::ObjectDestroyed, prop.id);
+                        soundEvents_.push(SoundId::ObstacleDestroy);
                         destroyedByMischief = true;
                     }
                 }
@@ -1583,12 +1644,14 @@ void Game::fixedUpdateEscape(float dt) {
             for (int b = 0; b < lastCollisionResult_.leafHiddenBiscuits; ++b) {
                 eventLog_.emit(GameplayEventType::CookieCollected);
             }
+            soundEvents_.push(SoundId::CookieCollect);
         }
         if (player_.isMischiefActive()) {
             ++destroyedObjectsTotal_;
             combo_.registerValidAction();
             combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
             eventLog_.emit(GameplayEventType::ObjectDestroyed);
+            soundEvents_.push(SoundId::ObstacleDestroy);
         }
     }
 
@@ -1602,6 +1665,7 @@ void Game::fixedUpdateEscape(float dt) {
         player_.activatePowerUp(pev.type);
         eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
         eventLog_.emit(GameplayEventType::PowerUpActivated, pev.id, static_cast<int>(pev.type));
+        soundEvents_.push(SoundId::PowerUpCollect);
     }
 
     // 5. Resolucao de colisoes (destrutivel em Travessura > Major > RepeatedMinor > SingleMinor)
@@ -1667,10 +1731,12 @@ void Game::fixedUpdateEscape(float dt) {
                 if (cev.hasHiddenBiscuit) {
                     ++biscuitsCollected_;
                     eventLog_.emit(GameplayEventType::CookieCollected, cev.obstacleId);
+                    soundEvents_.push(SoundId::CookieCollect);
                 }
                 ++destroyedObjectsTotal_;
                 combo_.registerValidAction();
                 eventLog_.emit(GameplayEventType::ObjectDestroyed, cev.obstacleId);
+                soundEvents_.push(SoundId::ObstacleDestroy);
                 continue;
             }
 
@@ -1706,9 +1772,11 @@ void Game::fixedUpdateEscape(float dt) {
             world_.clearAllObstaclesAndHazards();
             shieldSmokeTimer_ = config::kShieldSmokeScreenDuration;
             collarPreventedMajorHit = true;
+            soundEvents_.push(SoundId::ShieldBreak);
         }
 
         if (majorHits > 0 && !collarPreventedMajorHit) {
+            soundEvents_.push(SoundId::ObstacleHit);
             highScore_.updateBestInMemory(score());
             if (score() > highScoreAtRunStart_ && score() > 0) {
                 isNewRecord_ = true;
@@ -1718,6 +1786,7 @@ void Game::fixedUpdateEscape(float dt) {
         }
 
         if (minorHits > 0) {
+            soundEvents_.push(SoundId::ObstacleHit);
             const bool alreadyVulnerable = player_.isVulnerable();
             player_.applyMinorCollision();
             if (alreadyVulnerable || minorHits >= 2) {
@@ -1742,6 +1811,7 @@ void Game::fixedUpdateEscape(float dt) {
         for (int b = 0; b < count; ++b) {
             eventLog_.emit(GameplayEventType::CookieCollected);
         }
+        soundEvents_.push(SoundId::CookieCollect);
     }
 
     // 6b. Registra superacao de obstaculos e superfices para eventos e combos
@@ -1834,6 +1904,7 @@ void Game::fixedUpdateRescue(float dt) {
             trampEv)) {
         player_.applyTrampolineLaunch(trampEv.trampolineId, trampEv.launchSurfaceY, trampEv.boostVelocity);
         eventLog_.emit(GameplayEventType::TrampolineActivated, trampEv.trampolineId);
+        soundEvents_.push(SoundId::Trampoline);
     }
 
     // 3. Acumula distancia percorrida pela tutora e marcos
@@ -1888,6 +1959,7 @@ void Game::fixedUpdateRescue(float dt) {
             ++powerUpsCollectedTotal_;
             player_.addFavoriteToy();
             eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
+            soundEvents_.push(SoundId::PowerUpCollect);
             char msg[96];
             std::snprintf(
                 msg, sizeof(msg),
@@ -1923,11 +1995,13 @@ void Game::fixedUpdateRescue(float dt) {
         totalCollisions_ += static_cast<int>(lastCollisionResult_.enteredObstacles.size());
 
         if (majorHits > 0) {
+            soundEvents_.push(SoundId::ObstacleHit);
             triggerGameOver(GameOverReason::MajorCollision);
             return;
         }
 
         if (minorHits > 0) {
+            soundEvents_.push(SoundId::ObstacleHit);
             const bool alreadyVulnerable = player_.isVulnerable();
             player_.applyMinorCollision();
             if (alreadyVulnerable || minorHits >= 2) {
@@ -1944,6 +2018,7 @@ void Game::fixedUpdateRescue(float dt) {
         for (int b = 0; b < lastCollisionResult_.biscuitsCollected; ++b) {
             eventLog_.emit(GameplayEventType::CookieCollected);
         }
+        soundEvents_.push(SoundId::CookieCollect);
         bool addedAny = false;
         for (int i = 0; i < lastCollisionResult_.biscuitsCollected; ++i) {
             if (player_.addTreat()) {
@@ -2024,6 +2099,7 @@ bool Game::movePlayerLeft() {
         recentLaneSwitchZ_ = player_.position().z;
         hasRecentLaneSwitch_ = true;
         advanceOnboardingOnAction(OnboardingStep::MoveLanes);
+        soundEvents_.push(SoundId::LaneSwitch);
     }
     return moved;
 }
@@ -2039,6 +2115,7 @@ bool Game::movePlayerRight() {
         recentLaneSwitchZ_ = player_.position().z;
         hasRecentLaneSwitch_ = true;
         advanceOnboardingOnAction(OnboardingStep::MoveLanes);
+        soundEvents_.push(SoundId::LaneSwitch);
     }
     return moved;
 }
@@ -2051,6 +2128,9 @@ bool Game::jumpPlayer() {
     if (jumped) {
         if (player_.jumpOrigin() == JumpOrigin::SuperJump) {
             particles_.spawnBootieJumpSparkles(player_.position());
+            soundEvents_.push(SoundId::SuperJump);
+        } else {
+            soundEvents_.push(SoundId::Jump);
         }
         advanceOnboardingOnAction(OnboardingStep::Jump);
     }
@@ -2063,6 +2143,7 @@ bool Game::duckOrFastFallPlayer() {
     }
     const bool acted = player_.isGrounded() ? player_.startDuck() : player_.triggerFastFall();
     if (acted) {
+        soundEvents_.push(SoundId::DuckSlide);
         advanceOnboardingOnAction(OnboardingStep::DuckOrSlide);
     }
     return acted;
@@ -2075,6 +2156,7 @@ bool Game::activateMischiefMode() {
     const bool activated = player_.activateMischiefMode();
     if (activated) {
         eventLog_.emit(GameplayEventType::MischiefActivated);
+        soundEvents_.push(SoundId::MischiefActivate);
         advanceOnboardingOnAction(OnboardingStep::ModeAbility);
         syncProgressionFrame();
     }
@@ -2131,6 +2213,7 @@ bool Game::offerTreat() {
     ++treatsUsedTotal_;
     eventLog_.emit(GameplayEventType::TreatUsed);
     eventLog_.emit(GameplayEventType::DogDistracted);
+    soundEvents_.push(SoundId::DogBark);
     advanceOnboardingOnAction(OnboardingStep::ModeAbility);
     syncProgressionFrame();
     char msg[96];
@@ -2190,6 +2273,7 @@ bool Game::useFavoriteToy() {
     ++favoriteToysUsedTotal_;
     eventLog_.emit(GameplayEventType::FavoriteToyUsed);
     eventLog_.emit(GameplayEventType::DogDistracted);
+    soundEvents_.push(SoundId::DogBark);
     advanceOnboardingOnAction(OnboardingStep::ModeAbility);
     syncProgressionFrame();
     char msg[96];
@@ -2229,6 +2313,7 @@ bool Game::callDogByName() {
     ++dogCallsTotal_;
     eventLog_.emit(GameplayEventType::DogCalled);
     eventLog_.emit(GameplayEventType::DogDistracted);
+    soundEvents_.push(SoundId::DogBark);
     advanceOnboardingOnAction(OnboardingStep::ModeAbility);
     syncProgressionFrame();
     char msg[96];
@@ -2280,9 +2365,11 @@ void Game::togglePause() {
     if (state_ == GameState::Playing) {
         state_ = GameState::Paused;
         timestep_.resetAccumulator();
+        soundEvents_.push(SoundId::UiConfirm);
     } else if (state_ == GameState::Paused) {
         state_ = GameState::Playing;
         timestep_.resetAccumulator();
+        soundEvents_.push(SoundId::UiConfirm);
     }
 }
 
@@ -3048,9 +3135,16 @@ void Game::triggerGameOver(GameOverReason reason) {
     timestep_.resetAccumulator();
 
     eventLog_.emit(GameplayEventType::RunFinished, 0u, static_cast<int>(reason), distanceTraveled_);
+    const int prevUnlocked = progression_.unlockedAchievementCount();
+    const int prevMissions = progression_.completedMissionsInRun();
     const RunProgressSummary summary = buildRunProgressSummary(true, false);
     progression_.processEvents(eventLog_.frameEvents(), summary);
     progression_.finalizeRun(summary);
+    if (progression_.unlockedAchievementCount() > prevUnlocked ||
+        progression_.completedMissionsInRun() > prevMissions) {
+        soundEvents_.push(SoundId::AchievementUnlock);
+    }
+    soundEvents_.push(SoundId::GameOver);
 
     // No Modo Fuga, salva novo recorde de pontuacao; no Modo Resgate, derrotas NUNCA atualizam o melhor tempo
     if (gameMode_ == GameMode::Escape) {
@@ -3074,9 +3168,16 @@ void Game::triggerVictory() {
     timestep_.resetAccumulator();
 
     eventLog_.emit(GameplayEventType::RunFinished, 0u, 0, distanceTraveled_);
+    const int prevUnlocked = progression_.unlockedAchievementCount();
+    const int prevMissions = progression_.completedMissionsInRun();
     const RunProgressSummary summary = buildRunProgressSummary(true, true);
     progression_.processEvents(eventLog_.frameEvents(), summary);
     progression_.finalizeRun(summary);
+    if (progression_.unlockedAchievementCount() > prevUnlocked ||
+        progression_.completedMissionsInRun() > prevMissions) {
+        soundEvents_.push(SoundId::AchievementUnlock);
+    }
+    soundEvents_.push(SoundId::Victory);
 
     if (gameMode_ == GameMode::Rescue) {
         if (rescueRecord_.updateBestTimeInMemory(matchElapsedTime_)) {

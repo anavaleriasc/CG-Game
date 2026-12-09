@@ -8,7 +8,7 @@ ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
 .SHELLFLAGS := /C
 CXX ?= g++
-DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32
+DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32 -lwinmm
 RELEASE_LDFLAGS := -static-libgcc -static-libstdc++ -lfreeglut_static -lglu32 -lopengl32 -lwinmm -lgdi32
 DEBUG_EXT := .exe
 RELEASE_EXT := .exe
@@ -35,7 +35,7 @@ endif
 COMMON_CXXFLAGS := -std=c++14 -Wall -Wextra -Wpedantic -MMD -MP -Isrc
 DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0
 RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(if $(filter Windows_NT,$(OS)),-DFREEGLUT_STATIC) -O2 -fno-ipa-cp -DNDEBUG
-TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests
+TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests -DFUR_AWAY_HEADLESS_AUDIO
 
 # Diretorios de saida (somente caminhos relativos)
 BUILD_DIR       := build
@@ -68,8 +68,9 @@ LOGIC_SRCS := \
 	src/assets/ImageLoader.cpp \
 	src/assets/TrueTypeFont.cpp
 
-# Fontes graficos e entrypoint FreeGLUT
+# Fontes graficos, audio e entrypoint FreeGLUT
 GRAPHICS_SRCS := \
+	src/audio/AudioManager.cpp \
 	src/assets/AssetManager.cpp \
 	src/graphics/Renderer.cpp \
 	src/graphics/HUD.cpp \
@@ -99,11 +100,12 @@ TEST_SRCS := \
 	tests/test_trampoline_highwall.cpp \
 	tests/test_assets.cpp \
 	tests/test_final_gameplay_expansion.cpp \
-	tests/test_true_type_font_and_menu.cpp
+	tests/test_true_type_font_and_menu.cpp \
+	tests/test_audio.cpp
 
 DEBUG_OBJS   := $(patsubst %.cpp,$(DEBUG_OBJ_DIR)/%.o,$(APP_SRCS))
 RELEASE_OBJS := $(patsubst %.cpp,$(RELEASE_OBJ_DIR)/%.o,$(APP_SRCS))
-TEST_OBJS    := $(patsubst %.cpp,$(TEST_OBJ_DIR)/%.o,$(LOGIC_SRCS) $(TEST_SRCS))
+TEST_OBJS    := $(patsubst %.cpp,$(TEST_OBJ_DIR)/%.o,$(LOGIC_SRCS) src/audio/AudioManager.cpp $(TEST_SRCS))
 ALL_DEPS     := $(DEBUG_OBJS:.o=.d) $(RELEASE_OBJS:.o=.d) $(TEST_OBJS:.o=.d)
 
 .PHONY: all release test clean

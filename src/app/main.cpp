@@ -18,6 +18,7 @@
 #include <GL/freeglut.h>
 
 #include "assets/ImageLoader.h"
+#include "audio/AudioManager.h"
 #include "core/Game.h"
 #include "core/GameConfig.h"
 #include "graphics/Renderer.h"
@@ -29,6 +30,7 @@ using SteadyClock = std::chrono::steady_clock;
 struct AppContext {
     paw::Game game;
     paw::Renderer renderer;
+    paw::AudioManager audio;
     SteadyClock::time_point lastTickTime;
     bool clockInitialized;
     bool windowVisible;
@@ -43,6 +45,7 @@ struct AppContext {
     AppContext()
         : game(),
           renderer(),
+          audio(),
           lastTickTime(),
           clockInitialized(false),
           windowVisible(true),
@@ -67,9 +70,16 @@ unsigned char normalizeAsciiKey(unsigned char key) {
     return key;
 }
 
+void flushGameAudio() {
+    if (gApp != nullptr && !gApp->closing) {
+        gApp->audio.consumeAndPlay(gApp->game.mutableSoundEvents());
+    }
+}
+
 void requestCleanExit() {
     if (gApp != nullptr && !gApp->closing) {
         gApp->closing = true;
+        gApp->audio.shutdown();
         gApp->renderer.shutdown();
         gApp->game.shutdown();
         glutLeaveMainLoop();
@@ -341,6 +351,8 @@ void onTimer(int /*value*/) {
 
     if (gApp->windowVisible) {
         gApp->game.advanceFrame(elapsed.count());
+        gApp->audio.update(elapsed.count());
+        gApp->audio.consumeAndPlay(gApp->game.mutableSoundEvents());
         glutPostRedisplay();
     } else {
         gApp->game.onWindowMinimized();
@@ -609,6 +621,7 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
             }
         }
         if (!gApp->closing) {
+            flushGameAudio();
             glutPostRedisplay();
         }
         return;
@@ -618,9 +631,11 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         if (key == ' ' || key == '\r' || key == '\n' || key == 27) {
             gApp->game.skipIntroCutscene();
             gApp->lastTickTime = SteadyClock::now();
+            flushGameAudio();
             glutPostRedisplay();
         } else if (key == 'm') {
             gApp->game.returnToMenu();
+            flushGameAudio();
             glutPostRedisplay();
         }
         return;
@@ -633,6 +648,7 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         } else if (key == 'm' || key == 27) {
             gApp->game.returnToMenu();
         }
+        flushGameAudio();
         glutPostRedisplay();
         return;
     }
@@ -647,6 +663,7 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         } else if (key == 'm') {
             gApp->game.returnToMenu();
         }
+        flushGameAudio();
         glutPostRedisplay();
         return;
     }
@@ -714,6 +731,7 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         default:
             break;
     }
+    flushGameAudio();
 }
 
 void onKeyboardUp(unsigned char rawKey, int /*x*/, int /*y*/) {
@@ -764,6 +782,21 @@ void onSpecialKey(int key, int /*x*/, int /*y*/) {
         glutPostRedisplay();
         return;
     }
+    if (key == GLUT_KEY_F6) {
+        const bool muted = gApp->audio.toggleMute();
+        std::printf("[Audio] %s\n", muted ? "Mudo ativado" : "Som ativado");
+        return;
+    }
+    if (key == GLUT_KEY_F7) {
+        gApp->audio.setVolume(gApp->audio.volume() - 0.10f);
+        std::printf("[Audio] Volume: %.0f%%\n", static_cast<double>(gApp->audio.volume() * 100.0f));
+        return;
+    }
+    if (key == GLUT_KEY_F8) {
+        gApp->audio.setVolume(gApp->audio.volume() + 0.10f);
+        std::printf("[Audio] Volume: %.0f%%\n", static_cast<double>(gApp->audio.volume() * 100.0f));
+        return;
+    }
     if (key == GLUT_KEY_F12) {
         ensureDirRecursive("docs/screenshots");
         captureBackbufferToBmp(*gApp, "docs/screenshots/manual_capture.bmp");
@@ -775,15 +808,19 @@ void onSpecialKey(int key, int /*x*/, int /*y*/) {
     if (state == paw::GameState::Menu) {
         if (key == GLUT_KEY_UP) {
             gApp->game.menuMoveVertical(-1);
+            flushGameAudio();
             glutPostRedisplay();
         } else if (key == GLUT_KEY_DOWN) {
             gApp->game.menuMoveVertical(1);
+            flushGameAudio();
             glutPostRedisplay();
         } else if (key == GLUT_KEY_LEFT) {
             gApp->game.menuMoveHorizontal(-1);
+            flushGameAudio();
             glutPostRedisplay();
         } else if (key == GLUT_KEY_RIGHT) {
             gApp->game.menuMoveHorizontal(1);
+            flushGameAudio();
             glutPostRedisplay();
         }
         return;
@@ -813,6 +850,7 @@ void onSpecialKey(int key, int /*x*/, int /*y*/) {
         default:
             break;
     }
+    flushGameAudio();
 }
 
 void onSpecialKeyUp(int key, int /*x*/, int /*y*/) {
@@ -902,10 +940,12 @@ void onMouseButton(int button, int state, int x, int y) {
             } else {
                 gApp->game.activateMischiefMode();
             }
+            flushGameAudio();
             glutPostRedisplay();
         } else if (button == GLUT_RIGHT_BUTTON) {
             if (gApp->game.gameMode() == paw::GameMode::Rescue) {
                 gApp->game.attemptManualCapture();
+                flushGameAudio();
                 glutPostRedisplay();
             }
         }
@@ -915,6 +955,7 @@ void onMouseButton(int button, int state, int x, int y) {
     // Roda do mouse no Menu (FreeGLUT: 3 = cima, 4 = baixo)
     if (gameState == paw::GameState::Menu && (button == 3 || button == 4)) {
         gApp->game.menuMoveSelection(button == 3 ? -1 : 1);
+        flushGameAudio();
         glutPostRedisplay();
         return;
     }
@@ -924,6 +965,7 @@ void onMouseButton(int button, int state, int x, int y) {
         gameState == paw::GameState::Menu &&
         gApp->game.menuScreen() != paw::MenuScreen::Main) {
         gApp->game.menuGoBack();
+        flushGameAudio();
         glutPostRedisplay();
         return;
     }
@@ -1039,6 +1081,7 @@ void onMouseButton(int button, int state, int x, int y) {
     }
 
     if (!gApp->closing) {
+        flushGameAudio();
         glutPostRedisplay();
     }
 }
@@ -1080,6 +1123,7 @@ int main(int argc, char** argv) {
     app.game.init(static_cast<std::uint32_t>(
         std::chrono::system_clock::now().time_since_epoch().count()));
     app.renderer.init();
+    app.audio.init(app.visualReviewMode || !showcaseDir.empty());
     app.renderer.reshape(paw::config::kWindowWidth, paw::config::kWindowHeight);
     app.game.onViewportResized(paw::config::kWindowWidth, paw::config::kWindowHeight);
     app.lastTickTime = SteadyClock::now();
@@ -1099,6 +1143,7 @@ int main(int argc, char** argv) {
 
     if (!showcaseDir.empty()) {
         runShowcaseCapture(app, showcaseDir);
+        app.audio.shutdown();
         app.renderer.shutdown();
         app.game.shutdown();
         gApp = nullptr;
@@ -1109,6 +1154,7 @@ int main(int argc, char** argv) {
 
     glutMainLoop();
 
+    app.audio.shutdown();
     app.game.shutdown();
     gApp = nullptr;
     return 0;

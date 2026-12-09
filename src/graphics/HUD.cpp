@@ -107,8 +107,9 @@ void initializeHudTextures() {
     }
     glPopAttrib();
   };
-  loadBackdrop("imagem_inicial.jpeg", "inicial", runtime.initialMenuTexture);
-  loadBackdrop("imagem_de_fundo.jpeg", "secundario",
+  loadBackdrop("assets/textures/imagem_inicial.jpeg", "inicial",
+               runtime.initialMenuTexture);
+  loadBackdrop("assets/textures/imagem_de_fundo.jpeg", "secundario",
                runtime.secondaryMenuTexture);
 }
 
