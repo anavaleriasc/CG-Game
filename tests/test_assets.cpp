@@ -119,6 +119,16 @@ PAW_TEST(Assets_LoadHouseTextureBmpAndFallbackSafety) {
     PAW_EXPECT_EQ(fallback.height, 64);
 }
 
+PAW_TEST(Assets_LoadMainMenuBackgroundBmp) {
+    ImageData img;
+    std::string err;
+    PAW_EXPECT_TRUE(
+        loadBmp24("assets/textures/main_menu_background.bmp", img, &err));
+    PAW_EXPECT_TRUE(img.valid());
+    PAW_EXPECT_EQ(img.width, 2720);
+    PAW_EXPECT_EQ(img.height, 1530);
+}
+
 PAW_TEST(Assets_LoadTreeCollectionAndVehiclesWithClustering) {
     // 1. Pack de arvores (200 modelos completos, centralizados na base Y=0 e UVs validos)
     {

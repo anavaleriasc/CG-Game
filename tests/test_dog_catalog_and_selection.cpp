@@ -568,13 +568,15 @@ PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
 
-    // Indices invalidos ou fora da tela nao alteram estado (6 opcoes: 0..5)
+    // O indice 6 seleciona Sair; indices negativos ou acima do total sao invalidos.
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(4));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_FALSE(game.setMenuSelectedOption(-1));
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(5));
-    PAW_EXPECT_FALSE(game.setMenuSelectedOption(6));
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(6));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 6);
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(7));
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
     PAW_EXPECT_FALSE(game.setModeSelectedOption(1));

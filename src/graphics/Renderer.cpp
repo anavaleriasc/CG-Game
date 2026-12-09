@@ -1,5 +1,7 @@
 #include "graphics/Renderer.h"
 
+#include "graphics/DogVisualTuning.h"
+
 #include <cmath>
 
 #include <GL/freeglut.h>
@@ -1545,12 +1547,14 @@ void Renderer::drawSegment(
     }
 
     // 10. Obstaculos da pista (incluindo veiculos/plataformas transitaveis)
-    for (std::size_t i = 0; i < segment.obstacles.size(); ++i) {
+    for (std::size_t i = 0; !world.isSuppressingObstacles() &&
+                            i < segment.obstacles.size(); ++i) {
         drawObstacle(segment.obstacles[i]);
     }
 
     // 10b. Rampas de acesso inclinadas (superficies transitaveis inclinadas)
-    for (std::size_t i = 0; i < segment.surfaces.size(); ++i) {
+    for (std::size_t i = 0; !world.isSuppressingObstacles() &&
+                            i < segment.surfaces.size(); ++i) {
         const WalkableSurface& surface = segment.surfaces[i];
         if (surface.active && surface.type == SurfaceType::Ramp) {
             drawRampSurface(surface);
@@ -1558,14 +1562,16 @@ void Renderer::drawSegment(
     }
 
     // 10c. Trampolins interativos (chao ou plataformas elevadas)
-    for (std::size_t i = 0; i < segment.trampolines.size(); ++i) {
+    for (std::size_t i = 0; !world.isSuppressingObstacles() &&
+                            i < segment.trampolines.size(); ++i) {
         if (segment.trampolines[i].active) {
             drawTrampoline(segment.trampolines[i]);
         }
     }
 
     // 10d. Obstaculos dinamicos essenciais e pilhas de folhas
-    for (std::size_t i = 0; i < segment.dynamicProps.size(); ++i) {
+    for (std::size_t i = 0; !world.isSuppressingObstacles() &&
+                            i < segment.dynamicProps.size(); ++i) {
         drawDynamicProp(segment.dynamicProps[i], biscuitAnimTime);
     }
 
@@ -2752,6 +2758,7 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
         glTranslatef(biscuit.position.x, biscuit.position.y + bobY, biscuit.position.z);
         glRotatef(rotY, 0.0f, 1.0f, 0.0f);
         glRotatef(10.0f * std::sin(animTime * 2.6f + phase), 0.0f, 0.0f, 1.0f);
+        glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
 
         if (assets_.hasBiscuitModel()) {
             assets_.drawBiscuitModel();
@@ -2759,7 +2766,7 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
             glCallList(biscuitList_);
         } else {
             glColor3f(0.98f, 0.79f, 0.28f);
-            drawBox(0.38f, 0.11f, 0.12f);
+            drawBox(0.15f, 0.075f, 0.05f);
         }
     glPopMatrix();
     // Brilho dourado leve quando atraido pelo Superfaro
@@ -3350,6 +3357,7 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
     const bool isCorgi = (dog.breed == DogBreed::Corgi);
     const bool isBeagle = (dog.breed == DogBreed::Beagle);
     const bool isPointyEarBreed = isCorgi || (dog.breed == DogBreed::Husky);
+    const DogVisualTuning visualTuning = dogVisualTuning(dog.breed);
     const float breedScaleX = isCorgi ? 1.08f : (isBeagle ? 1.16f : 1.0f);
     const float breedScaleY = isCorgi ? 0.88f :
         ((dog.breed == DogBreed::Husky) ? 1.14f : (isBeagle ? 1.24f : 1.0f));
@@ -3401,9 +3409,9 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             const float pScaleX = lerp(1.0f, 1.04f, slideT);
             const float pScaleY = lerp(1.0f, 0.86f, slideT);
             const float pScaleZ = lerp(1.0f, 1.08f, slideT);
-            glScalef(dog.modelScale.x * breedScaleX * pScaleX,
-                     dog.modelScale.y * breedScaleY * pScaleY,
-                     dog.modelScale.z * breedScaleZ * pScaleZ);
+            glScalef(dog.modelScale.x * breedScaleX * visualTuning.overallScale * pScaleX,
+                     dog.modelScale.y * breedScaleY * visualTuning.overallScale * pScaleY,
+                     dog.modelScale.z * breedScaleZ * visualTuning.overallScale * pScaleZ);
             drawArticulatedDog(
                 dog,
                 slideT,
@@ -3417,9 +3425,9 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 collarOverrideColor
             );
         } else {
-        glScalef(dog.modelScale.x * breedScaleX * scaleX,
-                 dog.modelScale.y * breedScaleY * scaleY,
-                 dog.modelScale.z * breedScaleZ * scaleZ);
+        glScalef(dog.modelScale.x * breedScaleX * visualTuning.overallScale * scaleX,
+                 dog.modelScale.y * breedScaleY * visualTuning.overallScale * scaleY,
+                 dog.modelScale.z * breedScaleZ * visualTuning.overallScale * scaleZ);
 
         // 1. Corpo com volumes arredondados (abaixa rente ao chao no deslize mantendo pelagem fofa)
         glColor3f(bodyR, bodyG, bodyB);
@@ -3504,6 +3512,7 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             glTranslatef(0.0f, 0.48f - 0.24f * slideT, -0.43f - 0.08f * slideT);
             glRotatef(dog.headYawDegrees, 0.0f, 1.0f, 0.0f);
             glRotatef(11.0f * slideT, 1.0f, 0.0f, 0.0f);
+            glScalef(visualTuning.headWidthScale, 1.0f, 1.0f);
 
             // Cranio
             glColor3f(bodyR, bodyG, bodyB);
@@ -3538,7 +3547,8 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 const float muzzleDepth = isBeagle ? 1.52f : (isCorgi ? 1.42f : 1.18f);
                 const float muzzleWidth = isBeagle ? 1.08f : (isCorgi ? 1.18f : 0.88f);
                 glTranslatef(0.0f, -0.028f, -0.140f - (isBeagle || isCorgi ? 0.018f : 0.0f));
-                glScalef(muzzleWidth, isBeagle ? 0.90f : 0.76f, muzzleDepth);
+                glScalef(muzzleWidth, isBeagle ? 0.90f : 0.76f,
+                         muzzleDepth * visualTuning.muzzleDepthScale);
                 glutSolidSphere(isBeagle ? 0.080 : 0.075, 10, 8);
             glPopMatrix();
 
@@ -3834,7 +3844,13 @@ void Renderer::drawArticulatedDog(
                 glTranslatef(headPivot.x, headPivot.y, headPivot.z);
                 glRotatef(headPitchDeg, 1.0f, 0.0f, 0.0f);
                 glRotatef(headRollDeg, 0.0f, 0.0f, 1.0f);
-                assets_.drawDogPart(breed, DogPart::Head, furTint, false, collarOverrideColor);
+                glPushMatrix();
+                    const DogVisualTuning visualTuning = dogVisualTuning(breed);
+                    glScalef(visualTuning.headWidthScale, 1.0f,
+                             visualTuning.muzzleDepthScale);
+                    assets_.drawDogPart(breed, DogPart::Head, furTint, false,
+                                        collarOverrideColor);
+                glPopMatrix();
 
                 const DogPart earParts[2] = {DogPart::EarLeft, DogPart::EarRight};
                 const float earSides[2] = {-1.0f, 1.0f};
@@ -5401,6 +5417,7 @@ void Renderer::drawIntroStimulus(const IntroStimulusRenderState& stimulus) const
     glPushMatrix();
         glTranslatef(pos.x, pos.y, pos.z);
         glRotatef(stimulus.yawDegrees, 0.0f, 1.0f, 0.0f);
+        glScalef(0.30f, 0.30f, 0.30f);
 
         // Corpo esguio da borboleta + antenas visiveis
         glColor3f(0.16f, 0.12f, 0.22f);
@@ -5982,15 +5999,6 @@ void Renderer::drawDynamicProp(const DynamicProp& prop, float animTime) const {
         }
 
         case DynamicPropType::RollingBall:
-            drawContactShadow(prop.position.x, prop.position.z, 0.38f, 0.38f, prop.bounds.min.y);
-            glPushMatrix();
-                glTranslatef(prop.position.x, prop.position.y, prop.position.z);
-                glRotatef(prop.spinDegrees, 0.0f, 0.0f, 1.0f);
-                glColor3f(0.95f, 0.36f, 0.24f);
-                if (!assets_.drawExpansionProp(ExpansionPropMesh::RollingBall, 0.62f)) {
-                    glutSolidSphere(0.31, 14, 10);
-                }
-            glPopMatrix();
             break;
 
         case DynamicPropType::TimedGate: {

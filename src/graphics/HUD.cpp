@@ -7,6 +7,7 @@
 
 #include <GL/freeglut.h>
 
+#include "assets/ImageLoader.h"
 #include "assets/TrueTypeFont.h"
 #include "core/GameConfig.h"
 #include "math/MathTypes.h"
@@ -19,15 +20,18 @@ constexpr float kHudPi = 3.14159265f;
 constexpr float kMenuBrandTitleSize = 64.0f;
 char kSmallFontToken;
 char kMediumFontToken;
+char kSkillBodyFontToken;
+char kRecordsSummaryFontToken;
 char kTitleFontToken;
 
 struct HudFontRuntime {
   TrueTypeFont font;
   GLuint fontTexture;
+  GLuint menuTexture;
   bool initialized;
 
   HudFontRuntime()
-      : font(), fontTexture(0u), initialized(false) {}
+      : font(), fontTexture(0u), menuTexture(0u), initialized(false) {}
 };
 
 HudFontRuntime &fontRuntime() {
@@ -42,33 +46,64 @@ float fontPixelHeight(void *font) {
   if (font == &kMediumFontToken) {
     return 24.0f;
   }
+  if (font == &kSkillBodyFontToken) {
+    return HUD::skillBodyFontPixelHeight();
+  }
+  if (font == &kRecordsSummaryFontToken) {
+    return HUD::recordsSummaryFontPixelHeight();
+  }
   return 17.0f;
 }
 
 void initializeHudTextures() {
   HudFontRuntime &runtime = fontRuntime();
-  if (runtime.initialized) {
+  if (runtime.initialized || glGetString(GL_VERSION) == nullptr) {
     return;
   }
   runtime.initialized = true;
-  if (!runtime.font.loadDefault() || !runtime.font.isLoaded()) {
-    return;
+
+  if (runtime.font.loadDefault() && runtime.font.isLoaded()) {
+    glPushAttrib(GL_TEXTURE_BIT | GL_PIXEL_MODE_BIT);
+    glGenTextures(1, &runtime.fontTexture);
+    if (runtime.fontTexture != 0u) {
+      glBindTexture(GL_TEXTURE_2D, runtime.fontTexture);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, TrueTypeFont::kAtlasWidth,
+                   TrueTypeFont::kAtlasHeight, 0, GL_ALPHA, GL_UNSIGNED_BYTE,
+                   &runtime.font.atlasPixels()[0]);
+    }
+    glPopAttrib();
   }
 
-  glPushAttrib(GL_TEXTURE_BIT | GL_PIXEL_MODE_BIT);
-  glGenTextures(1, &runtime.fontTexture);
-  if (runtime.fontTexture != 0u) {
-    glBindTexture(GL_TEXTURE_2D, runtime.fontTexture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, TrueTypeFont::kAtlasWidth,
-                 TrueTypeFont::kAtlasHeight, 0, GL_ALPHA, GL_UNSIGNED_BYTE,
-                 &runtime.font.atlasPixels()[0]);
+  ImageData menuImage;
+  std::string imageError;
+  if (loadBmp24("assets/textures/main_menu_background.bmp", menuImage,
+                &imageError) &&
+      menuImage.valid()) {
+    glPushAttrib(GL_TEXTURE_BIT | GL_PIXEL_MODE_BIT);
+    glGenTextures(1, &runtime.menuTexture);
+    if (runtime.menuTexture != 0u) {
+      glBindTexture(GL_TEXTURE_2D, runtime.menuTexture);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, menuImage.width,
+                   menuImage.height, 0, GL_RGB, GL_UNSIGNED_BYTE,
+                   &menuImage.rgb[0]);
+    }
+    glPopAttrib();
+  } else {
+    std::fprintf(stderr,
+                 "[HUD] Aviso: fundo da tela inicial indisponivel (%s); "
+                 "usando fundo solido.\n",
+                 imageError.c_str());
   }
-  glPopAttrib();
 }
 
 void shutdownHudTextures() {
@@ -76,6 +111,10 @@ void shutdownHudTextures() {
   if (runtime.fontTexture != 0u) {
     glDeleteTextures(1, &runtime.fontTexture);
     runtime.fontTexture = 0u;
+  }
+  if (runtime.menuTexture != 0u) {
+    glDeleteTextures(1, &runtime.menuTexture);
+    runtime.menuTexture = 0u;
   }
   runtime.initialized = false;
 }
@@ -381,6 +420,29 @@ void drawCenteredStrokeTitle(float cx, float y, float targetHeightPx,
   drawTrueTypeStringAtSize(startX, y, targetHeightPx, text, r, g, b);
 }
 
+void drawMenuBackdropImage(float width, float height) {
+  const GLuint texture = fontRuntime().menuTexture;
+  if (texture == 0u) {
+    return;
+  }
+
+  glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TEXTURE_BIT);
+  glDisable(GL_LIGHTING);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+  glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+  glBegin(GL_QUADS);
+  glTexCoord2f(0.0f, 0.0f); glVertex2f(0.0f, 0.0f);
+  glTexCoord2f(1.0f, 0.0f); glVertex2f(width, 0.0f);
+  glTexCoord2f(1.0f, 1.0f); glVertex2f(width, height);
+  glTexCoord2f(0.0f, 1.0f); glVertex2f(0.0f, height);
+  glEnd();
+  glPopAttrib();
+}
+
 enum class PillVariant { Primary, Secondary, Ghost, Danger };
 
 void drawPillButton(const HudRect &rect, void *font, const char *label,
@@ -502,24 +564,6 @@ HudRect computeMenuCardRect(MenuScreen screen, int width, int height) {
   const float h = static_cast<float>((height > 0) ? height : 1);
   const float margin = clamp(((w < h) ? w : h) * 0.035f, 16.0f, 32.0f);
   return HudRect(margin, margin, w - margin, h - margin);
-}
-
-HudRect mainMenuButtonRect(const HudRect &card, int index) {
-  const float cx = (card.x0 + card.x1) * 0.5f;
-  if (index == 0) {
-    return HudRect(cx - 142.0f, card.y1 - 304.0f, cx + 142.0f,
-                   card.y1 - 244.0f);
-  }
-  if (index == 6) {
-    return HudRect(cx - 78.0f, card.y0 + 24.0f, cx + 78.0f,
-                   card.y0 + 66.0f);
-  }
-  const float btnW = 144.0f;
-  const float gap = 12.0f;
-  const float totalW = btnW * 5.0f + gap * 4.0f;
-  const float startX = cx - totalW * 0.5f;
-  const float bx0 = startX + static_cast<float>(index - 1) * (btnW + gap);
-  return HudRect(bx0, card.y0 + 82.0f, bx0 + btnW, card.y0 + 130.0f);
 }
 
 HudRect exitConfirmationRect(int width, int height) {
@@ -732,6 +776,140 @@ void drawMiniTriangle(float x0, float y0, float x1, float y0b, float x2,
   glDisable(GL_BLEND);
 }
 
+void drawIllustrationEllipse(float cx, float cy, float rx, float ry, float r,
+                             float g, float b, float a) {
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glColor4f(r, g, b, a);
+  glBegin(GL_TRIANGLE_FAN);
+  glVertex2f(cx, cy);
+  for (int i = 0; i <= 20; ++i) {
+    const float angle = 2.0f * kHudPi * static_cast<float>(i) / 20.0f;
+    glVertex2f(cx + std::cos(angle) * rx, cy + std::sin(angle) * ry);
+  }
+  glEnd();
+  glDisable(GL_BLEND);
+}
+
+void drawInstructionStreetIllustration(HudStreetIllustrationKind kind,
+                                       float x0, float y0, float x1, float y1) {
+  const float w = x1 - x0;
+  const float h = y1 - y0;
+  drawRoundedRect(x0 + 4.0f, y0 + 2.0f, x1 - 4.0f, y0 + 10.0f, 4.0f,
+                  0.24f, 0.29f, 0.34f, 0.98f);
+
+  if (kind == HudStreetIllustrationKind::RampAndTruck) {
+    const float truckX = x0 + w * 0.36f;
+    const float deckY = y0 + h * 0.68f;
+    drawMiniTriangle(x0 + 14.0f, y0 + 10.0f, truckX + 5.0f, y0 + 10.0f,
+                     truckX + 5.0f, deckY, 0.82f, 0.56f, 0.28f, 0.98f);
+    drawRoundedRect(truckX, deckY, x1 - 42.0f, deckY + 7.0f, 2.0f,
+                    0.92f, 0.72f, 0.34f, 1.0f);
+    drawRoundedRect(truckX + 8.0f, y0 + 17.0f, x1 - 48.0f, deckY, 4.0f,
+                    0.34f, 0.58f, 0.82f, 0.98f);
+    drawRoundedRect(x1 - 60.0f, y0 + 17.0f, x1 - 20.0f, deckY + 1.0f,
+                    5.0f, 0.86f, 0.38f, 0.25f, 0.98f);
+    drawRoundedRect(x1 - 54.0f, y0 + 37.0f, x1 - 27.0f, y0 + 52.0f,
+                    3.0f, 0.18f, 0.30f, 0.40f, 1.0f);
+    drawIllustrationEllipse(truckX + 34.0f, y0 + 14.0f, 9.0f, 8.0f,
+                            0.10f, 0.13f, 0.17f, 1.0f);
+    drawIllustrationEllipse(x1 - 43.0f, y0 + 14.0f, 9.0f, 8.0f,
+                            0.10f, 0.13f, 0.17f, 1.0f);
+    drawIllustrationEllipse(truckX + 34.0f, y0 + 14.0f, 3.6f, 3.4f,
+                            0.68f, 0.74f, 0.78f, 1.0f);
+    drawIllustrationEllipse(x1 - 43.0f, y0 + 14.0f, 3.6f, 3.4f,
+                            0.68f, 0.74f, 0.78f, 1.0f);
+    glColor4f(0.98f, 0.88f, 0.54f, 0.95f);
+    glLineWidth(2.0f);
+    glBegin(GL_LINES);
+    glVertex2f(x0 + 28.0f, y0 + 14.0f);
+    glVertex2f(truckX + 1.0f, deckY - 3.0f);
+    glEnd();
+    glLineWidth(1.0f);
+    return;
+  }
+
+  if (kind == HudStreetIllustrationKind::TrampolineAndWall) {
+    const float wallX = x1 - 70.0f;
+    drawRoundedRect(wallX, y0 + 10.0f, wallX + 54.0f, y1 - 5.0f, 3.0f,
+                    0.70f, 0.28f, 0.22f, 1.0f);
+    glColor4f(0.92f, 0.56f, 0.40f, 0.9f);
+    glLineWidth(1.5f);
+    glBegin(GL_LINES);
+    glVertex2f(wallX, y0 + 28.0f); glVertex2f(wallX + 54.0f, y0 + 28.0f);
+    glVertex2f(wallX, y0 + 45.0f); glVertex2f(wallX + 54.0f, y0 + 45.0f);
+    glVertex2f(wallX + 18.0f, y0 + 10.0f); glVertex2f(wallX + 18.0f, y0 + 28.0f);
+    glVertex2f(wallX + 38.0f, y0 + 28.0f); glVertex2f(wallX + 38.0f, y0 + 45.0f);
+    glEnd();
+    glLineWidth(1.0f);
+
+    const float matX0 = x0 + 28.0f;
+    const float matX1 = x0 + w * 0.43f;
+    drawRoundedRect(matX0, y0 + 19.0f, matX1, y0 + 29.0f, 4.0f,
+                    0.20f, 0.78f, 0.86f, 1.0f);
+    drawRoundedRect(matX0 + 8.0f, y0 + 13.0f, matX0 + 13.0f, y0 + 20.0f,
+                    2.0f, 0.55f, 0.62f, 0.68f, 1.0f);
+    drawRoundedRect(matX1 - 13.0f, y0 + 13.0f, matX1 - 8.0f, y0 + 20.0f,
+                    2.0f, 0.55f, 0.62f, 0.68f, 1.0f);
+    glColor4f(0.38f, 0.94f, 0.98f, 0.95f);
+    glLineWidth(2.4f);
+    glBegin(GL_LINE_STRIP);
+    glVertex2f(matX0 + 5.0f, y0 + 30.0f);
+    glVertex2f(matX0 + 14.0f, y0 + 37.0f);
+    glVertex2f(matX0 + 23.0f, y0 + 30.0f);
+    glVertex2f(matX0 + 32.0f, y0 + 37.0f);
+    glVertex2f(matX0 + 41.0f, y0 + 30.0f);
+    glEnd();
+    glLineWidth(1.0f);
+    drawMiniTriangle(matX1 + 8.0f, y0 + 40.0f, wallX - 10.0f, y0 + 40.0f,
+                     wallX - 1.0f, y0 + 53.0f, 0.38f, 0.94f, 0.98f, 0.9f);
+    return;
+  }
+
+  const float puddleX = x0 + w * 0.18f;
+  drawIllustrationEllipse(puddleX, y0 + 14.0f, 26.0f, 8.0f,
+                          0.30f, 0.60f, 0.78f, 0.95f);
+  drawIllustrationEllipse(puddleX - 4.0f, y0 + 16.0f, 8.0f, 2.2f,
+                          0.64f, 0.84f, 0.92f, 0.9f);
+
+  const float sprinklerX = x0 + w * 0.38f;
+  drawRoundedRect(sprinklerX - 4.0f, y0 + 10.0f, sprinklerX + 4.0f,
+                  y0 + 25.0f, 3.0f, 0.46f, 0.68f, 0.82f, 1.0f);
+  drawIllustrationEllipse(sprinklerX, y0 + 27.0f, 5.0f, 4.0f,
+                          0.52f, 0.78f, 0.92f, 1.0f);
+  glColor4f(0.48f, 0.80f, 0.96f, 0.95f);
+  glLineWidth(1.8f);
+  glBegin(GL_LINES);
+  glVertex2f(sprinklerX - 3.0f, y0 + 30.0f); glVertex2f(sprinklerX - 18.0f, y0 + 43.0f);
+  glVertex2f(sprinklerX + 3.0f, y0 + 30.0f); glVertex2f(sprinklerX + 18.0f, y0 + 43.0f);
+  glVertex2f(sprinklerX, y0 + 31.0f); glVertex2f(sprinklerX, y0 + 49.0f);
+  glEnd();
+  glLineWidth(1.0f);
+
+  const float ballX = x0 + w * 0.60f;
+  drawIllustrationEllipse(ballX, y0 + 19.0f, 14.0f, 14.0f,
+                          0.92f, 0.42f, 0.22f, 1.0f);
+  glColor4f(1.0f, 0.80f, 0.54f, 0.9f);
+  glBegin(GL_LINE_STRIP);
+  glVertex2f(ballX - 8.0f, y0 + 15.0f);
+  glVertex2f(ballX, y0 + 24.0f);
+  glVertex2f(ballX + 8.0f, y0 + 15.0f);
+  glEnd();
+
+  const float gateX = x1 - 48.0f;
+  drawRoundedRect(gateX - 18.0f, y0 + 12.0f, gateX + 18.0f, y0 + 18.0f,
+                  2.0f, 0.84f, 0.72f, 0.36f, 1.0f);
+  drawRoundedRect(gateX - 15.0f, y0 + 18.0f, gateX - 10.0f, y0 + 55.0f,
+                  2.0f, 0.72f, 0.76f, 0.78f, 1.0f);
+  drawRoundedRect(gateX + 10.0f, y0 + 18.0f, gateX + 15.0f, y0 + 55.0f,
+                  2.0f, 0.72f, 0.76f, 0.78f, 1.0f);
+  for (int bar = -1; bar <= 1; ++bar) {
+    const float bx = gateX + static_cast<float>(bar) * 10.0f;
+    drawRoundedRect(bx - 2.0f, y0 + 19.0f, bx + 2.0f, y0 + 43.0f,
+                    1.5f, 0.94f, 0.48f, 0.22f, 0.98f);
+  }
+}
+
 void drawKeyCap(float x0, float y0, float x1, float y1, const char *keyText,
                 float accR, float accG, float accB) {
   drawRoundedRect(x0, y0 - 2.0f, x1, y1 - 2.0f, 7.0f, 0.04f, 0.06f, 0.10f,
@@ -802,7 +980,7 @@ HudHitAction HUD::hitTest(const DebugHudSnapshot &snapshot, int viewportWidth,
           HudHitAction::MainRecords, HudHitAction::MainAchievements,
           HudHitAction::MainExit};
       for (int i = 0; i < 7; ++i) {
-        if (mainMenuButtonRect(card, i).contains(hudX, hudY)) {
+        if (HUD::mainMenuButtonRect(card, i).contains(hudX, hudY)) {
           return actions[i];
         }
       }
@@ -964,8 +1142,11 @@ void HUD::dogSelectPreviewRect(int viewportWidth, int viewportHeight, int &outX,
   const float cardH = 520.0f;
   const float y1 = cy + cardH * 0.5f;
 
-  const float previewW = 270.0f;
-  const float previewH = 220.0f;
+  int previewWidth = 0;
+  int previewHeight = 0;
+  characterSelectPreviewSize(previewWidth, previewHeight);
+  const float previewW = static_cast<float>(previewWidth);
+  const float previewH = static_cast<float>(previewHeight);
   const float leftCx = cx - 186.0f;
   const float px0 = leftCx - previewW * 0.5f;
   const float py1 = y1 - 128.0f;
@@ -986,8 +1167,11 @@ void HUD::ownerSelectPreviewRect(int viewportWidth, int viewportHeight,
   const float cardH = 520.0f;
   const float y1 = cy + cardH * 0.5f;
 
-  const float previewW = 300.0f;
-  const float previewH = 260.0f;
+  int previewWidth = 0;
+  int previewHeight = 0;
+  characterSelectPreviewSize(previewWidth, previewHeight);
+  const float previewW = static_cast<float>(previewWidth);
+  const float previewH = static_cast<float>(previewHeight);
   const float rightCx = cx + 186.0f;
   const float px0 = rightCx - previewW * 0.5f;
   const float py1 = y1 - 128.0f;
@@ -1042,6 +1226,137 @@ void drawAchievementEmblem(int index, float cx, float cy, bool unlocked) {
                   r * 0.22f, g * 0.22f, b * 0.22f, 0.98f);
   drawRoundedRectOutline(cx - 16.0f, cy - 16.0f, cx + 16.0f, cy + 16.0f,
                          10.0f, r, g, b, 0.95f, 1.3f);
+
+  const HudAchievementIconKind emblem = HUD::achievementIconKind(index);
+  if (emblem == HudAchievementIconKind::PawTracks) {
+    drawIllustrationEllipse(cx - 3.0f, cy - 5.0f, 5.0f, 3.8f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx - 8.0f, cy + 2.0f, 2.2f, 2.8f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx - 3.0f, cy + 5.0f, 2.2f, 2.8f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx + 2.0f, cy + 5.0f, 2.2f, 2.8f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx + 7.0f, cy + 2.0f, 2.2f, 2.8f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx + 5.0f, cy - 8.0f, 3.5f, 2.8f,
+                            r, g, b, 0.98f);
+    return;
+  }
+  if (emblem == HudAchievementIconKind::DogBone) {
+    drawRoundedRect(cx - 9.0f, cy - 3.5f, cx + 9.0f, cy + 3.5f, 3.5f,
+                    r, g, b, 0.98f);
+    drawIllustrationEllipse(cx - 8.5f, cy - 5.0f, 4.6f, 4.6f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx - 8.5f, cy + 5.0f, 4.6f, 4.6f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx + 8.5f, cy - 5.0f, 4.6f, 4.6f,
+                            r, g, b, 0.98f);
+    drawIllustrationEllipse(cx + 8.5f, cy + 5.0f, 4.6f, 4.6f,
+                            r, g, b, 0.98f);
+    return;
+  }
+  if (emblem == HudAchievementIconKind::JesterHat) {
+    glColor4f(r, g, b, 0.98f);
+    glBegin(GL_POLYGON);
+    glVertex2f(cx - 13.0f, cy - 5.0f);
+    glVertex2f(cx - 12.0f, cy + 5.0f);
+    glVertex2f(cx - 6.0f, cy + 2.0f);
+    glVertex2f(cx, cy + 13.0f);
+    glVertex2f(cx + 6.0f, cy + 2.0f);
+    glVertex2f(cx + 12.0f, cy + 5.0f);
+    glVertex2f(cx + 13.0f, cy - 5.0f);
+    glEnd();
+    drawRoundedRect(cx - 14.0f, cy - 8.0f, cx + 14.0f, cy - 3.0f,
+                    2.0f, 1.0f, 0.86f, 0.42f, 0.98f);
+    drawIllustrationEllipse(cx - 12.0f, cy + 6.0f, 2.2f, 2.2f,
+                            0.98f, 0.94f, 0.78f, 1.0f);
+    drawIllustrationEllipse(cx, cy + 13.0f, 2.2f, 2.2f,
+                            0.98f, 0.94f, 0.78f, 1.0f);
+    drawIllustrationEllipse(cx + 12.0f, cy + 6.0f, 2.2f, 2.2f,
+                            0.98f, 0.94f, 0.78f, 1.0f);
+    return;
+  }
+  if (emblem == HudAchievementIconKind::Combo3x) {
+    glColor4f(1.0f, 0.42f, 0.14f, 0.98f);
+    glBegin(GL_POLYGON);
+    glVertex2f(cx, cy + 13.0f);
+    glVertex2f(cx + 4.0f, cy + 6.0f);
+    glVertex2f(cx + 9.0f, cy + 9.0f);
+    glVertex2f(cx + 6.0f, cy + 1.0f);
+    glVertex2f(cx + 10.0f, cy - 5.0f);
+    glVertex2f(cx + 4.0f, cy - 11.0f);
+    glVertex2f(cx, cy - 13.0f);
+    glVertex2f(cx - 4.0f, cy - 11.0f);
+    glVertex2f(cx - 10.0f, cy - 5.0f);
+    glVertex2f(cx - 6.0f, cy + 1.0f);
+    glVertex2f(cx - 9.0f, cy + 9.0f);
+    glVertex2f(cx - 4.0f, cy + 6.0f);
+    glEnd();
+    drawBoldTrueTypeString(cx - 8.0f, cy - 5.0f, &kSmallFontToken, "3x",
+                           1.0f, 1.0f, 0.94f, true, 0.35f);
+    return;
+  }
+  if (emblem == HudAchievementIconKind::FamiliarHeart) {
+    glColor4f(r, g, b, 0.98f);
+    glBegin(GL_POLYGON);
+    glVertex2f(cx, cy - 12.0f);
+    glVertex2f(cx - 7.0f, cy - 5.0f);
+    glVertex2f(cx - 11.0f, cy + 1.0f);
+    glVertex2f(cx - 10.0f, cy + 6.0f);
+    glVertex2f(cx - 6.0f, cy + 9.0f);
+    glVertex2f(cx - 2.0f, cy + 8.0f);
+    glVertex2f(cx, cy + 5.0f);
+    glVertex2f(cx + 2.0f, cy + 8.0f);
+    glVertex2f(cx + 6.0f, cy + 9.0f);
+    glVertex2f(cx + 10.0f, cy + 6.0f);
+    glVertex2f(cx + 11.0f, cy + 1.0f);
+    glVertex2f(cx + 7.0f, cy - 5.0f);
+    glEnd();
+    drawIllustrationEllipse(cx - 4.0f, cy + 4.0f, 2.0f, 1.6f,
+                            1.0f, 0.98f, 0.94f, 0.82f);
+    return;
+  }
+  if (emblem == HudAchievementIconKind::ThreeStars) {
+    const float starX[3] = {cx, cx - 7.0f, cx + 7.0f};
+    const float starY[3] = {cy + 7.0f, cy - 6.0f, cy - 6.0f};
+    glColor4f(r, g, b, 0.98f);
+    for (int star = 0; star < 3; ++star) {
+      glBegin(GL_TRIANGLE_FAN);
+      glVertex2f(starX[star], starY[star]);
+      for (int point = 0; point <= 10; ++point) {
+        const float angle = 0.5f * kHudPi +
+                            static_cast<float>(point) * kHudPi / 5.0f;
+        const float radius = (point % 2 == 0) ? 5.7f : 2.6f;
+        glVertex2f(starX[star] + std::cos(angle) * radius,
+                   starY[star] + std::sin(angle) * radius);
+      }
+      glEnd();
+    }
+    return;
+  }
+  if (emblem == HudAchievementIconKind::ShiningToyChest) {
+    drawRoundedRect(cx - 11.0f, cy - 8.0f, cx + 11.0f, cy + 4.0f,
+                    3.0f, r, g, b, 1.0f);
+    drawRoundedRect(cx - 13.0f, cy + 3.0f, cx + 13.0f, cy + 8.0f,
+                    2.0f, 1.0f, 0.88f, 0.42f, 1.0f);
+    drawRoundedRect(cx - 2.0f, cy - 8.0f, cx + 2.0f, cy + 7.0f,
+                    1.0f, 0.50f, 0.26f, 0.10f, 1.0f);
+    drawIllustrationEllipse(cx - 6.0f, cy + 10.0f, 2.4f, 2.4f,
+                            0.42f, 0.92f, 0.98f, 1.0f);
+    drawMiniTriangle(cx + 4.0f, cy + 8.0f, cx + 10.0f, cy + 8.0f,
+                     cx + 7.0f, cy + 14.0f, 0.98f, 0.52f, 0.68f, 1.0f);
+    glColor4f(1.0f, 0.94f, 0.62f, 1.0f);
+    glLineWidth(1.5f);
+    glBegin(GL_LINES);
+    glVertex2f(cx - 13.0f, cy + 13.0f); glVertex2f(cx - 10.0f, cy + 10.0f);
+    glVertex2f(cx + 12.0f, cy + 13.0f); glVertex2f(cx + 10.0f, cy + 10.0f);
+    glVertex2f(cx + 1.0f, cy + 14.0f); glVertex2f(cx + 1.0f, cy + 11.0f);
+    glEnd();
+    glLineWidth(1.0f);
+    return;
+  }
+
   glColor4f(r, g, b, 0.98f);
   if (kind == 0 || kind == 7) {
     glBegin(GL_TRIANGLE_FAN);
@@ -1260,6 +1575,8 @@ void HUD::shutdown() const { shutdownHudTextures(); }
 
 static void drawPowerUpIcon2D(int kind, float cx, float cy, float r, float g,
                               float b);
+static void drawSkillIcon2D(HudSkillIconKind kind, float cx, float cy,
+                            float r, float g, float b);
 
 static void drawRescueItemIllustration(int kind, float cx, float cy, float r,
                                        float g, float b) {
@@ -1330,9 +1647,13 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                          int height, HudHitAction hoveredAction) {
   const float w = static_cast<float>(width);
   const float h = static_cast<float>(height);
+  const bool mainScreen = HUD::usesMenuBackdropImage(snapshot.menuScreen);
 
-  // Fundo escurecido leve mantendo a vizinhanca 3D visivel ao fundo
-  drawFilledRect(0.0f, 0.0f, w, h, 0.05f, 0.07f, 0.11f, 0.58f);
+  if (mainScreen) {
+    drawMenuBackdropImage(w, h);
+  }
+  drawFilledRect(0.0f, 0.0f, w, h, 0.05f, 0.07f, 0.11f,
+                 mainScreen ? 0.34f : 0.58f);
 
   const HudRect card = computeMenuCardRect(snapshot.menuScreen, width, height);
   const float x0 = card.x0;
@@ -1340,7 +1661,7 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
   const float y1 = card.y1;
   const float cx = (x0 + x1) * 0.5f;
 
-  if (snapshot.menuScreen != MenuScreen::Instructions) {
+  if (HUD::hasMenuBrandTitle(snapshot.menuScreen)) {
     drawCenteredStrokeTitle(cx, y1 - 50.0f, kMenuBrandTitleSize, 2.5f,
                             "PEGA TOT\xC3\x93!", 1.0f, 0.88f, 0.46f);
   }
@@ -1443,28 +1764,11 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
 
     const bool rescueMode = (snapshot.gameMode == GameMode::Rescue);
     drawCenteredBoldString(
-        HudRect(x0, y1 - 74.0f, x1, y1 - 52.0f), &kMediumFontToken,
+        HudRect(x0, y1 - 104.0f, x1, y1 - 82.0f), &kMediumFontToken,
         -6.0f, "Escolha os personagens", rescueMode ? 0.40f : 0.45f,
         rescueMode ? 0.96f : 0.94f, rescueMode ? 0.66f : 0.98f);
-    const char *modeDogName = (snapshot.selectedDogName[0] != '\0')
-                  ? snapshot.selectedDogName
-                  : "Toto";
-    const char *dogArticle = (snapshot.selectedDogGender == DogGender::Female) ? "a" : "o";
-    char modeDescription[128];
-    if (rescueMode) {
-      std::snprintf(modeDescription, sizeof(modeDescription),
-            "Modo Resgate: voce controla a tutora para resgatar %s %s.",
-            dogArticle, modeDogName);
-    } else {
-      std::snprintf(modeDescription, sizeof(modeDescription),
-            "Modo Fuga: voce controla %s fugindo da tutora.", modeDogName);
-    }
-    glColor3f(0.86f, 0.94f, 0.96f);
-    drawCenteredTrueTypeString(
-        HudRect(x0, y1 - 92.0f, x1, y1 - 74.0f), &kSmallFontToken,
-      -4.0f, modeDescription);
 
-    // Coluna esquerda: Cachorro (vitrine 3D + nome proprio + raca)
+    // Coluna esquerda: Cachorro (vitrine 3D + nome proprio + descricao)
     int pvX = 0;
     int pvY = 0;
     int pvW = 0;
@@ -1500,21 +1804,13 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
     const char *dogName = (snapshot.selectedDogName[0] != '\0')
                               ? snapshot.selectedDogName
                               : "Bela";
-    const char *dogBreed = (snapshot.selectedDogBreedName[0] != '\0')
-                               ? snapshot.selectedDogBreedName
-                               : "Poodle";
 
     drawCenteredBoldString(
         HudRect(leftCx - 150.0f, py0 - 26.0f, leftCx + 150.0f, py0 - 4.0f),
         &kMediumFontToken, -6.0f, dogName, 1.0f, 0.90f, 0.50f);
 
-    glColor3f(0.45f, 0.94f, 0.98f);
-    drawCenteredTrueTypeString(
-        HudRect(leftCx - 150.0f, py0 - 46.0f, leftCx + 150.0f, py0 - 28.0f),
-        &kSmallFontToken, -4.0f, dogBreed);
-
     glColor3f(0.86f, 0.92f, 0.97f);
-    float dogDescY = py0 - 66.0f;
+    float dogDescY = py0 - 46.0f;
     drawWrappedTrueTypeString(leftCx - 148.0f, dogDescY, 296.0f, 18.0f,
                               &kSmallFontToken,
                               snapshot.selectedDogDescription, 0.0f, true);
@@ -1666,17 +1962,15 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                                (c == 0) ? 0.32f : ((c == 1) ? 0.98f : 0.34f),
                                0.72f, 1.4f);
 
-        // Mini-diagrama geometrico no topo do card
+        // Ilustracoes da pista representam os objetos usados pelo jogo.
         const float iconX0 = cx0 + 14.0f;
         const float iconY0 = rowTop - 88.0f;
         drawRoundedRect(iconX0, iconY0, cx1 - 14.0f, rowTop - 16.0f, 8.0f,
                         0.08f, 0.11f, 0.17f, 0.95f);
+        drawInstructionStreetIllustration(
+            HUD::streetIllustrationKind(c), iconX0, iconY0, cx1 - 14.0f,
+            rowTop - 16.0f);
         if (c == 0) {
-          drawMiniTriangle(iconX0 + 18.0f, iconY0 + 14.0f, iconX0 + 78.0f,
-                           iconY0 + 14.0f, iconX0 + 78.0f, iconY0 + 48.0f,
-                           0.92f, 0.68f, 0.28f, 0.95f);
-          drawRoundedRect(iconX0 + 78.0f, iconY0 + 14.0f, cx1 - 32.0f,
-                          iconY0 + 50.0f, 4.0f, 0.34f, 0.58f, 0.86f, 0.95f);
           drawBoldTrueTypeString(cx0 + 14.0f, rowTop - 112.0f,
                                &kSmallFontToken, "RAMPAS & VEICULOS",
                                0.98f, 0.84f, 0.40f);
@@ -1688,10 +1982,6 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                                   "caminhoes. Cuidado com a frente!",
                                   0.0f);
         } else if (c == 1) {
-          drawRoundedRect(iconX0 + 24.0f, iconY0 + 14.0f, iconX0 + 72.0f,
-                          iconY0 + 28.0f, 6.0f, 0.20f, 0.88f, 0.96f, 0.95f);
-          drawRoundedRect(cx1 - 74.0f, iconY0 + 14.0f, cx1 - 32.0f,
-                          iconY0 + 58.0f, 4.0f, 0.86f, 0.36f, 0.26f, 0.95f);
           drawBoldTrueTypeString(cx0 + 14.0f, rowTop - 112.0f,
                                &kSmallFontToken, "TRAMPOLINS & MUROS",
                                0.36f, 0.94f, 0.98f);
@@ -1703,10 +1993,6 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                                   "de muros altos (sem pular no topo!).",
                                   0.0f);
         } else {
-          drawRoundedRect(iconX0 + 20.0f, iconY0 + 16.0f, iconX0 + 68.0f,
-                          iconY0 + 28.0f, 6.0f, 0.46f, 0.30f, 0.16f, 0.95f);
-          drawRoundedRect(cx1 - 68.0f, iconY0 + 20.0f, cx1 - 34.0f,
-                          iconY0 + 52.0f, 12.0f, 0.94f, 0.38f, 0.24f, 0.95f);
           drawBoldTrueTypeString(cx0 + 14.0f, rowTop - 112.0f,
                                &kSmallFontToken, "DESAFIOS DA RUA",
                                0.98f, 0.66f, 0.42f);
@@ -1864,13 +2150,13 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                    "< Voltar", PillVariant::Ghost, false,
                    hoveredAction == HudHitAction::MenuBack);
 
-    drawCenteredBoldString(HudRect(x0, y1 - 84.0f, x1, y1 - 60.0f),
-                           &kMediumFontToken, -6.0f, "Recordes pessoais",
-                           0.45f, 0.94f, 0.98f);
-
     const float centerY = (card.y0 + card.y1) * 0.5f;
     const float recordLeft = cx - 360.0f;
     const float recordRight = cx + 360.0f;
+    drawCenteredBoldString(
+        HudRect(recordLeft, centerY + 112.0f, recordRight, centerY + 144.0f),
+        &kMediumFontToken, -6.0f, "Recordes pessoais", 0.45f, 0.94f, 0.98f);
+
     // Card Modo Fuga
     drawRoundedRect(recordLeft, centerY + 12.0f, recordRight, centerY + 92.0f, 12.0f,
                     0.14f, 0.18f, 0.26f, 0.90f);
@@ -1913,8 +2199,8 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
             : "Poodle");
     glColor3f(0.84f, 0.92f, 0.98f);
     drawCenteredTrueTypeString(
-        HudRect(x0 + 24.0f, centerY - 142.0f, x1 - 24.0f, centerY - 108.0f),
-        &kSmallFontToken, -4.0f, line);
+        HudRect(x0 + 24.0f, centerY - 148.0f, x1 - 24.0f, centerY - 108.0f),
+        &kRecordsSummaryFontToken, -6.0f, line);
     return;
   }
 
@@ -1928,8 +2214,8 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                   (snapshot.achievementCount > 0) ? snapshot.achievementCount
                                                   : 8);
     drawCenteredBoldString(
-        HudRect(x0 + 100.0f, y1 - 86.0f, x1 - 40.0f, y1 - 56.0f),
-        &kMediumFontToken, -6.0f, line, 0.42f, 0.96f, 0.72f);
+        HUD::achievementCounterRect(card), &kMediumFontToken, -6.0f, line,
+        0.42f, 0.96f, 0.72f);
 
     const float gx0 = x0 + 24.0f;
     const float gx1 = x1 - 24.0f;
@@ -1964,7 +2250,7 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
 
       if (unlocked) {
         drawBoldTrueTypeString(ax0 + colW - 118.0f, ay1 - 24.0f,
-                             &kSmallFontToken, "DESBLOQUEADA", 1.0f,
+                             &kSmallFontToken, "CONQUISTADA", 1.0f,
                              0.88f, 0.34f);
       } else {
         std::snprintf(line, sizeof(line), "%d / %d", ach.progress, ach.target);
@@ -2001,8 +2287,8 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
                    PillVariant::Ghost, false,
                    hoveredAction == HudHitAction::MenuBack);
     drawCenteredBoldString(
-        HudRect(x0 + 120.0f, y1 - 92.0f, x1 - 120.0f, y1 - 54.0f),
-        &kMediumFontToken, -6.0f, "Habilidades e Poderes", 0.46f, 0.94f,
+        HudRect(x0 + 120.0f, y1 - 122.0f, x1 - 120.0f, y1 - 86.0f),
+        &kMediumFontToken, -6.0f, "Habilidades e poderes", 0.46f, 0.94f,
         0.98f);
 
     struct SkillCard {
@@ -2040,30 +2326,33 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
          0.42f, 0.90f, 0.98f}};
     const float gridX0 = x0 + 28.0f;
     const float gridX1 = x1 - 28.0f;
-    const float gridY0 = card.y0 + 24.0f;
-    const float gridY1 = y1 - 118.0f;
+    const float gridY0 = card.y0 + 36.0f;
+    const float gridY1 = y1 - 146.0f;
     const float gapX = 16.0f;
     const float gapY = 12.0f;
     const float cellW = (gridX1 - gridX0 - gapX) * 0.5f;
-    const float cellH = (gridY1 - gridY0 - gapY * 2.0f) / 3.0f;
+    const float cellH = 132.0f;
+    const float gridHeight = cellH * 3.0f + gapY * 2.0f;
+    const float gridTop = gridY0 + ((gridY1 - gridY0) + gridHeight) * 0.5f;
     for (int i = 0; i < 6; ++i) {
       const int col = i % 2;
       const int row = i / 2;
       const float bx0 = gridX0 + static_cast<float>(col) * (cellW + gapX);
-      const float by1 = gridY1 - static_cast<float>(row) * (cellH + gapY);
+      const float by1 = gridTop - static_cast<float>(row) * (cellH + gapY);
       const float by0 = by1 - cellH;
       drawRoundedRect(bx0, by0, bx0 + cellW, by1, 12.0f, 0.12f, 0.17f,
                       0.25f, 0.94f);
       drawRoundedRectOutline(bx0, by0, bx0 + cellW, by1, 12.0f,
                              cards[i].r, cards[i].g, cards[i].b, 0.85f, 1.5f);
-      drawPawIcon(bx0 + 28.0f, by1 - 28.0f, 11.0f, true);
-      drawBoldTrueTypeString(bx0 + 52.0f, by1 - 34.0f, &kSmallFontToken,
+      drawSkillIcon2D(HUD::skillIconKind(i), bx0 + 40.0f, by1 - 40.0f,
+                      cards[i].r, cards[i].g, cards[i].b);
+      drawBoldTrueTypeString(bx0 + 78.0f, by1 - 34.0f, &kMediumFontToken,
                              cards[i].heading, cards[i].r, cards[i].g,
                              cards[i].b);
       glColor3f(0.90f, 0.94f, 0.98f);
-      float textY = by1 - 60.0f;
-      drawWrappedTrueTypeString(bx0 + 18.0f, textY, cellW - 36.0f, 18.0f,
-                                &kSmallFontToken, cards[i].details, 0.0f);
+      float textY = by1 - 63.0f;
+      drawWrappedTrueTypeString(bx0 + 78.0f, textY, cellW - 96.0f, 20.0f,
+                                &kSkillBodyFontToken, cards[i].details, 0.0f);
     }
     return;
   }
@@ -2084,18 +2373,17 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
       snapshot.unlockedAchievementCount,
       (snapshot.achievementCount > 0) ? snapshot.achievementCount : 8);
 
-  const HudRect playButton = mainMenuButtonRect(card, 0);
+  const HudRect playButton = HUD::mainMenuButtonRect(card, 0);
   drawPillButton(playButton, &kMediumFontToken, "JOGAR",
                  PillVariant::Primary, snapshot.menuSelectedOption == 0,
                  hoveredAction == HudHitAction::MainPlay);
+  const HudRect scoreStats = HUD::mainMenuStatsRect(card, false);
+  const HudRect achievementStats = HUD::mainMenuStatsRect(card, true);
   drawCenteredBoldString(
-      HudRect(x0 + 32.0f, playButton.y0 - 38.0f, x1 - 32.0f,
-              playButton.y0 - 8.0f),
-      &kMediumFontToken, -4.0f, line, 0.98f, 0.84f, 0.46f);
+      scoreStats, &kMediumFontToken, -4.0f, line, 0.98f, 0.84f, 0.46f);
   drawCenteredBoldString(
-      HudRect(x0 + 32.0f, playButton.y0 - 68.0f, x1 - 32.0f,
-              playButton.y0 - 38.0f),
-      &kMediumFontToken, -4.0f, achievementsLine, 0.98f, 0.84f, 0.46f);
+      achievementStats, &kMediumFontToken, -4.0f, achievementsLine, 0.98f,
+      0.84f, 0.46f);
 
   const char *secondaryLabels[5] = {
       "Personagens", "Instrucoes", "Habilidades", "Recordes", "Conquistas"};
@@ -2104,12 +2392,12 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
       HudHitAction::MainSkills, HudHitAction::MainRecords,
       HudHitAction::MainAchievements};
   for (int i = 0; i < 5; ++i) {
-    drawPillButton(mainMenuButtonRect(card, i + 1), &kSmallFontToken,
+    drawPillButton(HUD::mainMenuButtonRect(card, i + 1), &kSmallFontToken,
                    secondaryLabels[i], PillVariant::Secondary,
                    snapshot.menuSelectedOption == (i + 1),
                    hoveredAction == secondaryActions[i]);
   }
-  drawPillButton(mainMenuButtonRect(card, 6), &kSmallFontToken, "Sair",
+  drawPillButton(HUD::mainMenuButtonRect(card, 6), &kSmallFontToken, "Sair",
                  PillVariant::Danger, snapshot.menuSelectedOption == 6,
                  hoveredAction == HudHitAction::MainExit);
 }
@@ -2178,6 +2466,63 @@ static void drawPowerUpIcon2D(int kind, float cx, float cy, float r, float g,
     glVertex2f(cx - 4.5f, cy - 6.5f);
     glVertex2f(cx - 6.0f, cy - 1.5f);
     glEnd();
+  }
+}
+
+static void drawSkillIcon2D(HudSkillIconKind kind, float cx, float cy,
+                            float r, float g, float b) {
+  drawRoundedRect(cx - 27.0f, cy - 27.0f, cx + 27.0f, cy + 27.0f, 14.0f,
+                  r * 0.18f, g * 0.18f, b * 0.18f, 0.96f);
+  drawRoundedRectOutline(cx - 27.0f, cy - 27.0f, cx + 27.0f, cy + 27.0f,
+                         14.0f, r, g, b, 0.90f, 1.4f);
+
+  if (kind == HudSkillIconKind::ProtectiveCollar) {
+    glPushMatrix();
+    glTranslatef(cx, cy, 0.0f);
+    glScalef(1.8f, 1.8f, 1.0f);
+    drawPowerUpIcon2D(0, 0.0f, 0.0f, r, g, b);
+    glPopMatrix();
+  } else if (kind == HudSkillIconKind::SuperJumpScent) {
+    drawPowerUpIcon2D(1, cx - 10.0f, cy, 0.9f, 1.0f, 0.9f);
+    drawPowerUpIcon2D(2, cx + 11.0f, cy, r, g, b);
+  } else if (kind == HudSkillIconKind::Mischief) {
+    drawMiniTriangle(cx - 17.0f, cy + 4.0f, cx + 1.0f, cy + 4.0f,
+                     cx - 5.0f, cy + 22.0f, 1.0f, 0.82f, 0.32f, 1.0f);
+    drawMiniTriangle(cx - 2.0f, cy + 2.0f, cx + 17.0f, cy + 2.0f,
+                     cx + 3.0f, cy - 20.0f, 1.0f, 0.48f, 0.18f, 1.0f);
+    drawMiniTriangle(cx - 15.0f, cy - 9.0f, cx - 4.0f, cy - 9.0f,
+                     cx - 12.0f, cy - 19.0f, 1.0f, 0.80f, 0.28f, 0.96f);
+  } else if (kind == HudSkillIconKind::Combo) {
+    drawIllustrationEllipse(cx, cy, 19.0f, 19.0f, 0.94f, 0.42f, 0.16f, 1.0f);
+    drawMiniTriangle(cx - 12.0f, cy - 11.0f, cx + 12.0f, cy - 11.0f,
+                     cx + 5.0f, cy + 21.0f, 1.0f, 0.76f, 0.20f, 1.0f);
+    drawCenteredBoldString(HudRect(cx - 18.0f, cy - 12.0f, cx + 18.0f,
+                                   cy + 12.0f),
+                           &kSmallFontToken, -4.0f, "3x", 1.0f, 1.0f,
+                           0.96f, false);
+  } else if (kind == HudSkillIconKind::TreatAndToy) {
+    drawIllustrationEllipse(cx - 10.0f, cy, 12.0f, 11.0f,
+                            0.92f, 0.66f, 0.28f, 1.0f);
+    drawIllustrationEllipse(cx - 10.0f, cy, 2.0f, 2.0f,
+                            0.38f, 0.20f, 0.10f, 1.0f);
+    drawIllustrationEllipse(cx + 12.0f, cy, 10.0f, 10.0f,
+                            0.96f, 0.42f, 0.60f, 1.0f);
+    glColor4f(0.98f, 0.88f, 0.92f, 0.95f);
+    glLineWidth(1.5f);
+    glBegin(GL_LINES);
+    glVertex2f(cx + 3.0f, cy); glVertex2f(cx + 21.0f, cy);
+    glVertex2f(cx + 12.0f, cy - 9.0f); glVertex2f(cx + 12.0f, cy + 9.0f);
+    glEnd();
+    glLineWidth(1.0f);
+  } else {
+    drawPowerUpIcon2D(2, cx - 6.0f, cy + 3.0f, r, g, b);
+    drawIllustrationEllipse(cx + 9.0f, cy - 10.0f, 9.0f, 7.0f,
+                            0.40f, 0.96f, 0.68f, 1.0f);
+    for (int toe = -1; toe <= 1; ++toe) {
+      drawIllustrationEllipse(cx + 5.0f + static_cast<float>(toe) * 4.0f,
+                              cy - 1.0f, 1.8f, 2.0f,
+                              0.40f, 0.96f, 0.68f, 1.0f);
+    }
   }
 }
 

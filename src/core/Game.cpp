@@ -669,9 +669,7 @@ Game::Game(
       worldEventTimer_(0.0f),
       worldEventBannerTimer_(0.0f),
       nextWorldEventDistance_(config::kWorldEventIntervalDistance),
-      worldEventCycleCount_(0),
-      shieldObstacleClearTimer_(0.0f),
-      shieldSmokeTimer_(0.0f) {
+      worldEventCycleCount_(0) {
     worldEventBannerText_[0] = '\0';
 }
 
@@ -1398,7 +1396,7 @@ void Game::updateObstacleClearancesAndCombo(
             const bool justPassedProp =
                 (prevBackZ >= prop.bounds.min.z) &&
                 (currBackZ < prop.bounds.min.z);
-            if ((prop.type == DynamicPropType::MudPuddle || prop.type == DynamicPropType::RollingBall) &&
+            if (prop.type == DynamicPropType::MudPuddle &&
                 justPassedProp) {
                 const bool jumpedSameLane =
                     (prop.lane == player_.currentLane()) &&
@@ -1445,6 +1443,10 @@ void Game::fixedUpdateEscape(float dt) {
     const float targetBaseSpeed = progressiveBaseSpeed();
     const bool onboardingProtection = onboardingActive_ &&
         onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None;
+    if (player_.isProtectiveCollarActive() && !world_.isSuppressingObstacles()) {
+        world_.clearAllObstaclesAndHazards();
+        world_.setSuppressObstacles(true);
+    }
     const bool hadCollarBefore = player_.isProtectiveCollarActive();
     const bool hadBootsBefore = player_.isSuperJumpActive();
     const bool hadScentBefore = player_.isSuperScentActive();
@@ -1472,28 +1474,14 @@ void Game::fixedUpdateEscape(float dt) {
 
     if (hadCollarBefore && !player_.isProtectiveCollarActive()) {
         eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::ProtectiveCollar));
+        world_.setSuppressObstacles(false);
+        world_.repopulateObstaclesSafelyAhead(player_.position().z - 38.0f, diff);
     }
     if (hadBootsBefore && !player_.isSuperJumpActive()) {
         eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::SuperJumpBoots));
     }
     if (hadScentBefore && !player_.isSuperScentActive()) {
         eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::SuperScent));
-    }
-
-    // Temporizadores do efeito de limpeza de obstaculos (5s) e fumaca na tela apos quebra do escudo
-    if (shieldObstacleClearTimer_ > 0.0f) {
-        shieldObstacleClearTimer_ -= dt;
-        if (shieldObstacleClearTimer_ <= 0.0f) {
-            shieldObstacleClearTimer_ = 0.0f;
-            world_.setSuppressObstacles(false);
-            world_.repopulateObstaclesSafelyAhead(player_.position().z - 38.0f, diff);
-        }
-    }
-    if (shieldSmokeTimer_ > 0.0f) {
-        shieldSmokeTimer_ -= dt;
-        if (shieldSmokeTimer_ < 0.0f) {
-            shieldSmokeTimer_ = 0.0f;
-        }
     }
 
     // 2b. Verifica contato fisico valido com trampolins (ativacao automatica -> salto impulsionado)
@@ -1627,16 +1615,25 @@ void Game::fixedUpdateEscape(float dt) {
         }
         ++powerUpsCollectedTotal_;
         player_.activatePowerUp(pev.type);
+        if (pev.type == PowerUpType::ProtectiveCollar &&
+            !world_.isSuppressingObstacles()) {
+            world_.clearAllObstaclesAndHazards();
+            world_.setSuppressObstacles(true);
+        }
         eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
         eventLog_.emit(GameplayEventType::PowerUpActivated, pev.id, static_cast<int>(pev.type));
     }
 
-    // 5. Resolucao de colisoes (destrutivel em Travessura > Coleira Protetora > Major > RepeatedMinor > SingleMinor)
+    // 5. Resolucao de colisoes (destrutivel em Travessura > Major > RepeatedMinor > SingleMinor)
     if (!lastCollisionResult_.enteredObstacles.empty()) {
         int majorHits = 0;
         int minorHits = 0;
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
             const ObstacleCollisionEvent& cev = lastCollisionResult_.enteredObstacles[i];
+
+            if (world_.isSuppressingObstacles()) {
+                continue;
+            }
 
             if (onboardingProtection) {
                 continue;
@@ -1695,31 +1692,6 @@ void Game::fixedUpdateEscape(float dt) {
                 combo_.registerValidAction();
                 eventLog_.emit(GameplayEventType::ObjectDestroyed, cev.obstacleId);
                 continue;
-            }
-
-            // A coleira absorve qualquer colisao e desloca o jogador para fora do perigo.
-            if (cev.severity != CollisionSeverity::None && player_.consumeProtectiveCollar()) {
-                particles_.spawnShieldShatter(player_.position());
-                camera_.triggerShake(0.18f, 0.40f);
-                shieldSmokeTimer_ = config::kShieldSmokeScreenDuration;
-                const float safeZ = cev.obstacleBounds.isValid()
-                    ? cev.obstacleBounds.max.z + player_.profile().halfLength + 0.08f
-                    : player_.position().z;
-                if (lastCollisionResult_.hitLateralBounce) {
-                    player_.applyProtectedShieldDisplacement(
-                        lastCollisionResult_.lateralBounceLane,
-                        lastCollisionResult_.lateralBounceDirection,
-                        lastCollisionResult_.lateralBounceWallX,
-                        safeZ
-                    );
-                } else {
-                    player_.applyProtectedShieldDisplacement(player_.currentLane(), 0, 0.0f, safeZ);
-                }
-                eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::ProtectiveCollar));
-                eventLog_.emit(GameplayEventType::ObstacleCollision, cev.obstacleId, static_cast<int>(cev.severity));
-                majorHits = 0;
-                minorHits = 0;
-                break;
             }
 
             eventLog_.emit(GameplayEventType::ObstacleCollision, cev.obstacleId, static_cast<int>(cev.severity));
@@ -2767,20 +2739,8 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.superScentRemaining = player_.superScentTimeRemaining();
     snap.mudSlowRemaining = player_.mudSlowTimeRemaining();
     snap.sprinklerSlowRemaining = player_.sprinklerSlowTimeRemaining();
-    snap.shieldClearRemaining = shieldObstacleClearTimer_;
-    if (shieldSmokeTimer_ > 0.0f) {
-        const float elapsed = config::kShieldSmokeScreenDuration - shieldSmokeTimer_;
-        if (elapsed < 0.08f) {
-            snap.shieldSmokeIntensity = clamp(elapsed / 0.08f, 0.35f, 1.0f);
-        } else if (elapsed < 0.35f) {
-            snap.shieldSmokeIntensity = 1.0f;
-        } else {
-            const float fadeDur = config::kShieldSmokeScreenDuration - 0.35f;
-            snap.shieldSmokeIntensity = clamp(shieldSmokeTimer_ / fadeDur, 0.0f, 1.0f);
-        }
-    } else {
-        snap.shieldSmokeIntensity = 0.0f;
-    }
+    snap.shieldClearRemaining = 0.0f;
+    snap.shieldSmokeIntensity = 0.0f;
 
     snap.comboCount = combo_.actionCount();
     snap.comboMultiplier = combo_.multiplier();
@@ -3047,8 +3007,6 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     worldEventBannerText_[0] = '\0';
     nextWorldEventDistance_ = config::kWorldEventIntervalDistance;
     worldEventCycleCount_ = 0;
-    shieldObstacleClearTimer_ = 0.0f;
-    shieldSmokeTimer_ = 0.0f;
     world_.setSuppressObstacles(false);
 
     if (gameMode_ == GameMode::Rescue) {

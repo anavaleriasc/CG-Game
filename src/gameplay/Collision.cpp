@@ -262,7 +262,8 @@ bool CollisionSystem::isCeilingBlocked(
         if (seg.zBack < queryMinZ || seg.zFront > queryMaxZ) {
             continue;
         }
-        for (std::size_t i = 0; i < seg.obstacles.size(); ++i) {
+        for (std::size_t i = 0; !world.isSuppressingObstacles() &&
+                                i < seg.obstacles.size(); ++i) {
             const Obstacle& obs = seg.obstacles[i];
             if (obs.destroyed) {
                 continue;
@@ -315,7 +316,8 @@ bool CollisionSystem::hasSolidObstacleBetween(
             }
         }
         // Bloqueia captura atraves do corpo solido inclinado de uma rampa
-        for (std::size_t r = 0; r < seg.surfaces.size(); ++r) {
+        for (std::size_t r = 0; !world.isSuppressingObstacles() &&
+                                r < seg.surfaces.size(); ++r) {
             const WalkableSurface& surf = seg.surfaces[r];
             if (!surf.active || surf.type != SurfaceType::Ramp) {
                 continue;
@@ -773,7 +775,8 @@ void CollisionSystem::evaluatePlayerStep(
         }
 
         // 5. Pilhas de folhas e obstaculos dinamicos essenciais
-        for (std::size_t d = 0; d < seg.dynamicProps.size(); ++d) {
+        for (std::size_t d = 0; !world.isSuppressingObstacles() &&
+                                d < seg.dynamicProps.size(); ++d) {
             DynamicProp& prop = seg.dynamicProps[d];
             if (prop.destroyed) {
                 continue;
@@ -804,27 +807,6 @@ void CollisionSystem::evaluatePlayerStep(
                         prop.hitTriggered = true;
                         outResult.hitWaterSprinkler = true;
                         outResult.waterSprinklerPos = prop.position;
-                    }
-                }
-            } else if (prop.type == DynamicPropType::RollingBall) {
-                if (prop.activeHazard &&
-                    !isTopLandingImpact(prevPlayerBounds, currPlayerBounds, prop.bounds) &&
-                    testSweptAABB3D(prevPlayerBounds, currPlayerBounds, prop.bounds)) {
-                    if (!containsId(currentOverlaps_, prop.id)) {
-                        currentOverlaps_.push_back(prop.id);
-                    }
-                    if (!containsId(activeObstacleIds_, prop.id) && !prop.hitTriggered) {
-                        prop.hitTriggered = true;
-                        ObstacleCollisionEvent ev;
-                        ev.obstacleId = prop.id;
-                        ev.type = ObstacleType::LowJumpable;
-                        ev.lane = prop.lane;
-                        ev.destructible = true;
-                        ev.fromDynamicProp = true;
-                        ev.severity = CollisionSeverity::Minor;
-                        ev.contactType = ContactType::ConventionalObstacle;
-                        ev.obstacleBounds = prop.bounds;
-                        outResult.enteredObstacles.push_back(ev);
                     }
                 }
             } else if (prop.type == DynamicPropType::TimedGate) {

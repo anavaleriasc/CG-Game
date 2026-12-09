@@ -424,15 +424,8 @@ void World::updateDynamicProps(float dt) {
                     break;
                 }
                 case DynamicPropType::RollingBall: {
-                    const float xPos = std::sin(prop.phaseTimer * 1.45f + prop.cycleOffset) * config::kLaneWidth;
-                    const float dx = xPos - prop.position.x;
-                    prop.position.x = xPos;
-                    prop.spinDegrees += (dx / 0.34f) * kRadToDeg;
-                    prop.bounds = AABB::fromCenterExtents(
-                        Vec3(prop.position.x, 0.34f, prop.position.z),
-                        Vec3(0.34f, 0.34f, 0.34f)
-                    );
-                    prop.activeHazard = true;
+                    prop.destroyed = true;
+                    prop.activeHazard = false;
                     break;
                 }
                 case DynamicPropType::TimedGate: {
@@ -793,9 +786,8 @@ DynamicProp World::createCanonicalDynamicProp(
             prop.bounds = AABB(Vec3(x - 0.56f, 0.0f, worldZ - 0.56f), Vec3(x + 0.56f, 0.85f, worldZ + 0.56f));
             break;
         case DynamicPropType::RollingBall:
-            prop.activeHazard = true;
-            prop.position.y = 0.34f;
-            prop.bounds = AABB::fromCenterExtents(Vec3(x, 0.34f, worldZ), Vec3(0.34f, 0.34f, 0.34f));
+            prop.destroyed = true;
+            prop.activeHazard = false;
             break;
         case DynamicPropType::TimedGate:
         default:
@@ -964,17 +956,7 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
     seg.routeProfile = SegmentRouteProfile::Safe;
     seg.rowSafeLanes.fill(lastSafeLane_);
 
-    if (trampolineDebugCourseEnabled_) {
-        populateDebugTrampolineCourseSegment(seg);
-        return;
-    }
-
-    if (verticalDebugCourseEnabled_) {
-        populateDebugVerticalCourseSegment(seg);
-        return;
-    }
-
-    // Durante os 5s de pista limpa apos quebra do escudo, nao gera obstaculos nem perigos
+    // Durante a coleira protetora, mantem biscoitos mas nao gera obstaculos.
     if (suppressObstacles_) {
         const float startZ = seg.zBack - 3.5f;
         const int lane = lastSafeLane_;
@@ -984,6 +966,16 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
                 seg.biscuits.push_back(createCanonicalBiscuit(nextEntityId_++, lane, 0.45f, bz));
             }
         }
+        return;
+    }
+
+    if (trampolineDebugCourseEnabled_) {
+        populateDebugTrampolineCourseSegment(seg);
+        return;
+    }
+
+    if (verticalDebugCourseEnabled_) {
+        populateDebugVerticalCourseSegment(seg);
         return;
     }
 
@@ -1129,14 +1121,9 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
                 hashUnitFloat(seg.id, 701u) * 4.8f
             );
             seg.dynamicProps.push_back(prop);
-        } else if (dynRoll < 0.74f && diff >= 0.12f) {
-            seg.routeProfile = SegmentRouteProfile::Risky;
-            DynamicProp prop = createCanonicalDynamicProp(
-                nextEntityId_++, DynamicPropType::RollingBall, 0, midZ,
-                hashUnitFloat(seg.id, 733u) * 3.14f
-            );
-            seg.dynamicProps.push_back(prop);
-        } else if (dynRoll < 0.86f && diff >= 0.18f && hazardLane != safeLane0 && hazardLane != safeLane1) {
+        } else if (dynRoll >= 0.74f && dynRoll < 0.86f &&
+                   diff >= 0.18f && hazardLane != safeLane0 &&
+                   hazardLane != safeLane1) {
             seg.routeProfile = SegmentRouteProfile::Risky;
             DynamicProp prop = createCanonicalDynamicProp(
                 nextEntityId_++, DynamicPropType::TimedGate, hazardLane, midZ,
