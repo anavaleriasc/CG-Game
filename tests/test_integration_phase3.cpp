@@ -54,14 +54,14 @@ PAW_TEST(IntegrationPhase3_FullStateFlowMenuPlayingPausedGameOverMenu) {
     PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
     PAW_EXPECT_FALSE(game.movePlayerLeft());
 
-    // Navegacao do Menu principal (5 opcoes na expansao final: Jogar, Instrucoes, Recordes, Conquistas, Sair)
+    // Navegacao do Menu principal (7 opcoes, incluindo Sair)
     game.menuMoveSelection(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
     game.toggleMenuInstructions();
     PAW_EXPECT_TRUE(game.showMenuInstructions());
     game.toggleMenuInstructions();
     PAW_EXPECT_FALSE(game.showMenuInstructions());
-    game.menuMoveSelection(4); // 1 + 4 = 5 % 5 = 0
+    game.menuMoveSelection(6); // 1 + 6 = 7 % 7 = 0
     PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
 
     // 2. Menu -> Playing

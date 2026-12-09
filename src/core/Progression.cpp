@@ -57,12 +57,12 @@ void ProgressionSystem::initAchievementDefaults() {
     };
     const Def defs[kAchievementCount] = {
         {AchievementId::FirstSteps, "Primeiros passos", "Complete 1 partida em qualquer modo.", 1},
-        {AchievementId::CookieLover, "Biscoitolatra", "Colete 50 biscoitos ou petiscos acumulados.", 50},
+        {AchievementId::CookieLover, "Amante de biscoitos", "Colete 50 biscoitos ou petiscos acumulados.", 50},
         {AchievementId::LimitlessMischief, "Travessura sem limites", "Destrua 10 objetos no Modo Travessura.", 10},
-        {AchievementId::ComboMaster, "Mestre dos combos", "Alcance multiplicador 3x em uma corrida.", 3},
-        {AchievementId::BestFriend, "Melhor amiga", "Resgate o cachorro no Modo Resgate.", 1},
+        {AchievementId::ComboMaster, "Combo de elite", "Alcance multiplicador 3x em uma corrida.", 3},
+        {AchievementId::BestFriend, "Grande amizade", "Conclua um resgate bem-sucedido no Modo Resgate.", 1},
         {AchievementId::FamiliarVoice, "Voz familiar", "Use Chamado pelo nome [Q] 3 vezes.", 3},
-        {AchievementId::Collector, "Colecionador", "Colete 10 power-ups ou brinquedos favoritos.", 10},
+        {AchievementId::Collector, "Colecao especial", "Colete 10 power-ups ou brinquedos favoritos.", 10},
         {AchievementId::MissionAccomplished, "Objetivo cumprido", "Conclua 3 missoes de partida.", 3}
     };
 
@@ -168,27 +168,29 @@ void ProgressionSystem::startRun(GameMode mode, std::uint32_t seed) {
     missionCount_ = kMaxActiveMissions;
 
     if (mode == GameMode::Rescue) {
-        const RunMission pool[4] = {
-            makeMission(MissionKind::OfferTreats, "Petisco Estrategico", "Ofereca 2 petiscos [E] dentro do alcance.", 2),
-            makeMission(MissionKind::CallDogByName, "Voz Familiar", "Chame o cachorro pelo nome [Q] 1 vez.", 1),
-            makeMission(MissionKind::TravelDistance, "Folego de Tutora", "Percorra 140m na perseguicao.", 140),
-            makeMission(MissionKind::FastRescue, "Resgate Agil", "Capture o cachorro [F] em ate 45s.", 1)
-        };
-        const std::size_t shift = static_cast<std::size_t>(seed % 4u);
-        for (int i = 0; i < kMaxActiveMissions; ++i) {
-            missions_[static_cast<std::size_t>(i)] = pool[(shift + static_cast<std::size_t>(i)) % 4u];
-        }
-    } else {
         const RunMission pool[5] = {
-            makeMission(MissionKind::CollectBiscuits, "Faro de Biscoitos", "Colete 12 biscoitos nesta corrida.", 12),
-            makeMission(MissionKind::TravelDistance, "Corrida no Bairro", "Percorra 180m sem ser capturado.", 180),
-            makeMission(MissionKind::ActivateMischief, "Hora da Bagunca", "Ative o Modo Travessura [E] 1 vez.", 1),
-            makeMission(MissionKind::ReachCombo2x, "Embalado!", "Alcance Combo 2x (5 acoes validas).", 2),
-            makeMission(MissionKind::CollectPowerUp, "Bem Equipado", "Colete 1 power-up na pista.", 1)
+            makeMission(MissionKind::OfferTreats, "Petisco Estrategico", "Ofereca 2 petiscos [E] dentro do alcance.", 2),
+            makeMission(MissionKind::CallDogByName, "Voz Familiar", "Chame pelo nome [Q] 1 vez.", 1),
+            makeMission(MissionKind::UseFavoriteToy, "Brinquedo Favorito", "Use 1 brinquedo favorito [T].", 1),
+            makeMission(MissionKind::TravelDistance, "Folego de Tutora", "Percorra 140m na perseguicao.", 140),
+            makeMission(MissionKind::FastRescue, "Resgate Agil", "Conclua uma captura [F] em ate 45s.", 1)
         };
         const std::size_t shift = static_cast<std::size_t>(seed % 5u);
         for (int i = 0; i < kMaxActiveMissions; ++i) {
             missions_[static_cast<std::size_t>(i)] = pool[(shift + static_cast<std::size_t>(i)) % 5u];
+        }
+    } else {
+        const RunMission pool[6] = {
+            makeMission(MissionKind::CollectBiscuits, "Faro de Biscoitos", "Colete 12 biscoitos nesta corrida.", 12),
+            makeMission(MissionKind::TravelDistance, "Corrida no Bairro", "Percorra 180m nesta corrida.", 180),
+            makeMission(MissionKind::ActivateMischief, "Hora da Bagunca", "Ative o Modo Travessura [E] 1 vez.", 1),
+            makeMission(MissionKind::ReachCombo2x, "Embalado!", "Alcance Combo 2x (5 acoes validas).", 2),
+            makeMission(MissionKind::CollectPowerUp, "Bem Equipado", "Colete 1 power-up na pista.", 1),
+            makeMission(MissionKind::DestroyObjects, "Travessura Total", "Destrua 3 objetos no Modo Travessura.", 3)
+        };
+        const std::size_t shift = static_cast<std::size_t>(seed % 6u);
+        for (int i = 0; i < kMaxActiveMissions; ++i) {
+            missions_[static_cast<std::size_t>(i)] = pool[(shift + static_cast<std::size_t>(i)) % 6u];
         }
     }
 }
@@ -199,7 +201,7 @@ void ProgressionSystem::processEvents(const std::vector<GameplayEvent>& events, 
         switch (ev.type) {
             case GameplayEventType::CookieCollected:
                 if (addAchievementProgress(AchievementId::CookieLover, 1)) {
-                    setToast("CONQUISTA", "Biscoitolatra");
+                    setToast("CONQUISTA", "Amante de biscoitos");
                 }
                 break;
             case GameplayEventType::ObjectDestroyed:
@@ -209,7 +211,7 @@ void ProgressionSystem::processEvents(const std::vector<GameplayEvent>& events, 
                 break;
             case GameplayEventType::PowerUpCollected:
                 if (addAchievementProgress(AchievementId::Collector, 1)) {
-                    setToast("CONQUISTA", "Colecionador");
+                    setToast("CONQUISTA", "Colecao especial");
                 }
                 break;
             case GameplayEventType::DogCalled:
@@ -219,7 +221,7 @@ void ProgressionSystem::processEvents(const std::vector<GameplayEvent>& events, 
                 break;
             case GameplayEventType::DogCaptured:
                 if (addAchievementProgress(AchievementId::BestFriend, 1)) {
-                    setToast("CONQUISTA", "Melhor amiga");
+                    setToast("CONQUISTA", "Grande amizade");
                 }
                 break;
             default:
@@ -229,7 +231,7 @@ void ProgressionSystem::processEvents(const std::vector<GameplayEvent>& events, 
 
     if (summary.maxComboMultiplierRun >= 3) {
         if (setAchievementProgressMax(AchievementId::ComboMaster, summary.maxComboMultiplierRun)) {
-            setToast("CONQUISTA", "Mestre dos combos");
+            setToast("CONQUISTA", "Combo de elite");
         }
     } else if (summary.maxComboMultiplierRun > 1) {
         setAchievementProgressMax(AchievementId::ComboMaster, summary.maxComboMultiplierRun);
@@ -300,7 +302,7 @@ void ProgressionSystem::finalizeRun(const RunProgressSummary& summary) {
     }
     if (summary.wonRescue) {
         if (addAchievementProgress(AchievementId::BestFriend, 1)) {
-            setToast("CONQUISTA", "Melhor amiga");
+            setToast("CONQUISTA", "Grande amizade");
         }
     }
     for (int i = 0; i < missionCount_; ++i) {

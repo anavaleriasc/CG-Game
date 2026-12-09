@@ -277,7 +277,7 @@ constexpr int kMischiefBiscuitsRequired = 10;
 constexpr const char* kHighScoreFilePath = "highscore.dat";
 constexpr const char* kRescueRecordFilePath = "rescue_record.dat";
 constexpr const char* kAchievementsFilePath = "achievements.dat";
-constexpr int kMainMenuOptionCount = 5; // Jogar, Instrucoes, Recordes, Conquistas, Sair
+constexpr int kMainMenuOptionCount = 7; // Jogar, paginas internas e Sair
 
 // ============================================================================
 // Power-ups enxutos do Modo Fuga, Sistema de Combos e Efeitos Ambientais
@@ -288,7 +288,7 @@ constexpr float kShieldSmokeScreenDuration = 1.45f;   // Fumaca na tela mascaran
 constexpr float kSuperJumpBootsDuration = 8.0f;
 constexpr float kSuperJumpImpulseMultiplier = 1.26f; // ~1.25x do salto normal (~2.85m discreto -> supera HighWall 2.60m)
 constexpr float kSuperScentDuration = 10.0f;
-constexpr float kSuperScentRadius = 4.0f;
+constexpr float kSuperScentRadius = 4.6f;
 constexpr float kSuperScentPullSpeed = 12.5f;
 constexpr int kMinSegmentsBetweenPowerUps = 3;       // 54m minimos entre spawns de power-up
 

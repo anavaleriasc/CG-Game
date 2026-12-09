@@ -4,21 +4,38 @@
 # Build tool: C:\MinGW\bin\mingw32-make.exe (GNU Make 3.82.90)
 # =============================================================================
 
+ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
-
-# Compilador explicitamente fixado para evitar conflito com MSYS2 64-bit no PATH
-CXX := C:\MinGW\bin\g++.exe
+.SHELLFLAGS := /C
+CXX ?= g++
+DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32
+RELEASE_LDFLAGS := -static-libgcc -static-libstdc++ -lfreeglut_static -lglu32 -lopengl32 -lwinmm -lgdi32
+DEBUG_EXT := .exe
+RELEASE_EXT := .exe
+TEST_EXT := .exe
+MKDIR_CMD = if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+CLEAN_CMD = if exist "$(subst /,\,$(BUILD_DIR))" rmdir /s /q "$(subst /,\,$(BUILD_DIR))"
+TEST_RUN = $(subst /,\,$(TEST_TARGET))
+else
+SHELL := /bin/sh
+CXX ?= g++
+PLATFORM_CXXFLAGS :=
+DEBUG_LDFLAGS   := -lglut -lGLU -lGL
+RELEASE_LDFLAGS := -lglut -lGLU -lGL
+DEBUG_EXT :=
+RELEASE_EXT :=
+TEST_EXT :=
+MKDIR_CMD = mkdir -p $(dir $@)
+CLEAN_CMD = rm -rf $(BUILD_DIR)
+TEST_RUN = ./$(TEST_TARGET)
+endif
 
 # Flags comuns de compilacao e diagnostico
 # Nota GCC 6.3.0 x86: -fno-ipa-cp previne corrupcao de pilha em clones .constprop de metodos thiscall sob -O2
 COMMON_CXXFLAGS := -std=c++14 -Wall -Wextra -Wpedantic -MMD -MP -Isrc
-DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) -g -O0
-RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) -O2 -fno-ipa-cp -DNDEBUG -DFREEGLUT_STATIC
-TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) -g -O0 -Itests
-
-# Bibliotecas OpenGL 1.1 + GLU + FreeGLUT (32-bit x86 em C:\MinGW\lib)
-DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32
-RELEASE_LDFLAGS := -static-libgcc -static-libstdc++ -lfreeglut_static -lglu32 -lopengl32 -lwinmm -lgdi32
+DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0
+RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(if $(filter Windows_NT,$(OS)),-DFREEGLUT_STATIC) -O2 -fno-ipa-cp -DNDEBUG
+TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests
 
 # Diretorios de saida (somente caminhos relativos)
 BUILD_DIR       := build
@@ -26,10 +43,10 @@ DEBUG_OBJ_DIR   := $(BUILD_DIR)/obj/debug
 RELEASE_OBJ_DIR := $(BUILD_DIR)/obj/release
 TEST_OBJ_DIR    := $(BUILD_DIR)/obj/test
 
-# Executaveis gerados
-DEBUG_TARGET    := $(BUILD_DIR)/fur_away.exe
-RELEASE_TARGET  := $(BUILD_DIR)/fur_away_release.exe
-TEST_TARGET     := $(BUILD_DIR)/fur_away_tests.exe
+# Executaveis nativos do sistema detectado
+DEBUG_TARGET    := $(BUILD_DIR)/fur_away$(DEBUG_EXT)
+RELEASE_TARGET  := $(BUILD_DIR)/fur_away_release$(RELEASE_EXT)
+TEST_TARGET     := $(BUILD_DIR)/fur_away_tests$(TEST_EXT)
 
 # Fontes puros de logica (ZERO dependencias de OpenGL / FreeGLUT / Windows)
 LOGIC_SRCS := \
@@ -48,7 +65,8 @@ LOGIC_SRCS := \
 	src/gameplay/ParticleSystem.cpp \
 	src/gameplay/World.cpp \
 	src/assets/ObjLoader.cpp \
-	src/assets/ImageLoader.cpp
+	src/assets/ImageLoader.cpp \
+	src/assets/TrueTypeFont.cpp
 
 # Fontes graficos e entrypoint FreeGLUT
 GRAPHICS_SRCS := \
@@ -80,7 +98,8 @@ TEST_SRCS := \
 	tests/test_vertical_gameplay.cpp \
 	tests/test_trampoline_highwall.cpp \
 	tests/test_assets.cpp \
-	tests/test_final_gameplay_expansion.cpp
+	tests/test_final_gameplay_expansion.cpp \
+	tests/test_true_type_font_and_menu.cpp
 
 DEBUG_OBJS   := $(patsubst %.cpp,$(DEBUG_OBJ_DIR)/%.o,$(APP_SRCS))
 RELEASE_OBJS := $(patsubst %.cpp,$(RELEASE_OBJ_DIR)/%.o,$(APP_SRCS))
@@ -94,34 +113,34 @@ all: $(DEBUG_TARGET)
 release: $(RELEASE_TARGET)
 
 test: $(TEST_TARGET)
-	@echo === Executando testes headless ===
-	build\fur_away_tests.exe
+	@echo "=== Executando testes headless ==="
+	$(TEST_RUN)
 
 $(DEBUG_TARGET): $(DEBUG_OBJS)
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@$(MKDIR_CMD)
 	$(CXX) $(DEBUG_OBJS) -o $@ $(DEBUG_LDFLAGS)
 
 $(RELEASE_TARGET): $(RELEASE_OBJS)
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@$(MKDIR_CMD)
 	$(CXX) $(RELEASE_OBJS) -o $@ $(RELEASE_LDFLAGS)
 
 $(TEST_TARGET): $(TEST_OBJS)
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@$(MKDIR_CMD)
 	$(CXX) $(TEST_OBJS) -o $@
 
 $(DEBUG_OBJ_DIR)/%.o: %.cpp
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@$(MKDIR_CMD)
 	$(CXX) $(DEBUG_CXXFLAGS) -c $< -o $@
 
 $(RELEASE_OBJ_DIR)/%.o: %.cpp
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@$(MKDIR_CMD)
 	$(CXX) $(RELEASE_CXXFLAGS) -c $< -o $@
 
 $(TEST_OBJ_DIR)/%.o: %.cpp
-	@if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+	@$(MKDIR_CMD)
 	$(CXX) $(TEST_CXXFLAGS) -c $< -o $@
 
 clean:
-	@if exist "$(BUILD_DIR)" rmdir /s /q "$(BUILD_DIR)"
+	@$(CLEAN_CMD)
 
 -include $(ALL_DEPS)

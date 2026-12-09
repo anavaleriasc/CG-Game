@@ -86,9 +86,25 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_EQ(entries[1]->modelPath, std::string("assets/models/characters/corgi/corgi_complete.obj"));
     PAW_EXPECT_EQ(entries[2]->modelPath, std::string("assets/models/characters/husky/husky_complete.obj"));
     PAW_EXPECT_EQ(entries[3]->modelPath, std::string("assets/models/characters/beagle/beagle_complete.obj"));
+    PAW_EXPECT_EQ(entries[0]->gender, paw::DogGender::Female);
+    PAW_EXPECT_EQ(entries[1]->gender, paw::DogGender::Male);
+    PAW_EXPECT_EQ(entries[2]->gender, paw::DogGender::Male);
+    PAW_EXPECT_EQ(entries[3]->gender, paw::DogGender::Female);
     PAW_EXPECT_TRUE(entries[0]->displayName != entries[1]->displayName);
     PAW_EXPECT_TRUE(entries[1]->displayName != entries[2]->displayName);
     PAW_EXPECT_TRUE(entries[2]->displayName != entries[3]->displayName);
+}
+
+PAW_TEST(Phase32_SelectedDogGenderAppearsInHudSnapshot) {
+    paw::Game game("", "", "");
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Poodle));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Female);
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Corgi));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Male);
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Husky));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Male);
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Beagle));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Female);
 }
 
 // ============================================================================
@@ -552,12 +568,16 @@ PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
 
-    // Indices invalidos ou fora da tela nao alteram estado (5 opcoes: 0..4)
+    // O indice 6 seleciona Sair; indices negativos ou acima do total sao invalidos.
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(4));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
     PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_FALSE(game.setMenuSelectedOption(-1));
-    PAW_EXPECT_FALSE(game.setMenuSelectedOption(5));
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(5));
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(6));
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 6);
+    PAW_EXPECT_FALSE(game.setMenuSelectedOption(7));
+    PAW_EXPECT_TRUE(game.setMenuSelectedOption(3));
     PAW_EXPECT_EQ(game.menuSelectedOption(), 3);
     PAW_EXPECT_FALSE(game.setModeSelectedOption(1));
     PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
@@ -582,6 +602,29 @@ PAW_TEST(Phase33_DirectMenuSelectionSettersForMouseNavigation) {
     PAW_EXPECT_FALSE(game.setModeSelectedOption(0));
 }
 
+PAW_TEST(PhaseFinal_CharacterPageAndDirectModeLaunchKeepSelectedPair) {
+    paw::Game game("");
+    game.init(33100u);
+
+    game.openMenuScreen(paw::MenuScreen::CharacterSelect);
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::CharacterSelect);
+    const paw::DogBreed selectedDog = game.selectedDogBreed();
+    const paw::OwnerAvatar selectedOwner = game.selectedOwnerAvatar();
+    game.confirmDogSelection(true);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Menu);
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
+    PAW_EXPECT_EQ(game.selectedDogBreed(), selectedDog);
+    PAW_EXPECT_EQ(game.selectedOwnerAvatar(), selectedOwner);
+
+    game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    game.setModeSelectedOption(1);
+    game.startSelectedMode();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
+    PAW_EXPECT_EQ(game.gameMode(), paw::GameMode::Rescue);
+    PAW_EXPECT_EQ(game.dogRenderState().breed, selectedDog);
+    PAW_EXPECT_EQ(game.ownerRenderState().avatar, selectedOwner);
+}
+
 PAW_TEST(Phase33_Menu2DNavigationVerticalPlayAndHorizontalSecondary) {
     paw::Game game("");
     game.init(33091u);
@@ -596,13 +639,13 @@ PAW_TEST(Phase33_Menu2DNavigationVerticalPlayAndHorizontalSecondary) {
     game.menuMoveHorizontal(-1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
 
-    // Seta para baixo desce para as opcoes inferiores (1 = Instrucoes); repetir baixo nao alterna lateralmente
+    // Seta para baixo desce para as opcoes inferiores (1 = Personagens); repetir baixo nao alterna lateralmente
     game.menuMoveVertical(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
     game.menuMoveVertical(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
 
-    // Direita/esquerda ciclam apenas entre Instrucoes (1), Recordes (2), Conquistas (3) e Sair (4)
+    // Direita/esquerda ciclam entre Personagens, Instrucoes, Recordes, Conquistas e Sair
     game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 2);
     game.menuMoveHorizontal(1);
@@ -610,7 +653,7 @@ PAW_TEST(Phase33_Menu2DNavigationVerticalPlayAndHorizontalSecondary) {
     game.menuMoveHorizontal(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
     game.menuMoveHorizontal(1);
-    PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
+    PAW_EXPECT_EQ(game.menuSelectedOption(), 5);
     game.menuMoveHorizontal(-1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 4);
 

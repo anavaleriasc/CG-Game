@@ -614,6 +614,8 @@ Game::Game(
       lastMainSecondaryOption_(1),
       modeSelectedOption_(0),
       instructionsTab_(0),
+      characterSelectFromMain_(false),
+      exitConfirmationOpen_(false),
       dogCatalog_(DogCatalog::createDefault()),
       selectedDogBreed_(dogCatalog_.defaultBreed()),
       ownerCatalog_(OwnerCatalog::createDefault()),
@@ -667,9 +669,7 @@ Game::Game(
       worldEventTimer_(0.0f),
       worldEventBannerTimer_(0.0f),
       nextWorldEventDistance_(config::kWorldEventIntervalDistance),
-      worldEventCycleCount_(0),
-      shieldObstacleClearTimer_(0.0f),
-      shieldSmokeTimer_(0.0f) {
+      worldEventCycleCount_(0) {
     worldEventBannerText_[0] = '\0';
 }
 
@@ -684,6 +684,7 @@ void Game::init(std::uint32_t seed) {
     lastMainSecondaryOption_ = 1;
     modeSelectedOption_ = 0;
     instructionsTab_ = 0;
+    exitConfirmationOpen_ = false;
     selectedDogBreed_ = dogCatalog_.defaultBreed();
     selectedOwnerAvatar_ = ownerCatalog_.defaultAvatar();
     characterSelectFocus_ = 0;
@@ -765,6 +766,7 @@ void Game::resetWithSeed(std::uint32_t seed) {
 void Game::returnToMenu() {
     saveDirtyRecords();
     menuScreen_ = MenuScreen::Main;
+    exitConfirmationOpen_ = false;
     menuSelectedOption_ = 0;
     lastMainSecondaryOption_ = 1;
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
@@ -888,6 +890,8 @@ void Game::openMenuScreen(MenuScreen screen) {
         return;
     }
     menuScreen_ = screen;
+    characterSelectFromMain_ = (screen == MenuScreen::CharacterSelect);
+    exitConfirmationOpen_ = false;
 }
 
 void Game::confirmModeSelection() {
@@ -904,12 +908,37 @@ void Game::confirmModeSelection() {
     menuScreen_ = MenuScreen::DogSelect;
 }
 
+void Game::startSelectedMode() {
+    if (state_ != GameState::Menu || menuScreen_ != MenuScreen::ModeSelect) {
+        return;
+    }
+    const GameMode chosen = (modeSelectedOption_ == 1)
+        ? GameMode::Rescue
+        : GameMode::Escape;
+    setGameMode(chosen);
+    selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
+    selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    characterSelectFocus_ = 0;
+    const bool shouldEnableOnboarding =
+        !progression_.hasCompletedOnboarding(chosen) || tutorialReplayRequested_;
+    startGameWithIntro(chosen);
+    if (shouldEnableOnboarding) {
+        enableOnboardingForRun(false);
+        tutorialReplayRequested_ = false;
+    }
+}
+
 void Game::confirmDogSelection(bool playIntro) {
     if (state_ != GameState::Menu || menuScreen_ != MenuScreen::DogSelect) {
         return;
     }
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
     selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
+    if (characterSelectFromMain_) {
+        characterSelectFromMain_ = false;
+        menuScreen_ = MenuScreen::Main;
+        return;
+    }
     const bool shouldEnableOnboarding =
         playIntro && (!progression_.hasCompletedOnboarding(gameMode_) || tutorialReplayRequested_);
     if (playIntro) {
@@ -927,11 +956,34 @@ void Game::menuGoBack() {
     if (state_ != GameState::Menu) {
         return;
     }
+    if (exitConfirmationOpen_) {
+        cancelExitConfirmation();
+        return;
+    }
     if (menuScreen_ == MenuScreen::DogSelect) {
-        menuScreen_ = MenuScreen::ModeSelect;
+        menuScreen_ = characterSelectFromMain_ ? MenuScreen::Main : MenuScreen::ModeSelect;
+        characterSelectFromMain_ = false;
     } else {
         menuScreen_ = MenuScreen::Main;
     }
+}
+
+void Game::requestExitConfirmation() {
+    if (state_ == GameState::Menu && menuScreen_ == MenuScreen::Main) {
+        exitConfirmationOpen_ = true;
+    }
+}
+
+void Game::cancelExitConfirmation() {
+    exitConfirmationOpen_ = false;
+}
+
+bool Game::confirmExitConfirmation() {
+    if (!exitConfirmationOpen_) {
+        return false;
+    }
+    exitConfirmationOpen_ = false;
+    return true;
 }
 
 void Game::toggleMenuInstructions() {
@@ -948,6 +1000,7 @@ void Game::closeSubMenu() {
         return;
     }
     menuScreen_ = MenuScreen::Main;
+    exitConfirmationOpen_ = false;
 }
 
 bool Game::setInstructionsTab(int tab) {
@@ -1031,7 +1084,10 @@ int Game::advanceFrame(float rawFrameDt) {
     // Durante a cutscene de abertura (IntroCutscene) ou de fim de partida, avanca apenas o relogio visual.
     if (state_ != GameState::Playing) {
         timestep_.resetAccumulator();
-        if (state_ == GameState::IntroCutscene) {
+        if (state_ == GameState::Menu &&
+            isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
+            biscuitAnimTime_ += clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
+        } else if (state_ == GameState::IntroCutscene) {
             if (isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
                 const float clampedDt = clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
                 introAnimTime_ += clampedDt;
@@ -1099,11 +1155,6 @@ void Game::updateOnboarding(float dt) {
     if (onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None) {
         onboardingSpeedScale_ = config::kOnboardingSlowSpeedFactor;
         onboardingStepTimer_ += dt;
-        if (onboardingStep_ == OnboardingStep::ModeAbility && onboardingStepTimer_ >= 4.5f) {
-            onboardingStep_ = OnboardingStep::Completed;
-            onboardingStepTimer_ = 0.0f;
-            progression_.markOnboardingCompleted(gameMode_);
-        }
         return;
     }
 
@@ -1218,7 +1269,7 @@ void Game::updateSuperScentPull(float dt) {
                 continue;
             }
             const Vec3 diff = dogCenter - biscuit.position;
-            const float distSq = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
+            const float distSq = diff.x * diff.x + diff.z * diff.z;
             if (distSq > radiusSq || distSq <= 1e-6f) {
                 continue;
             }
@@ -1232,9 +1283,11 @@ void Game::updateSuperScentPull(float dt) {
             const float pullSpeed = config::kSuperScentPullSpeed + player_.longitudinalSpeed();
             const float step = pullSpeed * dt;
             if (step >= dist) {
-                biscuit.position = dogCenter;
+                biscuit.position.x = dogCenter.x;
+                biscuit.position.z = dogCenter.z;
             } else {
-                biscuit.position = biscuit.position + (diff / dist) * step;
+                biscuit.position.x += (diff.x / dist) * step;
+                biscuit.position.z += (diff.z / dist) * step;
             }
             const float horizontalR = config::kBiscuitHalfSize + config::kBiscuitPickupMargin;
             biscuit.bounds = AABB::fromCenterExtents(biscuit.position, Vec3(horizontalR, 0.18f, horizontalR));
@@ -1343,7 +1396,7 @@ void Game::updateObstacleClearancesAndCombo(
             const bool justPassedProp =
                 (prevBackZ >= prop.bounds.min.z) &&
                 (currBackZ < prop.bounds.min.z);
-            if ((prop.type == DynamicPropType::MudPuddle || prop.type == DynamicPropType::RollingBall) &&
+            if (prop.type == DynamicPropType::MudPuddle &&
                 justPassedProp) {
                 const bool jumpedSameLane =
                     (prop.lane == player_.currentLane()) &&
@@ -1388,6 +1441,8 @@ void Game::syncProgressionFrame() {
 void Game::fixedUpdateEscape(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
+    const bool onboardingProtection = onboardingActive_ &&
+        onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None;
     const bool hadCollarBefore = player_.isProtectiveCollarActive();
     const bool hadBootsBefore = player_.isSuperJumpActive();
     const bool hadScentBefore = player_.isSuperScentActive();
@@ -1421,22 +1476,6 @@ void Game::fixedUpdateEscape(float dt) {
     }
     if (hadScentBefore && !player_.isSuperScentActive()) {
         eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::SuperScent));
-    }
-
-    // Temporizadores do efeito de limpeza de obstaculos (5s) e fumaca na tela apos quebra do escudo
-    if (shieldObstacleClearTimer_ > 0.0f) {
-        shieldObstacleClearTimer_ -= dt;
-        if (shieldObstacleClearTimer_ <= 0.0f) {
-            shieldObstacleClearTimer_ = 0.0f;
-            world_.setSuppressObstacles(false);
-            world_.repopulateObstaclesSafelyAhead(player_.position().z - 38.0f, diff);
-        }
-    }
-    if (shieldSmokeTimer_ > 0.0f) {
-        shieldSmokeTimer_ -= dt;
-        if (shieldSmokeTimer_ < 0.0f) {
-            shieldSmokeTimer_ = 0.0f;
-        }
     }
 
     // 2b. Verifica contato fisico valido com trampolins (ativacao automatica -> salto impulsionado)
@@ -1483,7 +1522,8 @@ void Game::fixedUpdateEscape(float dt) {
     if (lastCollisionResult_.hitUnderside) {
         player_.applyUndersideBump(lastCollisionResult_.undersideCeilingY);
     }
-    if (lastCollisionResult_.hitLateralBounce) {
+    if (lastCollisionResult_.hitLateralBounce && !player_.isMischiefActive() &&
+        !player_.isProtectiveCollarActive() && !onboardingProtection) {
         player_.applyLateralBounce(
             lastCollisionResult_.lateralBounceLane,
             lastCollisionResult_.lateralBounceDirection,
@@ -1493,12 +1533,56 @@ void Game::fixedUpdateEscape(float dt) {
 
     // 4b. Efeitos ambientais leves (lama, aspersor, folhas)
     if (lastCollisionResult_.hitMudPuddle) {
-        player_.applyMudSlow(config::kMudSlowDuration);
         particles_.spawnMudSplash(lastCollisionResult_.mudPuddlePos);
+        bool destroyedByMischief = false;
+        if (player_.isMischiefActive()) {
+            std::vector<Segment>& segments = world_.mutableSegments();
+            for (std::size_t s = 0; s < segments.size(); ++s) {
+                for (std::size_t d = 0; d < segments[s].dynamicProps.size(); ++d) {
+                    DynamicProp& prop = segments[s].dynamicProps[d];
+                    if (prop.type == DynamicPropType::MudPuddle && !prop.destroyed &&
+                        std::fabs(prop.position.x - lastCollisionResult_.mudPuddlePos.x) < 0.001f &&
+                        std::fabs(prop.position.z - lastCollisionResult_.mudPuddlePos.z) < 0.001f) {
+                        prop.destroyed = true;
+                        prop.activeHazard = false;
+                        ++destroyedObjectsTotal_;
+                        combo_.registerValidAction();
+                        combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
+                        eventLog_.emit(GameplayEventType::ObjectDestroyed, prop.id);
+                        destroyedByMischief = true;
+                    }
+                }
+            }
+        }
+        if (!destroyedByMischief) {
+            player_.applyMudSlow(config::kMudSlowDuration);
+        }
     }
     if (lastCollisionResult_.hitWaterSprinkler) {
-        player_.applySprinklerSlow(config::kSprinklerSlowDuration);
         particles_.spawnWaterSpray(lastCollisionResult_.waterSprinklerPos);
+        bool destroyedByMischief = false;
+        if (player_.isMischiefActive()) {
+            std::vector<Segment>& segments = world_.mutableSegments();
+            for (std::size_t s = 0; s < segments.size(); ++s) {
+                for (std::size_t d = 0; d < segments[s].dynamicProps.size(); ++d) {
+                    DynamicProp& prop = segments[s].dynamicProps[d];
+                    if (prop.type == DynamicPropType::WaterSprinkler && !prop.destroyed &&
+                        std::fabs(prop.position.x - lastCollisionResult_.waterSprinklerPos.x) < 0.001f &&
+                        std::fabs(prop.position.z - lastCollisionResult_.waterSprinklerPos.z) < 0.001f) {
+                        prop.destroyed = true;
+                        prop.activeHazard = false;
+                        ++destroyedObjectsTotal_;
+                        combo_.registerValidAction();
+                        combo_.addBonusScore(config::kLeafPileDestroyBonus * combo_.multiplier());
+                        eventLog_.emit(GameplayEventType::ObjectDestroyed, prop.id);
+                        destroyedByMischief = true;
+                    }
+                }
+            }
+        }
+        if (!destroyedByMischief) {
+            player_.applySprinklerSlow(config::kSprinklerSlowDuration);
+        }
     }
     if (lastCollisionResult_.leafPilesScattered > 0) {
         particles_.spawnLeafScatter(lastCollisionResult_.lastLeafPilePos);
@@ -1529,16 +1613,25 @@ void Game::fixedUpdateEscape(float dt) {
         eventLog_.emit(GameplayEventType::PowerUpActivated, pev.id, static_cast<int>(pev.type));
     }
 
-    // 5. Resolucao de colisoes (destrutivel em Travessura > Coleira Protetora > Major > RepeatedMinor > SingleMinor)
+    // 5. Resolucao de colisoes (destrutivel em Travessura > Major > RepeatedMinor > SingleMinor)
     if (!lastCollisionResult_.enteredObstacles.empty()) {
         int majorHits = 0;
         int minorHits = 0;
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
             const ObstacleCollisionEvent& cev = lastCollisionResult_.enteredObstacles[i];
 
-            // Modo Travessura: destroi caixas de papelao e lixeiras interativas (ou rebate bolas) com particulas e pontos
-            if (cev.destructible && player_.isMischiefActive()) {
+            if (world_.isSuppressingObstacles()) {
+                continue;
+            }
+
+            if (onboardingProtection) {
+                continue;
+            }
+
+            // Modo Travessura destroi qualquer obstaculo que registre contato no Modo Fuga.
+            if (player_.isMischiefActive()) {
                 std::vector<Segment>& segs = world_.mutableSegments();
+                std::uint64_t destroyedObstacleId = 0u;
                 for (std::size_t s = 0; s < segs.size(); ++s) {
                     if (cev.fromDynamicProp) {
                         for (std::size_t d = 0; d < segs[s].dynamicProps.size(); ++d) {
@@ -1552,18 +1645,34 @@ void Game::fixedUpdateEscape(float dt) {
                             if (segs[s].obstacles[o].id == cev.obstacleId) {
                                 segs[s].obstacles[o].destroyed = true;
                                 segs[s].obstacles[o].destroyAnimTimer = 0.01f;
+                                destroyedObstacleId = segs[s].obstacles[o].id;
                             }
+                        }
+                    }
+                    for (std::size_t f = 0; f < segs[s].surfaces.size(); ++f) {
+                        WalkableSurface& surface = segs[s].surfaces[f];
+                        if (surface.id == cev.obstacleId ||
+                            (destroyedObstacleId != 0u && surface.ownerObstacleId == destroyedObstacleId)) {
+                            surface.active = false;
                         }
                     }
                 }
                 const Vec3 center = cev.obstacleBounds.center();
-                if (cev.visualStyle == ObstacleVisualStyle::InteractiveTrashBin) {
-                    particles_.spawnBinTumbleSparks(center);
-                    combo_.addBonusScore(config::kTrashBinDestroyBonus * combo_.multiplier());
-                } else {
-                    particles_.spawnCardboardBurst(center);
-                    combo_.addBonusScore(config::kCardboardDestroyBonus * combo_.multiplier());
-                }
+                const float objectWidth = cev.obstacleBounds.max.x - cev.obstacleBounds.min.x;
+                const float objectHeight = cev.obstacleBounds.max.y - cev.obstacleBounds.min.y;
+                const float objectDepth = cev.obstacleBounds.max.z - cev.obstacleBounds.min.z;
+                const float largestDimension = std::max(objectWidth, std::max(objectHeight, objectDepth));
+                const float objectScale = clamp(largestDimension / 0.60f, 1.0f, 4.0f);
+                const Vec3 debrisColor = (cev.visualStyle == ObstacleVisualStyle::InteractiveTrashBin)
+                    ? Vec3(0.34f, 0.66f, 0.52f)
+                    : ((cev.type == ObstacleType::WalkableVehicle || cev.type == ObstacleType::HighWall)
+                        ? Vec3(0.52f, 0.58f, 0.62f)
+                        : Vec3(0.80f, 0.62f, 0.36f));
+                const int baseBonus = (cev.visualStyle == ObstacleVisualStyle::InteractiveTrashBin)
+                    ? config::kTrashBinDestroyBonus
+                    : config::kCardboardDestroyBonus;
+                particles_.spawnObjectDestructionBurst(center, objectScale, debrisColor);
+                combo_.addBonusScore(static_cast<int>(baseBonus * objectScale) * combo_.multiplier());
                 if (cev.hasHiddenBiscuit) {
                     ++biscuitsCollected_;
                     eventLog_.emit(GameplayEventType::CookieCollected, cev.obstacleId);
@@ -1572,25 +1681,6 @@ void Game::fixedUpdateEscape(float dt) {
                 combo_.registerValidAction();
                 eventLog_.emit(GameplayEventType::ObjectDestroyed, cev.obstacleId);
                 continue;
-            }
-
-            // Coleira Protetora (escudo): quebra quando o impacto causaria Game Over,
-            // limpa todos os obstaculos da pista por 5s e dispara efeito de fumaca na tela
-            const bool wouldCauseGameOver =
-                (cev.severity == CollisionSeverity::Major) ||
-                (cev.severity == CollisionSeverity::Minor && (player_.isVulnerable() || minorHits >= 1));
-            if (wouldCauseGameOver && player_.consumeProtectiveCollar()) {
-                particles_.spawnShieldShatter(player_.position());
-                camera_.triggerShake(0.18f, 0.40f);
-                world_.clearAllObstaclesAndHazards();
-                world_.setSuppressObstacles(true);
-                shieldObstacleClearTimer_ = config::kShieldClearObstaclesDuration;
-                shieldSmokeTimer_ = config::kShieldSmokeScreenDuration;
-                eventLog_.emit(GameplayEventType::PowerUpExpired, 0u, static_cast<int>(PowerUpType::ProtectiveCollar));
-                eventLog_.emit(GameplayEventType::ObstacleCollision, cev.obstacleId, static_cast<int>(cev.severity));
-                majorHits = 0;
-                minorHits = 0;
-                break;
             }
 
             eventLog_.emit(GameplayEventType::ObstacleCollision, cev.obstacleId, static_cast<int>(cev.severity));
@@ -1606,7 +1696,27 @@ void Game::fixedUpdateEscape(float dt) {
             combo_.breakCombo();
         }
 
-        if (majorHits > 0) {
+        bool collarPreventedMajorHit = false;
+        if (majorHits > 0 && player_.isProtectiveCollarActive() &&
+            player_.consumeProtectiveCollar()) {
+            float fallbackSafeZ = player_.position().z;
+            for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
+                const ObstacleCollisionEvent& collision =
+                    lastCollisionResult_.enteredObstacles[i];
+                if (collision.severity == CollisionSeverity::Major) {
+                    fallbackSafeZ = std::max(
+                        fallbackSafeZ,
+                        collision.obstacleBounds.max.z +
+                            player_.profile().halfLength + 0.05f);
+                }
+            }
+            player_.applyProtectedShieldDisplacement(
+                player_.currentLane(), 0, 0.0f, fallbackSafeZ);
+            world_.clearAllObstaclesAndHazards();
+            collarPreventedMajorHit = true;
+        }
+
+        if (majorHits > 0 && !collarPreventedMajorHit) {
             highScore_.updateBestInMemory(score());
             if (score() > highScoreAtRunStart_ && score() > 0) {
                 isNewRecord_ = true;
@@ -1662,7 +1772,7 @@ void Game::fixedUpdateEscape(float dt) {
     // 7. Atualiza OwnerAI autonoma (FSM 5 estados, suavizada durante onboarding ativo)
     const bool softOnboarding = onboardingActive_ && (onboardingStep_ != OnboardingStep::Completed);
     const bool captured = owner_.update(dt, player_, world_, targetBaseSpeed, softOnboarding);
-    if (captured) {
+    if (captured && !softOnboarding) {
         triggerGameOver(GameOverReason::OwnerCapture);
         return;
     }
@@ -1701,6 +1811,8 @@ void Game::fixedUpdateEscape(float dt) {
 void Game::fixedUpdateRescue(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
+    const bool onboardingProtection = onboardingActive_ &&
+        onboardingStep_ != OnboardingStep::Completed && onboardingStep_ != OnboardingStep::None;
     const bool prevGrounded = player_.isGrounded();
     const std::uint64_t prevSurfaceId = player_.supportSurfaceId();
     const SurfaceType prevSurfaceType = player_.supportSurfaceType();
@@ -1756,7 +1868,7 @@ void Game::fixedUpdateRescue(float dt) {
     if (lastCollisionResult_.hitUnderside) {
         player_.applyUndersideBump(lastCollisionResult_.undersideCeilingY);
     }
-    if (lastCollisionResult_.hitLateralBounce) {
+    if (lastCollisionResult_.hitLateralBounce && !onboardingProtection) {
         player_.applyLateralBounce(
             lastCollisionResult_.lateralBounceLane,
             lastCollisionResult_.lateralBounceDirection,
@@ -1800,6 +1912,9 @@ void Game::fixedUpdateRescue(float dt) {
         int majorHits = 0;
         int minorHits = 0;
         for (std::size_t i = 0; i < lastCollisionResult_.enteredObstacles.size(); ++i) {
+            if (onboardingProtection) {
+                continue;
+            }
             const CollisionSeverity sev = lastCollisionResult_.enteredObstacles[i].severity;
             eventLog_.emit(
                 GameplayEventType::ObstacleCollision,
@@ -1996,12 +2111,19 @@ bool Game::offerTreat() {
     }
 
     if (dogAI_.isAttracted()) {
-        setRescueFeedback("O cachorro ja esta atraido!");
+        char msg[96];
+        std::snprintf(msg, sizeof(msg), "%s ja esta %s!",
+            selectedDogAppearance().displayName.c_str(),
+            selectedDogAppearance().gender == DogGender::Female ? "atraida" : "atraido");
+        setRescueFeedback(msg);
         return false;
     }
 
     if (!isDogWithinTreatRange()) {
-        setRescueFeedback("Cachorro fora do alcance (max 20m)! Petisco mantido.");
+        char msg[96];
+        std::snprintf(msg, sizeof(msg), "%s ainda esta fora do alcance (max 20m)! Petisco mantido.",
+            selectedDogAppearance().displayName.c_str());
+        setRescueFeedback(msg);
         return false;
     }
 
@@ -2019,7 +2141,11 @@ bool Game::offerTreat() {
     eventLog_.emit(GameplayEventType::DogDistracted);
     advanceOnboardingOnAction(OnboardingStep::ModeAbility);
     syncProgressionFrame();
-    setRescueFeedback("Petisco oferecido! Cachorro atraido (-35% vel por 2s)!");
+    char msg[96];
+    std::snprintf(msg, sizeof(msg), "Petisco oferecido! %s esta %s (-35%% vel por 2s)!",
+        selectedDogAppearance().displayName.c_str(),
+        selectedDogAppearance().gender == DogGender::Female ? "atraida" : "atraido");
+    setRescueFeedback(msg);
     return true;
 }
 
@@ -2045,12 +2171,19 @@ bool Game::useFavoriteToy() {
     }
 
     if (dogAI_.isAttracted()) {
-        setRescueFeedback("O cachorro ja esta distraido!");
+        char msg[96];
+        std::snprintf(msg, sizeof(msg), "%s ja esta distraid%s!",
+            selectedDogAppearance().displayName.c_str(),
+            selectedDogAppearance().gender == DogGender::Female ? "a" : "o");
+        setRescueFeedback(msg);
         return false;
     }
 
     if (!isDogWithinTreatRange()) {
-        setRescueFeedback("Cachorro fora do alcance (max 20m)! Brinquedo mantido.");
+        char msg[96];
+        std::snprintf(msg, sizeof(msg), "%s ainda esta fora do alcance (max 20m)! Brinquedo mantido.",
+            selectedDogAppearance().displayName.c_str());
+        setRescueFeedback(msg);
         return false;
     }
 
@@ -2067,7 +2200,11 @@ bool Game::useFavoriteToy() {
     eventLog_.emit(GameplayEventType::DogDistracted);
     advanceOnboardingOnAction(OnboardingStep::ModeAbility);
     syncProgressionFrame();
-    setRescueFeedback("Brinquedo Favorito! Atracao intensa (-35% vel por 3s)!");
+    char msg[96];
+    std::snprintf(msg, sizeof(msg), "Brinquedo Favorito! %s esta distraid%s (-35%% vel por 3s)!",
+        selectedDogAppearance().displayName.c_str(),
+        selectedDogAppearance().gender == DogGender::Female ? "a" : "o");
+    setRescueFeedback(msg);
     return true;
 }
 
@@ -2102,7 +2239,11 @@ bool Game::callDogByName() {
     eventLog_.emit(GameplayEventType::DogDistracted);
     advanceOnboardingOnAction(OnboardingStep::ModeAbility);
     syncProgressionFrame();
-    setRescueFeedback("Voce chamou o cachorro! Ele hesitou por 1s!");
+    char msg[96];
+    std::snprintf(msg, sizeof(msg), "Voce chamou %s! %s hesitou por 1s!",
+        selectedDogAppearance().displayName.c_str(),
+        selectedDogAppearance().gender == DogGender::Female ? "Ela" : "Ele");
+    setRescueFeedback(msg);
     return true;
 }
 
@@ -2587,6 +2728,8 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.introAnimTime = introAnimTime_;
     snap.introCutsceneActive = isIntroCutsceneActive();
     snap.menuScreen = menuScreen_;
+    snap.exitConfirmationOpen = exitConfirmationOpen_;
+    snap.characterSelectFromMain = characterSelectFromMain_;
     snap.showMenuInstructions = (menuScreen_ == MenuScreen::Instructions);
     snap.menuSelectedOption = menuSelectedOption_;
     snap.modeSelectedOption = modeSelectedOption_;
@@ -2605,20 +2748,8 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.superScentRemaining = player_.superScentTimeRemaining();
     snap.mudSlowRemaining = player_.mudSlowTimeRemaining();
     snap.sprinklerSlowRemaining = player_.sprinklerSlowTimeRemaining();
-    snap.shieldClearRemaining = shieldObstacleClearTimer_;
-    if (shieldSmokeTimer_ > 0.0f) {
-        const float elapsed = config::kShieldSmokeScreenDuration - shieldSmokeTimer_;
-        if (elapsed < 0.08f) {
-            snap.shieldSmokeIntensity = clamp(elapsed / 0.08f, 0.35f, 1.0f);
-        } else if (elapsed < 0.35f) {
-            snap.shieldSmokeIntensity = 1.0f;
-        } else {
-            const float fadeDur = config::kShieldSmokeScreenDuration - 0.35f;
-            snap.shieldSmokeIntensity = clamp(shieldSmokeTimer_ / fadeDur, 0.0f, 1.0f);
-        }
-    } else {
-        snap.shieldSmokeIntensity = 0.0f;
-    }
+    snap.shieldClearRemaining = 0.0f;
+    snap.shieldSmokeIntensity = 0.0f;
 
     snap.comboCount = combo_.actionCount();
     snap.comboMultiplier = combo_.multiplier();
@@ -2667,6 +2798,7 @@ DebugHudSnapshot Game::hudSnapshot() const {
 
     const DogAppearance& dogApp = selectedDogAppearance();
     snap.selectedDogBreed = dogApp.breed;
+    snap.selectedDogGender = dogApp.gender;
     const int selIdx = dogCatalog_.selectableIndexOf(dogApp.breed);
     snap.selectedDogIndex = (selIdx >= 0) ? selIdx : 0;
     const std::size_t selCount = dogCatalog_.selectableCount();
@@ -2884,8 +3016,6 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     worldEventBannerText_[0] = '\0';
     nextWorldEventDistance_ = config::kWorldEventIntervalDistance;
     worldEventCycleCount_ = 0;
-    shieldObstacleClearTimer_ = 0.0f;
-    shieldSmokeTimer_ = 0.0f;
     world_.setSuppressObstacles(false);
 
     if (gameMode_ == GameMode::Rescue) {

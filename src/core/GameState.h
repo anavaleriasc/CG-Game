@@ -30,8 +30,10 @@ enum class GameState {
 enum class MenuScreen {
     Main,
     ModeSelect,
-    DogSelect,
+    CharacterSelect,
+    DogSelect = CharacterSelect,
     Instructions,
+    Skills,
     Records,
     Achievements
 };
@@ -493,8 +495,10 @@ struct DebugHudSnapshot {
     float introAnimTime;
     bool introCutsceneActive;
     MenuScreen menuScreen;
+    bool exitConfirmationOpen;
+    bool characterSelectFromMain;
     bool showMenuInstructions;
-    int menuSelectedOption;     // 0 = Jogar, 1 = Instrucoes, 2 = Recordes, 3 = Conquistas, 4 = Sair
+    int menuSelectedOption;     // 0 = Jogar; 1-5 = paginas internas; 6 = Sair
     int modeSelectedOption;     // 0 = Modo Fuga, 1 = Modo Resgate
     int instructionsTab;        // 0 = Controles/Pista, 1 = Fuga/Power-ups, 2 = Resgate/Habilidades
 
@@ -549,6 +553,7 @@ struct DebugHudSnapshot {
 
     // Metadados do cachorro selecionado no catalogo (estritamente cosmetico)
     DogBreed selectedDogBreed;
+    DogGender selectedDogGender;
     int selectedDogIndex;       // Indice 0-based nas racas selecionaveis
     int selectableDogCount;
     char selectedDogName[48];
@@ -691,6 +696,8 @@ struct DebugHudSnapshot {
           introAnimTime(0.0f),
           introCutsceneActive(false),
           menuScreen(MenuScreen::Main),
+          exitConfirmationOpen(false),
+          characterSelectFromMain(false),
           showMenuInstructions(false),
           menuSelectedOption(0),
           modeSelectedOption(0),
@@ -731,6 +738,7 @@ struct DebugHudSnapshot {
           achievementCount(8),
           unlockedAchievementCount(0),
           selectedDogBreed(DogBreed::Poodle),
+          selectedDogGender(DogGender::Female),
           selectedDogIndex(0),
           selectableDogCount(1),
           selectedOwnerAvatar(OwnerAvatar::Clara),
@@ -994,8 +1002,8 @@ inline const char* gameOverReasonName(GameOverReason reason) {
         case GameOverReason::None:                   return "Nenhum";
         case GameOverReason::MajorCollision:         return "Colisao grave com obstaculo";
         case GameOverReason::RepeatedMinorCollision: return "Segunda colisao leve na vulnerabilidade";
-        case GameOverReason::OwnerCapture:           return "Capturado pela tutora";
-        case GameOverReason::DogEscaped:             return "O cachorro escapou!";
+        case GameOverReason::OwnerCapture:           return "Captura pela tutora";
+        case GameOverReason::DogEscaped:             return "Fuga alem do limite";
         default:                                     return "Desconhecido";
     }
 }

@@ -84,6 +84,26 @@ void ParticleSystem::spawnCardboardBurst(const Vec3& center) {
     }
 }
 
+void ParticleSystem::spawnObjectDestructionBurst(const Vec3& center, float scale, const Vec3& color) {
+    const float effectScale = clamp(scale, 1.0f, 4.0f);
+    const float speedScale = std::sqrt(effectScale);
+    const int count = static_cast<int>(14.0f * effectScale);
+    for (int i = 0; i < count; ++i) {
+        const float angle = (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(count);
+        const float speed = (2.0f + 0.6f * static_cast<float>(i % 4)) * speedScale;
+        const float shade = (i % 2 == 0) ? 1.0f : 0.72f;
+        emitParticle(
+            center + Vec3(0.0f, 0.30f * effectScale, 0.0f),
+            Vec3(std::cos(angle) * speed, 2.8f * speedScale + 0.5f * static_cast<float>(i % 3),
+                 std::sin(angle) * speed - 1.5f * speedScale),
+            color * shade,
+            0.095f * speedScale,
+            0.55f * speedScale,
+            -16.0f
+        );
+    }
+}
+
 void ParticleSystem::spawnBinTumbleSparks(const Vec3& center) {
     for (int i = 0; i < 12; ++i) {
         const float angle = (2.0f * kPi * static_cast<float>(i)) / 12.0f;

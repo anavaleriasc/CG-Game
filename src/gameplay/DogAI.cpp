@@ -748,7 +748,7 @@ bool DogAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBo
         }
         for (std::size_t o = 0; o < seg.obstacles.size(); ++o) {
             Obstacle& obs = seg.obstacles[o];
-            if (obs.dogAiHitTriggered) {
+            if (obs.destroyed || obs.dogAiHitTriggered) {
                 continue;
             }
             if (obs.type == ObstacleType::HighWall) {

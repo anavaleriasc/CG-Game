@@ -28,6 +28,7 @@ DogAppearance DogCatalog::makePoodleAppearance() {
 DogAppearance DogCatalog::makeCorgiAppearance() {
   DogAppearance corgi;
   corgi.breed = DogBreed::Corgi;
+  corgi.gender = DogGender::Male;
   corgi.id = "corgi";
   corgi.displayName = "Pipoca";
   corgi.breedName = "Corgi";
@@ -48,6 +49,7 @@ DogAppearance DogCatalog::makeCorgiAppearance() {
 DogAppearance DogCatalog::makeHuskyAppearance() {
   DogAppearance husky;
   husky.breed = DogBreed::Husky;
+  husky.gender = DogGender::Male;
   husky.id = "husky";
   husky.displayName = "Thor";
   husky.breedName = "Husky";

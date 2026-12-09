@@ -17,10 +17,16 @@ enum class DogBreed : int {
     Beagle = 3
 };
 
+enum class DogGender {
+    Female,
+    Male
+};
+
 // Metadados puramente visuais e de assets de uma raca (ZERO dependencias de OpenGL).
 // Prepara o terreno para o AssetManager carregar malhas .obj/.mtl/texturas na Fase 4.
 struct DogAppearance {
     DogBreed breed;
+    DogGender gender;
     std::string id;
     std::string displayName;
     std::string breedName;
@@ -44,6 +50,7 @@ struct DogAppearance {
 
     DogAppearance()
         : breed(DogBreed::Poodle),
+                    gender(DogGender::Female),
           id("poodle"),
           displayName("Bela"),
           breedName("Poodle"),

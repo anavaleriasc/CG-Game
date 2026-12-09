@@ -119,6 +119,74 @@ PAW_TEST(Assets_LoadHouseTextureBmpAndFallbackSafety) {
     PAW_EXPECT_EQ(fallback.height, 64);
 }
 
+PAW_TEST(Assets_LoadMainMenuBackgroundBmp) {
+    ImageData img;
+    std::string err;
+    PAW_EXPECT_TRUE(
+        loadBmp24("assets/textures/main_menu_background.bmp", img, &err));
+    PAW_EXPECT_TRUE(img.valid());
+    PAW_EXPECT_EQ(img.width, 2720);
+    PAW_EXPECT_EQ(img.height, 1530);
+}
+
+PAW_TEST(Assets_LoadMenuBackgroundJpegsAndFallbackSafely) {
+    ImageData initialImage;
+    std::string err;
+    PAW_EXPECT_TRUE(loadJpeg24("imagem_inicial.jpeg", initialImage, &err));
+    PAW_EXPECT_TRUE(initialImage.valid());
+    PAW_EXPECT_EQ(initialImage.width, 2720);
+    PAW_EXPECT_EQ(initialImage.height, 1530);
+
+    ImageData secondaryImage;
+    PAW_EXPECT_TRUE(loadJpeg24("imagem_de_fundo.jpeg", secondaryImage, &err));
+    PAW_EXPECT_TRUE(secondaryImage.valid());
+    PAW_EXPECT_EQ(secondaryImage.width, 2720);
+    PAW_EXPECT_EQ(secondaryImage.height, 1530);
+    PAW_EXPECT_TRUE(initialImage.rgb != secondaryImage.rgb);
+
+    ImageData missingImage;
+    PAW_EXPECT_FALSE(
+        loadJpeg24("imagem_de_fundo_ausente.jpeg", missingImage, &err));
+    PAW_EXPECT_FALSE(missingImage.valid());
+    PAW_EXPECT_FALSE(err.empty());
+
+    const std::string corruptPath = "build/test_corrupt_image.jpeg";
+    {
+        std::ofstream out(corruptPath.c_str(), std::ios::binary);
+        PAW_EXPECT_TRUE(out.is_open());
+        out << "not a JPEG";
+    }
+    ImageData corruptImage;
+    err.clear();
+    PAW_EXPECT_FALSE(loadJpeg24(corruptPath, corruptImage, &err));
+    PAW_EXPECT_FALSE(corruptImage.valid());
+    PAW_EXPECT_FALSE(err.empty());
+    std::remove(corruptPath.c_str());
+}
+
+PAW_TEST(Assets_BiscuitModelFitsUprightPickupBounds) {
+    ObjMesh mesh;
+    std::vector<ObjMaterialGroup> groups;
+    std::vector<MtlMaterial> materials;
+    std::string err;
+    PAW_EXPECT_TRUE(loadObjMeshWithMaterials(
+        "assets/models/items/biscuit.obj", mesh, groups, materials, &err));
+    PAW_EXPECT_FALSE(mesh.empty());
+
+    const Biscuit biscuit = World::createCanonicalBiscuit(91001u, 0, 0.36f, -4.0f);
+    const Vec3 pickupHalfExtents = biscuit.bounds.halfExtents();
+    const Vec3 modelSize = mesh.size();
+
+    // O OBJ esta no plano XZ; a rotacao de 90 graus do Renderer coloca Z na vertical.
+    PAW_EXPECT_TRUE(modelSize.x * 0.5f <= config::kBiscuitHalfSize);
+    PAW_EXPECT_TRUE(modelSize.z * 0.5f <= pickupHalfExtents.y);
+    PAW_EXPECT_TRUE(modelSize.y * 0.5f <= config::kBiscuitHalfSize);
+    PAW_EXPECT_NEAR(
+        pickupHalfExtents.x,
+        config::kBiscuitHalfSize + config::kBiscuitPickupMargin,
+        1e-4f);
+}
+
 PAW_TEST(Assets_LoadTreeCollectionAndVehiclesWithClustering) {
     // 1. Pack de arvores (200 modelos completos, centralizados na base Y=0 e UVs validos)
     {
@@ -715,6 +783,30 @@ PAW_TEST(Assets_LoadArticulatedFourOwnersPartsMtlAndTextures) {
             PAW_EXPECT_EQ(img.width, 512);
             PAW_EXPECT_EQ(img.height, 512);
         }
+    }
+}
+
+PAW_TEST(Assets_LoadGameplayExpansionMeshesForRenderer) {
+    ObjPack pack;
+    std::string err;
+    PAW_EXPECT_TRUE(loadObjPack("assets/models/Gameplay_Expansion_Props.obj", pack, true, &err));
+
+    const char* requiredNames[] = {
+        "protective_collar",
+        "super_jump_boots",
+        "super_scent",
+        "butterfly_wing",
+        "timed_gate"
+    };
+    for (std::size_t n = 0; n < sizeof(requiredNames) / sizeof(requiredNames[0]); ++n) {
+        bool found = false;
+        for (std::size_t m = 0; m < pack.meshes.size(); ++m) {
+            if (pack.meshes[m].name == requiredNames[n] && !pack.meshes[m].empty()) {
+                found = true;
+                break;
+            }
+        }
+        PAW_EXPECT_TRUE(found);
     }
 }
 

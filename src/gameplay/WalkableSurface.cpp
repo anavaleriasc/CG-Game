@@ -103,7 +103,7 @@ bool obstacleTopSupportsFootprint(
     float halfLength
 ) {
     // WalkableVehicle possui FlatPlatform dedicada; HighWall e obstaculo solido NAO destinado a sustentacao (Secao 13)
-    if (!obs.bounds.isValid() ||
+    if (obs.destroyed || !obs.bounds.isValid() ||
         obs.type == ObstacleType::WalkableVehicle ||
         obs.type == ObstacleType::HighWall) {
         return false;

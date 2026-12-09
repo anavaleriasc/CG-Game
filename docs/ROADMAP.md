@@ -1,4 +1,4 @@
-# Roadmap de Desenvolvimento — Fur Away
+# Roadmap de Desenvolvimento — Pega Totó!
 
 **Início (Fase 0):** 03/12/2026  
 **Entrega final (UFPI):** 08/12/2026 (**5 dias disponíveis**)
@@ -19,6 +19,7 @@ O cronograma adota entregas incrementais verticais (*vertical slices*) com prior
 | **Fase 3.2** | 06/12/2026 | Renomeação para **Fur Away**, eliminação de acoplamento de raça, **Poodle** padrão, catálogo extensível `DogCatalog`, fluxo de seleção e rebalanceamento do Modo Resgate | `fur_away.exe` / `fur_away_release.exe` / `fur_away_tests.exe`, fluxo `ModeSelect → DogSelect → Playing`, proxy provisório do Poodle, anti-ultrapassagem no Resgate e `97/97` testes *headless* (**Concluída**) |
 | **Fase 3.3** | 06/12/2026 | Gameplay vertical: superfícies transitáveis, rampas de subida contínua, caminhões/vans/reboques/plataformas elevadas, padrões A–F, adaptação de IAs/câmera e percurso debug `F4` | Etapas 3.3.1–3.3.3 completas + polimentos de colisão lateral/mouse/slide/GameOver, `120/120` testes *headless*, zero warnings (**Concluída**; Etapa 3.3.4 opcional adiada) |
 | **Fase 3.4** | 07/12/2026 | Trampolins interativos, muros altos (`HIGH_WALL`) e saltos impulsionados automáticos com validação balística, arcos de biscoitos, integração com plataformas/IAs/câmera e pista `F5` | Trampolins + muros não transitáveis, 6 padrões procedurais 3.4 A–F, pista debug `F5`, **`127/127`** testes *headless*, zero warnings e 3 *smoke tests* FreeGLUT (**Concluída**) |
+| **Lote 2 — UI e apresentação** | 08/12/2026 | Tipografia TrueType por atlas, menu e modal de saída, fluxo de páginas, instruções/habilidades, recordes/conquistas e proporções faciais dos cães | Fonte Noto Sans com fallback CPU, arte de fundo gerada localmente, páginas de UI e novos testes headless adicionados; validação completa/capturas ainda devem ser executadas |
 | **Fase 4** | 07/12/2026 | Assets `.obj`/`.mtl` (consumidos via `DogCatalog`), texturas (`stb_image.h` + fallback), Frustum/Distance culling e polimento visual *cozy* | Todos os requisitos de CG demonstráveis nos dois modos + estética low-poly *cozy* finalizada *(Planejada)* |
 | **Fase 5** | 08/12/2026 | QA final, balanceamento, build estático portátil e pacote de entrega UFPI | Executável autocontido `build/fur_away_release.exe`, testes 100% verdes e roteiro de apresentação *(Planejada)* |
 

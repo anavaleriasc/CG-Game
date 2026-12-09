@@ -46,6 +46,7 @@ public:
 private:
     void applyProjection(const Camera& camera) const;
     void applyCamera(const Camera& camera) const;
+    void applyMenuCamera(float animTime) const;
     void applyIntroCutsceneCamera(const Game& game, Vec3& outEye) const;
     void applyGameOverCutsceneCamera(const Game& game, Vec3& outEye) const;
     void setupLighting(const RenderDebugOptions& options) const;

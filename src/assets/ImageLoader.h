@@ -39,6 +39,9 @@ struct ImageDataRgba {
 // em ordem bottom-up pronta para glTexImage2D. Valida limites contra arquivos corrompidos.
 bool loadBmp24(const std::string& path, ImageData& outImage, std::string* outError = nullptr);
 
+// Carrega JPEG em RGB bottom-up, pronto para glTexImage2D.
+bool loadJpeg24(const std::string& path, ImageData& outImage, std::string* outError = nullptr);
+
 // Carrega arquivos BMP 32-bit BGRA (ou 24-bit com alfa 255) em ordem bottom-up RGBA.
 bool loadBmp32Rgba(const std::string& path, ImageDataRgba& outImage, std::string* outError = nullptr);
 
