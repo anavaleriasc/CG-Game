@@ -417,6 +417,8 @@ void applyIntroCutsceneToDog(
     st.boostedJump = false;
     st.timeSinceLaunch = 0.0f;
     st.landingImpactTimer = 0.0f;
+    st.superJumpActive = false;
+    st.superJumpTimer = 0.0f;
     st.introPitchDegrees = 0.0f;
     st.leashVisible = false;
 
@@ -652,6 +654,10 @@ Game::Game(
       biscuitAnimTime_(0.0f),
       gameOverAnimTime_(0.0f),
       introAnimTime_(0.0f),
+      introAttentionBarkTriggered_(false),
+      introChaseBarkTriggered_(false),
+      audioVolume_(0.80f),
+      audioMuted_(false),
       smoothedFps_(60.0f),
       rescueFeedbackTimer_(0.0f),
       rescueFeedbackMessage_(),
@@ -746,6 +752,8 @@ void Game::startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed) {
     characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     introAnimTime_ = 0.0f;
+    introAttentionBarkTriggered_ = false;
+    introChaseBarkTriggered_ = false;
     state_ = GameState::IntroCutscene;
     soundEvents_.push(SoundId::RunStart);
 }
@@ -755,6 +763,8 @@ void Game::skipIntroCutscene() {
         return;
     }
     introAnimTime_ = config::kIntroCutsceneDuration;
+    introAttentionBarkTriggered_ = true;
+    introChaseBarkTriggered_ = true;
     state_ = GameState::Playing;
     timestep_.resetAccumulator();
 }
@@ -1079,8 +1089,12 @@ bool Game::selectDogBreed(DogBreed breed) {
 }
 
 DogBreed Game::cycleSelectedDog(int delta) {
+    const DogBreed prev = selectedDogBreed_;
     selectedDogBreed_ = dogCatalog_.cycleSelectable(selectedDogBreed_, delta);
     soundEvents_.push(SoundId::UiNavigate);
+    if (selectedDogBreed_ != prev) {
+        soundEvents_.push(SoundId::DogBark);
+    }
     return selectedDogBreed_;
 }
 
@@ -1133,6 +1147,14 @@ int Game::advanceFrame(float rawFrameDt) {
                 const float clampedDt = clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
                 introAnimTime_ += clampedDt;
                 biscuitAnimTime_ += clampedDt;
+            }
+            if (!introAttentionBarkTriggered_ && introAnimTime_ >= config::kIntroPhase1WalkEnd) {
+                introAttentionBarkTriggered_ = true;
+                soundEvents_.push(SoundId::DogBark);
+            }
+            if (!introChaseBarkTriggered_ && introAnimTime_ >= config::kIntroPhase2AttentionEnd) {
+                introChaseBarkTriggered_ = true;
+                soundEvents_.push(SoundId::DogBark);
             }
             if (introAnimTime_ >= config::kIntroCutsceneDuration) {
                 introAnimTime_ = config::kIntroCutsceneDuration;
@@ -3044,7 +3066,50 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.trampolineDebugCourseEnabled = world_.trampolineDebugCourseEnabled();
     snap.totalCollisions = totalCollisions_;
     snap.ownerOutsideActiveWorld = world_.ownerOutsideActiveWorld();
+    snap.audioMuted = audioMuted_;
+    snap.audioVolumePercent = audioVolumePercent();
     return snap;
+}
+
+int Game::audioVolumePercent() const {
+    return static_cast<int>(std::floor(clamp(audioVolume_, 0.0f, 1.0f) * 100.0f + 0.5f));
+}
+
+void Game::setAudioVolume(float volume) {
+    if (!isFiniteFloat(volume)) {
+        return;
+    }
+    const float clamped = clamp(volume, 0.0f, 1.0f);
+    const int pct = static_cast<int>(std::floor(clamped * 100.0f + 0.5f));
+    audioVolume_ = static_cast<float>(pct) / 100.0f;
+}
+
+float Game::stepAudioVolumeDown(float step) {
+    if (!isFiniteFloat(step) || step <= 0.0f) {
+        return audioVolume_;
+    }
+    setAudioVolume(audioVolume_ - step);
+    return audioVolume_;
+}
+
+float Game::stepAudioVolumeUp(float step) {
+    if (!isFiniteFloat(step) || step <= 0.0f) {
+        return audioVolume_;
+    }
+    if (audioMuted_) {
+        audioMuted_ = false;
+    }
+    setAudioVolume(audioVolume_ + step);
+    return audioVolume_;
+}
+
+void Game::setAudioMuted(bool muted) {
+    audioMuted_ = muted;
+}
+
+bool Game::toggleAudioMute() {
+    audioMuted_ = !audioMuted_;
+    return audioMuted_;
 }
 
 void Game::resetMatchEntities(std::uint32_t seed) {
@@ -3076,6 +3141,8 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     biscuitAnimTime_ = 0.0f;
     gameOverAnimTime_ = 0.0f;
     introAnimTime_ = 0.0f;
+    introAttentionBarkTriggered_ = false;
+    introChaseBarkTriggered_ = false;
     rescueFeedbackTimer_ = 0.0f;
     rescueFeedbackMessage_.clear();
 

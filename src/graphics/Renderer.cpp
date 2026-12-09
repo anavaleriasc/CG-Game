@@ -62,6 +62,7 @@ Renderer::Renderer()
       unitConeLowList_(0u),
       biscuitList_(0u),
       powerUpLists_{{0u, 0u, 0u, 0u}},
+      dogBootLists_{{0u, 0u}},
       frameStats_(),
       particles_(),
       nextParticleSlot_(0u),
@@ -419,6 +420,93 @@ void Renderer::compileProceduralDisplayLists() {
         glPopMatrix();
         glEndList();
     }
+
+    // 6. Botinhas individuais do Superpulo acopladas as 4 patas (0 = esquerda, 1 = direita)
+    for (int sideIdx = 0; sideIdx < 2; ++sideIdx) {
+        const float sideSign = (sideIdx == 0) ? -1.0f : 1.0f;
+        dogBootLists_[static_cast<std::size_t>(sideIdx)] = glGenLists(1);
+        if (dogBootLists_[static_cast<std::size_t>(sideIdx)] == 0u) {
+            continue;
+        }
+        glNewList(dogBootLists_[static_cast<std::size_t>(sideIdx)], GL_COMPILE);
+
+        const int kSlices = 14;
+        auto drawOvalPrism = [&](float cy, float h, float rxBot, float rzBot, float rxTop, float rzTop, float cz) {
+            const float yBot = cy;
+            const float yTop = cy + h;
+            glBegin(GL_QUAD_STRIP);
+            for (int s = 0; s <= kSlices; ++s) {
+                const float a = 2.0f * kPi * static_cast<float>(s) / static_cast<float>(kSlices);
+                const float ca = std::cos(a);
+                const float sa = std::sin(a);
+                const float nxTop = ca / rxTop;
+                const float nzTop = -sa / rzTop;
+                const float lenTop = std::sqrt(nxTop * nxTop + nzTop * nzTop);
+                glNormal3f(nxTop / lenTop, 0.0f, nzTop / lenTop);
+                glVertex3f(ca * rxTop, yTop, cz - sa * rzTop);
+
+                const float nxBot = ca / rxBot;
+                const float nzBot = -sa / rzBot;
+                const float lenBot = std::sqrt(nxBot * nxBot + nzBot * nzBot);
+                glNormal3f(nxBot / lenBot, 0.0f, nzBot / lenBot);
+                glVertex3f(ca * rxBot, yBot, cz - sa * rzBot);
+            }
+            glEnd();
+
+            glBegin(GL_TRIANGLE_FAN);
+            glNormal3f(0.0f, 1.0f, 0.0f);
+            glVertex3f(0.0f, yTop, cz);
+            for (int s = 0; s <= kSlices; ++s) {
+                const float a = 2.0f * kPi * static_cast<float>(s) / static_cast<float>(kSlices);
+                glVertex3f(std::cos(a) * rxTop, yTop, cz - std::sin(a) * rzTop);
+            }
+            glEnd();
+
+            glBegin(GL_TRIANGLE_FAN);
+            glNormal3f(0.0f, -1.0f, 0.0f);
+            glVertex3f(0.0f, yBot, cz);
+            for (int s = kSlices; s >= 0; --s) {
+                const float a = 2.0f * kPi * static_cast<float>(s) / static_cast<float>(kSlices);
+                glVertex3f(std::cos(a) * rxBot, yBot, cz - std::sin(a) * rzBot);
+            }
+            glEnd();
+        };
+
+        // 1) Solado esportivo creme com base plana >= +0.001m (nunca atravessa o chao)
+        glColor3f(0.98f, 0.95f, 0.86f);
+        drawOvalPrism(0.001f, 0.019f, 0.052f, 0.068f, 0.052f, 0.068f, -0.002f);
+
+        // 2) Biqueira / peito da botinha verde-esmeralda
+        glColor3f(0.16f, 0.86f, 0.48f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.032f, -0.003f);
+            glScalef(0.050f, 0.022f, 0.066f);
+            glutSolidSphere(1.0, 14, 10);
+        glPopMatrix();
+
+        // 3) Cano / tornozelo verde-esmeralda envolvendo a pata
+        drawOvalPrism(0.024f, 0.059f, 0.049f, 0.051f, 0.050f, 0.052f, 0.015f);
+
+        // 4) Faixa branca no tornozelo
+        glColor3f(0.98f, 0.99f, 1.00f);
+        glPushMatrix();
+            glTranslatef(0.0f, 0.082f, 0.015f);
+            glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
+            glutSolidTorus(0.0105, 0.043, 8, 16);
+        glPopMatrix();
+
+        // 5) Asinha dourada na lateral externa da pata
+        glColor3f(1.00f, 0.84f, 0.18f);
+        glPushMatrix();
+            glTranslatef(sideSign * 0.051f, 0.058f, 0.022f);
+            glRotatef(sideSign * -18.0f, 0.0f, 1.0f, 0.0f);
+            glRotatef(24.0f, 1.0f, 0.0f, 0.0f);
+            glScalef(0.011f, 0.020f, 0.038f);
+            glutSolidSphere(1.0, 10, 8);
+        glPopMatrix();
+
+        glEndList();
+    }
 }
 
 void Renderer::destroyProceduralDisplayLists() {
@@ -442,6 +530,12 @@ void Renderer::destroyProceduralDisplayLists() {
         if (powerUpLists_[i] != 0u) {
             glDeleteLists(powerUpLists_[i], 1);
             powerUpLists_[i] = 0u;
+        }
+    }
+    for (std::size_t i = 0; i < dogBootLists_.size(); ++i) {
+        if (dogBootLists_[i] != 0u) {
+            glDeleteLists(dogBootLists_[i], 1);
+            dogBootLists_[i] = 0u;
         }
     }
 }
@@ -3654,16 +3748,26 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
 
                 // Botinhas estilizadas de cachorro quando Superpulo esta ativo
                 if (dog.superJumpActive) {
-                    glColor3f(0.18f, 0.84f, 0.88f);
-                    glPushMatrix();
-                        glTranslatef(0.0f, -0.195f, -0.015f);
-                        drawBox(0.092f, 0.068f, 0.118f);
-                    glPopMatrix();
-                    glColor3f(1.00f, 0.82f, 0.24f);
-                    glPushMatrix();
-                        glTranslatef(0.0f, -0.150f, 0.0f);
-                        drawBox(0.088f, 0.028f, 0.092f);
-                    glPopMatrix();
+                    const std::size_t sideIdx = (i == 1 || i == 3) ? 1u : 0u;
+                    if (dogBootLists_[sideIdx] != 0u) {
+                        applyMaterialStyle(MaterialKind::Glossy);
+                        glPushMatrix();
+                            glTranslatef(0.0f, -0.21f, -0.01f);
+                            glCallList(dogBootLists_[sideIdx]);
+                        glPopMatrix();
+                        applyMaterialStyle(MaterialKind::Default);
+                    } else {
+                        glColor3f(0.16f, 0.86f, 0.48f);
+                        glPushMatrix();
+                            glTranslatef(0.0f, -0.195f, -0.015f);
+                            drawBox(0.092f, 0.068f, 0.118f);
+                        glPopMatrix();
+                        glColor3f(1.00f, 0.84f, 0.18f);
+                        glPushMatrix();
+                            glTranslatef(0.0f, -0.150f, 0.0f);
+                            drawBox(0.088f, 0.028f, 0.092f);
+                        glPopMatrix();
+                    }
                 }
             glPopMatrix();
         }
@@ -3896,6 +4000,7 @@ void Renderer::drawArticulatedDog(
         };
         const float legSign[4] = {1.0f, -1.0f, -1.0f, 1.0f};
         const float legSide[4] = {-1.0f, 1.0f, -1.0f, 1.0f};
+        const DogBootVisualTuning bootTuning = dogBootVisualTuning(breed);
         for (int i = 0; i < 4; ++i) {
             const Vec3 legPivot = assets_.dogPartLocalPivot(breed, legParts[i]);
             const float runAngle = (dog.grounded || dog.heldByOwner)
@@ -3910,6 +4015,20 @@ void Renderer::drawArticulatedDog(
                 glRotatef(splayRoll, 0.0f, 0.0f, 1.0f);
                 glRotatef(pitchAngle, 1.0f, 0.0f, 0.0f);
                 assets_.drawDogPart(breed, legParts[i], furTint, false, collarOverrideColor);
+
+                if (dog.superJumpActive) {
+                    const std::size_t sideIdx = (i == 1 || i == 3) ? 1u : 0u;
+                    const float bootOffsetZ = (i >= 2) ? bootTuning.rearOffsetZ : bootTuning.frontOffsetZ;
+                    if (dogBootLists_[sideIdx] != 0u) {
+                        applyMaterialStyle(MaterialKind::Glossy);
+                        glPushMatrix();
+                            glTranslatef(0.0f, -legPivot.y + bootTuning.offsetY, bootOffsetZ);
+                            glScalef(bootTuning.scale.x, bootTuning.scale.y, bootTuning.scale.z);
+                            glCallList(dogBootLists_[sideIdx]);
+                        glPopMatrix();
+                        applyMaterialStyle(MaterialKind::Default);
+                    }
+                }
             glPopMatrix();
         }
 
@@ -5906,7 +6025,12 @@ void Renderer::drawPowerUpItem(const PowerUpItem& item, float animTime, float sh
         glTranslatef(item.position.x, item.position.y + 0.08f + bobY, item.position.z);
         glRotatef(rotY, 0.0f, 1.0f, 0.0f);
         glColor3f(ringR, ringG, ringB);
-        assets_.drawExpansionProp(propMesh, 0.42f);
+        if (!assets_.drawExpansionProp(propMesh, 0.42f)) {
+            const std::size_t listIdx = static_cast<std::size_t>(item.type);
+            if (listIdx < powerUpLists_.size() && powerUpLists_[listIdx] != 0u) {
+                glCallList(powerUpLists_[listIdx]);
+            }
+        }
     glPopMatrix();
     applyMaterialStyle(MaterialKind::Default);
     ++frameStats_.renderedObjects;

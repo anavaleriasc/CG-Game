@@ -76,6 +76,13 @@ void flushGameAudio() {
     }
 }
 
+void syncAudioFromGame() {
+    if (gApp != nullptr && !gApp->closing) {
+        gApp->audio.setVolume(gApp->game.audioVolume());
+        gApp->audio.setMuted(gApp->game.isAudioMuted());
+    }
+}
+
 void requestCleanExit() {
     if (gApp != nullptr && !gApp->closing) {
         gApp->closing = true;
@@ -582,6 +589,31 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         return;
     }
 
+    // Controle global de volume e mudo disponivel em qualquer estado
+    if (key == 'm') {
+        const bool muted = gApp->game.toggleAudioMute();
+        syncAudioFromGame();
+        std::printf("[Audio] %s\n", muted ? "Mudo ativado" : "Som ativado");
+        glutPostRedisplay();
+        return;
+    }
+    if (key == '-' || key == '_' || key == '[') {
+        gApp->game.stepAudioVolumeDown();
+        syncAudioFromGame();
+        (void)gApp->audio.play(paw::SoundId::UiNavigate);
+        std::printf("[Audio] Volume: %d%%\n", gApp->game.audioVolumePercent());
+        glutPostRedisplay();
+        return;
+    }
+    if (key == '+' || key == '=' || key == ']') {
+        gApp->game.stepAudioVolumeUp();
+        syncAudioFromGame();
+        (void)gApp->audio.play(paw::SoundId::UiNavigate);
+        std::printf("[Audio] Volume: %d%%\n", gApp->game.audioVolumePercent());
+        glutPostRedisplay();
+        return;
+    }
+
     const paw::GameState state = gApp->game.state();
 
     if (state == paw::GameState::Menu) {
@@ -593,8 +625,6 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
             } else {
                 gApp->game.requestExitConfirmation();
             }
-        } else if (key == 'm' && screen != paw::MenuScreen::Main) {
-            gApp->game.menuGoBack();
         } else if (key == 'a') {
             gApp->game.menuMoveHorizontal(-1);
         } else if (key == 'd') {
@@ -633,10 +663,6 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
             gApp->lastTickTime = SteadyClock::now();
             flushGameAudio();
             glutPostRedisplay();
-        } else if (key == 'm') {
-            gApp->game.returnToMenu();
-            flushGameAudio();
-            glutPostRedisplay();
         }
         return;
     }
@@ -645,7 +671,7 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         if (key == '\r' || key == '\n' || key == ' ' || key == 'r') {
             gApp->game.startGameWithIntro();
             gApp->lastTickTime = SteadyClock::now();
-        } else if (key == 'm' || key == 27) {
+        } else if (key == 27) {
             gApp->game.returnToMenu();
         }
         flushGameAudio();
@@ -660,8 +686,6 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         } else if (key == 'r') {
             gApp->game.reset();
             gApp->lastTickTime = SteadyClock::now();
-        } else if (key == 'm') {
-            gApp->game.returnToMenu();
         }
         flushGameAudio();
         glutPostRedisplay();
@@ -783,18 +807,26 @@ void onSpecialKey(int key, int /*x*/, int /*y*/) {
         return;
     }
     if (key == GLUT_KEY_F6) {
-        const bool muted = gApp->audio.toggleMute();
+        const bool muted = gApp->game.toggleAudioMute();
+        syncAudioFromGame();
         std::printf("[Audio] %s\n", muted ? "Mudo ativado" : "Som ativado");
+        glutPostRedisplay();
         return;
     }
     if (key == GLUT_KEY_F7) {
-        gApp->audio.setVolume(gApp->audio.volume() - 0.10f);
-        std::printf("[Audio] Volume: %.0f%%\n", static_cast<double>(gApp->audio.volume() * 100.0f));
+        gApp->game.stepAudioVolumeDown();
+        syncAudioFromGame();
+        (void)gApp->audio.play(paw::SoundId::UiNavigate);
+        std::printf("[Audio] Volume: %d%%\n", gApp->game.audioVolumePercent());
+        glutPostRedisplay();
         return;
     }
     if (key == GLUT_KEY_F8) {
-        gApp->audio.setVolume(gApp->audio.volume() + 0.10f);
-        std::printf("[Audio] Volume: %.0f%%\n", static_cast<double>(gApp->audio.volume() * 100.0f));
+        gApp->game.stepAudioVolumeUp();
+        syncAudioFromGame();
+        (void)gApp->audio.play(paw::SoundId::UiNavigate);
+        std::printf("[Audio] Volume: %d%%\n", gApp->game.audioVolumePercent());
+        glutPostRedisplay();
         return;
     }
     if (key == GLUT_KEY_F12) {
@@ -906,6 +938,30 @@ void onMouseButton(int button, int state, int x, int y) {
     }
 
     const paw::GameState gameState = gApp->game.state();
+
+    if (button == GLUT_LEFT_BUTTON) {
+        const paw::HudHitAction globalHit = gApp->renderer.hitTestHud(gApp->game, x, y);
+        if (globalHit == paw::HudHitAction::AudioMuteToggle) {
+            gApp->game.toggleAudioMute();
+            syncAudioFromGame();
+            glutPostRedisplay();
+            return;
+        }
+        if (globalHit == paw::HudHitAction::AudioVolumeDown) {
+            gApp->game.stepAudioVolumeDown();
+            syncAudioFromGame();
+            (void)gApp->audio.play(paw::SoundId::UiNavigate);
+            glutPostRedisplay();
+            return;
+        }
+        if (globalHit == paw::HudHitAction::AudioVolumeUp) {
+            gApp->game.stepAudioVolumeUp();
+            syncAudioFromGame();
+            (void)gApp->audio.play(paw::SoundId::UiNavigate);
+            glutPostRedisplay();
+            return;
+        }
+    }
 
     if (gameState == paw::GameState::IntroCutscene) {
         if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON) {
@@ -1124,6 +1180,7 @@ int main(int argc, char** argv) {
         std::chrono::system_clock::now().time_since_epoch().count()));
     app.renderer.init();
     app.audio.init(app.visualReviewMode || !showcaseDir.empty());
+    syncAudioFromGame();
     app.renderer.reshape(paw::config::kWindowWidth, paw::config::kWindowHeight);
     app.game.onViewportResized(paw::config::kWindowWidth, paw::config::kWindowHeight);
     app.lastTickTime = SteadyClock::now();

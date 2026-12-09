@@ -955,6 +955,21 @@ HudHitAction HUD::hitTest(const DebugHudSnapshot &snapshot, int viewportWidth,
     return HudHitAction::None;
   }
 
+  if (!snapshot.exitConfirmationOpen) {
+    if (audioMuteButtonRect(snapshot, viewportWidth, viewportHeight)
+            .contains(hudX, hudY)) {
+      return HudHitAction::AudioMuteToggle;
+    }
+    if (audioVolumeDownRect(snapshot, viewportWidth, viewportHeight)
+            .contains(hudX, hudY)) {
+      return HudHitAction::AudioVolumeDown;
+    }
+    if (audioVolumeUpRect(snapshot, viewportWidth, viewportHeight)
+            .contains(hudX, hudY)) {
+      return HudHitAction::AudioVolumeUp;
+    }
+  }
+
   if (snapshot.gameState == GameState::Menu) {
     const HudRect card =
         computeMenuCardRect(snapshot.menuScreen, viewportWidth, viewportHeight);
@@ -1578,6 +1593,11 @@ void HUD::render(const DebugHudSnapshot &snapshot, int viewportWidth,
     } else if (snapshot.gameState == GameState::Victory) {
       drawVictoryScreen(snapshot, viewportWidth, viewportHeight, hoveredAction);
     }
+  }
+
+  if (!snapshot.exitConfirmationOpen) {
+    drawAudioControlWidget(snapshot, viewportWidth, viewportHeight,
+                           hoveredAction);
   }
 
   if (snapshot.renderOptions.debugOverlay) {
@@ -3927,6 +3947,108 @@ void HUD::drawIntroCutsceneOverlay(const DebugHudSnapshot &snapshot, int width,
   drawPillButton(introSkipButtonRect(width), &kSmallFontToken,
                  "Pular >>", PillVariant::Secondary, false,
                  hoveredAction == HudHitAction::IntroSkip);
+}
+
+void HUD::drawAudioControlWidget(const DebugHudSnapshot &snapshot, int width,
+                                 int height, HudHitAction hoveredAction) {
+  const HudRect muteBtn = audioMuteButtonRect(snapshot, width, height);
+  const HudRect downBtn = audioVolumeDownRect(snapshot, width, height);
+  const HudRect upBtn = audioVolumeUpRect(snapshot, width, height);
+
+  const int volPct = clamp(snapshot.audioVolumePercent, 0, 100);
+  const bool effectivelyMuted = snapshot.audioMuted || (volPct <= 0);
+  const bool hovMute = (hoveredAction == HudHitAction::AudioMuteToggle);
+  const bool hovDown = (hoveredAction == HudHitAction::AudioVolumeDown);
+  const bool hovUp = (hoveredAction == HudHitAction::AudioVolumeUp);
+
+  // Botao principal: icone de alto-falante + nivel atual ("80%" ou "MUDO")
+  const float mLift = hovMute ? 1.0f : 0.0f;
+  const HudRect mBox(muteBtn.x0, muteBtn.y0 + mLift, muteBtn.x1,
+                     muteBtn.y1 + mLift);
+  drawRoundedRect(mBox.x0, mBox.y0, mBox.x1, mBox.y1, 10.0f,
+                  effectivelyMuted ? 0.25f : (hovMute ? 0.21f : 0.12f),
+                  effectivelyMuted ? 0.13f : (hovMute ? 0.29f : 0.17f),
+                  effectivelyMuted ? 0.16f : (hovMute ? 0.40f : 0.26f),
+                  0.88f);
+  drawRoundedRectOutline(
+      mBox.x0, mBox.y0, mBox.x1, mBox.y1, 10.0f,
+      effectivelyMuted ? 0.98f : (hovMute ? 1.00f : 0.54f),
+      effectivelyMuted ? 0.44f : (hovMute ? 0.86f : 0.72f),
+      effectivelyMuted ? 0.34f : (hovMute ? 0.44f : 0.86f),
+      (effectivelyMuted || hovMute) ? 0.94f : 0.55f, 1.3f);
+
+  // Icone vetorial de alto-falante a esquerda do botao
+  const float iconX = mBox.x0 + 13.0f;
+  const float iconY = 0.5f * (mBox.y0 + mBox.y1);
+  const float ir = effectivelyMuted ? 0.98f : 0.94f;
+  const float ig = effectivelyMuted ? 0.56f : 0.97f;
+  const float ib = effectivelyMuted ? 0.44f : 0.99f;
+  glColor4f(ir, ig, ib, 0.98f);
+  glBegin(GL_QUADS);
+  glVertex2f(iconX - 6.0f, iconY - 3.0f);
+  glVertex2f(iconX - 2.0f, iconY - 3.0f);
+  glVertex2f(iconX - 2.0f, iconY + 3.0f);
+  glVertex2f(iconX - 6.0f, iconY + 3.0f);
+  glEnd();
+  glBegin(GL_POLYGON);
+  glVertex2f(iconX - 2.5f, iconY - 3.0f);
+  glVertex2f(iconX + 3.5f, iconY - 7.0f);
+  glVertex2f(iconX + 3.5f, iconY + 7.0f);
+  glVertex2f(iconX - 2.5f, iconY + 3.0f);
+  glEnd();
+
+  if (effectivelyMuted) {
+    glColor4f(1.00f, 0.42f, 0.34f, 0.98f);
+    glLineWidth(2.0f);
+    glBegin(GL_LINES);
+    glVertex2f(iconX + 6.0f, iconY - 4.0f);
+    glVertex2f(iconX + 12.0f, iconY + 4.0f);
+    glVertex2f(iconX + 6.0f, iconY + 4.0f);
+    glVertex2f(iconX + 12.0f, iconY - 4.0f);
+    glEnd();
+    glLineWidth(1.0f);
+  } else {
+    glColor4f(0.46f, 0.94f, 0.98f, 0.96f);
+    glLineWidth(1.6f);
+    const int arcs = (volPct >= 55) ? 2 : 1;
+    for (int aIdx = 0; aIdx < arcs; ++aIdx) {
+      const float rad = (aIdx == 0) ? 5.5f : 9.0f;
+      glBegin(GL_LINE_STRIP);
+      for (int s = -3; s <= 3; ++s) {
+        const float ang = static_cast<float>(s) * 0.24f;
+        glVertex2f(iconX + 3.0f + std::cos(ang) * rad,
+                   iconY + std::sin(ang) * rad);
+      }
+      glEnd();
+    }
+    glLineWidth(1.0f);
+  }
+
+  char volLabel[16];
+  if (effectivelyMuted) {
+    std::snprintf(volLabel, sizeof(volLabel), "MUDO");
+  } else {
+    std::snprintf(volLabel, sizeof(volLabel), "%d%%", volPct);
+  }
+  const HudRect textArea(mBox.x0 + 27.0f, mBox.y0, mBox.x1 - 4.0f, mBox.y1);
+  drawCenteredBoldString(textArea, &kSmallFontToken, -4.5f, volLabel,
+                         effectivelyMuted ? 1.00f : 0.96f,
+                         effectivelyMuted ? 0.62f : 0.97f,
+                         effectivelyMuted ? 0.50f : 0.99f, true);
+
+  drawPillButton(downBtn, &kSmallFontToken, "-", PillVariant::Secondary, false,
+                 hovDown);
+  drawPillButton(upBtn, &kSmallFontToken, "+", PillVariant::Secondary, false,
+                 hovUp);
+
+  if (hovMute || hovDown || hovUp) {
+    const HudRect bar = audioControlBarRect(snapshot, width, height);
+    const HudRect hintRect(bar.x0 - 24.0f, bar.y0 - 22.0f, bar.x1, bar.y0 - 3.0f);
+    drawRoundedRect(hintRect.x0, hintRect.y0, hintRect.x1, hintRect.y1, 6.0f,
+                    0.06f, 0.09f, 0.14f, 0.88f);
+    drawCenteredTrueTypeString(hintRect, &kSmallFontToken, -4.0f,
+                               "[M] Mutar  [- / +] Vol");
+  }
 }
 
 void HUD::drawPawIcon(float cx, float cy, float size, bool active) {

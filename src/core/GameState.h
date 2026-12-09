@@ -685,6 +685,10 @@ struct DebugHudSnapshot {
     int totalCollisions;
     bool ownerOutsideActiveWorld;
 
+    // Controle de audio (sincronizado com AudioManager para exibicao na UI)
+    bool audioMuted;
+    int audioVolumePercent;
+
     DebugHudSnapshot()
         : gameMode(GameMode::Escape),
           controlledCharacter(CharacterType::Dog),
@@ -839,7 +843,9 @@ struct DebugHudSnapshot {
           verticalDebugCourseEnabled(false),
           trampolineDebugCourseEnabled(false),
           totalCollisions(0),
-          ownerOutsideActiveWorld(false) {
+          ownerOutsideActiveWorld(false),
+          audioMuted(false),
+          audioVolumePercent(80) {
         selectedDogName[0] = '\0';
         selectedDogBreedName[0] = '\0';
         selectedDogDescription[0] = '\0';
