@@ -101,9 +101,8 @@ PAW_TEST(HUD_MainMenuKeepsPlayButtonCenteredWithoutStats) {
     PAW_EXPECT_TRUE(playButton.y0 > card.y0 + cardHeight * 0.68f);
 }
 
-PAW_TEST(RendererTuning_IntroButterflyUsesNormalScale) {
-    PAW_EXPECT_TRUE(paw::kIntroButterflyVisualScale > 0.0f);
-    PAW_EXPECT_TRUE(0.44f * paw::kIntroButterflyVisualScale <= 0.06f);
+PAW_TEST(RendererTuning_IntroButterflyPreservesLelaScale) {
+    PAW_EXPECT_NEAR(paw::kIntroButterflyVisualScale, 1.0f, 1e-4f);
 }
 
 PAW_TEST(HUD_CharacterSelectPreviewCardsShareLargestSize) {
@@ -205,4 +204,20 @@ PAW_TEST(Game_ModeAndCharacterSelectionFlowPreservesSelectedDog) {
     PAW_EXPECT_TRUE(game.hudSnapshot().characterSelectFromMain);
     game.confirmDogSelection();
     PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::Main);
+}
+
+PAW_TEST(Game_NormalRunsVarySeedAndMenuSkipsTutorial) {
+    paw::Game game;
+    game.init(12345u);
+    game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    game.startSelectedMode();
+    PAW_EXPECT_FALSE(game.hudSnapshot().onboardingActive);
+    const std::uint32_t firstSeed = game.world().seed();
+    game.reset();
+    PAW_EXPECT_TRUE(game.world().seed() != firstSeed);
+    PAW_EXPECT_FALSE(game.hudSnapshot().onboardingActive);
+    game.startGameWithSeed(12345u);
+    PAW_EXPECT_EQ(game.world().seed(), 12345u);
+    game.resetWithSeed(12345u);
+    PAW_EXPECT_EQ(game.world().seed(), 12345u);
 }

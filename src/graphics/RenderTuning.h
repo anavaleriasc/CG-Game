@@ -2,6 +2,6 @@
 
 namespace paw {
 
-constexpr float kIntroButterflyVisualScale = 0.12f;
+constexpr float kIntroButterflyVisualScale = 1.0f;
 
 } // namespace paw

@@ -677,7 +677,7 @@ PAW_TEST(VerticalCollision_LateralHitHighObstaclesNotGameOverAndRebounds) {
 }
 
 PAW_TEST(VerticalCollision_LandingFromAirOntoAnyObstacleIsNotGameOver) {
-    // 1. Modo Fuga: cair do teto de um caminhao (2.25m) em cima de um carro alto (HighBlocking, 2.05m)
+    // 1. Modo Fuga: cair do teto de um caminhao (2.25m) em cima de um carro alto (HighBlocking, 1.56m)
     //    pousa sobre o carro, NAO gera Game Over, e desce naturalmente apos sair dele
     {
         Game game("build/test_top_hs.dat", "build/test_top_rr.dat");
@@ -688,7 +688,7 @@ PAW_TEST(VerticalCollision_LandingFromAirOntoAnyObstacleIsNotGameOver) {
         PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualWalkableVehicle(
             350u, 351u, ObstacleVisualStyle::ParkedTruck, 0, -4.0f
         ));
-        // Caminhao termina em -12.2f; carro alto centralizado em -14.8f (zBack ~= -13.28f, max.y = 2.05m)
+        // Caminhao termina em -12.2f; carro alto centralizado em -14.8f (zBack ~= -13.28f, max.y = 1.56m)
         PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
             World::createCanonicalObstacle(352u, ObstacleType::HighBlocking, ObstacleVisualStyle::ParkedCar, 0, -14.8f)
         ));
@@ -704,7 +704,7 @@ PAW_TEST(VerticalCollision_LandingFromAirOntoAnyObstacleIsNotGameOver) {
             if (game.player().isGrounded() &&
                 game.player().surfaceContact().ownerObstacleId == 352u) {
                 landedOnParkedCar = true;
-                PAW_EXPECT_NEAR(game.player().position().y, 2.05f, 0.03);
+                PAW_EXPECT_NEAR(game.player().position().y, 1.56f, 0.03);
             }
             if (landedOnParkedCar && game.player().isGrounded() &&
                 game.player().supportSurfaceType() == SurfaceType::Ground) {

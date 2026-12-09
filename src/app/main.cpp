@@ -1077,7 +1077,8 @@ int main(int argc, char** argv) {
 
     glutIgnoreKeyRepeat(1);
 
-    app.game.init();
+    app.game.init(static_cast<std::uint32_t>(
+        std::chrono::system_clock::now().time_since_epoch().count()));
     app.renderer.init();
     app.renderer.reshape(paw::config::kWindowWidth, paw::config::kWindowHeight);
     app.game.onViewportResized(paw::config::kWindowWidth, paw::config::kWindowHeight);

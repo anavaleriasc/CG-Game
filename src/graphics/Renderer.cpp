@@ -546,7 +546,7 @@ void Renderer::renderNoSwap(const Game& game) const {
         // 2. Camadas distantes de horizonte (colinas, arvores e baloes aereos sem colisao)
         drawHorizonBackdrop(activeCameraEye, game.biscuitAnimTime(), !cullBehindCamera);
 
-        drawWorld(game.world(), game.biscuitAnimTime(), activeCameraEye, cullBehindCamera);
+        drawWorld(game.world(), game.biscuitAnimTime(), activeCameraEye, cullBehindCamera, game.player().isMischiefActive());
         const DogRenderState dogState = game.dogRenderState();
         const OwnerRenderState ownerState = game.ownerRenderState();
         drawDogProxy(dogState);
@@ -1052,7 +1052,8 @@ void Renderer::drawWorld(
     const World& world,
     float biscuitAnimTime,
     const Vec3& cameraEye,
-    bool cullBehindCamera
+    bool cullBehindCamera,
+    bool mischiefActive
 ) const {
     const int count = world.segmentCount();
     float maxZBack = -1e9f;
@@ -1066,7 +1067,7 @@ void Renderer::drawWorld(
             frameStats_.culledObjects += 10;
             continue;
         }
-        drawSegment(world, seg, biscuitAnimTime, cameraEye, cullBehindCamera);
+        drawSegment(world, seg, biscuitAnimTime, cameraEye, cullBehindCamera, mischiefActive);
     }
 
     // Extensao visual continua da rua e vizinhanca atras do primeiro segmento (+Z)
@@ -1231,7 +1232,8 @@ void Renderer::drawSegment(
     const Segment& segment,
     float biscuitAnimTime,
     const Vec3& cameraEye,
-    bool cullBehindCamera
+    bool cullBehindCamera,
+    bool mischiefActive
 ) const {
     const float roadHalfW = config::kRoadWidth * 0.5f;
     const float sidewalkOuterX = roadHalfW + config::kSidewalkWidth;
@@ -1550,7 +1552,13 @@ void Renderer::drawSegment(
     // 10. Obstaculos da pista (incluindo veiculos/plataformas transitaveis)
     for (std::size_t i = 0; !world.isSuppressingObstacles() &&
                             i < segment.obstacles.size(); ++i) {
+        glPushAttrib(GL_LIGHTING_BIT);
+        if (mischiefActive && !segment.obstacles[i].destroyed) {
+            const GLfloat glow[] = {0.75f + 0.20f * std::sin(biscuitAnimTime * 7.0f), 0.58f, 0.02f, 1.0f};
+            glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, glow);
+        }
         drawObstacle(segment.obstacles[i]);
+        glPopAttrib();
     }
 
     // 10b. Rampas de acesso inclinadas (superficies transitaveis inclinadas)
@@ -1573,7 +1581,15 @@ void Renderer::drawSegment(
     // 10d. Obstaculos dinamicos essenciais e pilhas de folhas
     for (std::size_t i = 0; !world.isSuppressingObstacles() &&
                             i < segment.dynamicProps.size(); ++i) {
+        glPushAttrib(GL_LIGHTING_BIT);
+        if (mischiefActive && !segment.dynamicProps[i].destroyed &&
+            (segment.dynamicProps[i].type == DynamicPropType::LeafPile ||
+             segment.dynamicProps[i].type == DynamicPropType::TimedGate)) {
+            const GLfloat glow[] = {0.75f + 0.20f * std::sin(biscuitAnimTime * 7.0f), 0.58f, 0.02f, 1.0f};
+            glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, glow);
+        }
         drawDynamicProp(segment.dynamicProps[i], biscuitAnimTime);
+        glPopAttrib();
     }
 
     // 10e. Power-ups e Brinquedo Favorito
@@ -1743,6 +1759,8 @@ void Renderer::drawParkedCarObstacle(const Obstacle& obs) const {
 
     glPushMatrix();
         glTranslatef(obs.position.x, 0.0f, obs.position.z);
+
+        glScalef(1.0f, 1.56f / 2.0f, 1.0f);
 
         // Quatro rodas escuras
         glColor3f(0.14f, 0.15f, 0.18f);
@@ -2234,17 +2252,6 @@ void Renderer::drawParkedTruckObstacle(const Obstacle& obs) const {
                     }
                     assets_.drawTruckModel(variant);
                 glPopMatrix();
-                // Faixas sutis de leitura do teto transitavel alinhadas a y = h (FlatPlatform)
-                glColor3f(0.98f, 0.82f, 0.24f);
-                for (int side = -1; side <= 1; side += 2) {
-                    drawGroundQuad(
-                        static_cast<float>(side) * (halfW - 0.14f) - 0.05f,
-                        static_cast<float>(side) * (halfW - 0.14f) + 0.05f,
-                        h + 0.012f,
-                        -halfD + 0.35f,
-                        halfD - 0.20f
-                    );
-                }
             glPopMatrix();
             return;
         }
@@ -2390,17 +2397,6 @@ void Renderer::drawParkedVanObstacle(const Obstacle& obs) const {
                     }
                     assets_.drawVanModel(variant);
                 glPopMatrix();
-                // Guias sutis no teto indicando plataforma transitavel em y = h
-                glColor3f(0.96f, 0.78f, 0.24f);
-                for (int side = -1; side <= 1; side += 2) {
-                    drawGroundQuad(
-                        static_cast<float>(side) * (halfW - 0.16f) - 0.04f,
-                        static_cast<float>(side) * (halfW - 0.16f) + 0.04f,
-                        h + 0.012f,
-                        -halfD + 0.65f,
-                        halfD - 0.65f
-                    );
-                }
             glPopMatrix();
             return;
         }
@@ -2761,28 +2757,12 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
         glRotatef(10.0f * std::sin(animTime * 2.6f + phase), 0.0f, 0.0f, 1.0f);
 
         if (assets_.hasBiscuitModel()) {
-            glPushMatrix();
-                glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-                assets_.drawBiscuitModel();
-            glPopMatrix();
+            assets_.drawBiscuitModel();
         } else if (biscuitList_ != 0u) {
-            // A lista procedural ja esta no plano vertical XY; nao aplicar a rotacao do OBJ.
             glCallList(biscuitList_);
         } else {
             glColor3f(0.98f, 0.79f, 0.28f);
-            drawBox(0.16f, 0.035f, 0.025f);
-            for (int end = -1; end <= 1; end += 2) {
-                for (int side = -1; side <= 1; side += 2) {
-                    glPushMatrix();
-                        glTranslatef(
-                            static_cast<float>(end) * 0.15f,
-                            static_cast<float>(side) * 0.055f,
-                            0.0f
-                        );
-                        glutSolidSphere(0.06, 8, 6);
-                    glPopMatrix();
-                }
-            }
+            drawBox(0.38f, 0.11f, 0.12f);
         }
     glPopMatrix();
     // Brilho dourado leve quando atraido pelo Superfaro
@@ -3669,17 +3649,20 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                     glPopMatrix();
                 }
 
+                // Botinhas estilizadas de cachorro quando Superpulo esta ativo
+                if (dog.superJumpActive) {
+                    glColor3f(0.18f, 0.84f, 0.88f);
+                    glPushMatrix();
+                        glTranslatef(0.0f, -0.195f, -0.015f);
+                        drawBox(0.092f, 0.068f, 0.118f);
+                    glPopMatrix();
+                    glColor3f(1.00f, 0.82f, 0.24f);
+                    glPushMatrix();
+                        glTranslatef(0.0f, -0.150f, 0.0f);
+                        drawBox(0.088f, 0.028f, 0.092f);
+                    glPopMatrix();
+                }
             glPopMatrix();
-        }
-
-        if (dog.superJumpActive && !dog.heldByOwner) {
-            glColor3f(0.98f, 0.82f, 0.24f);
-            for (int pair = 0; pair < 2; ++pair) {
-                glPushMatrix();
-                    glTranslatef(0.0f, 0.015f, (pair == 0) ? -0.24f : 0.25f);
-                    assets_.drawExpansionProp(ExpansionPropMesh::SuperJumpBoots, 0.12f);
-                glPopMatrix();
-            }
         }
 
         // 5. Cauda animada na traseira (+Z): abaixa e esvoaca para tras durante o deslize
@@ -3762,11 +3745,6 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
         const float pulseR = 0.62f + 0.04f * std::sin(dog.protectiveCollarTimer * 7.0f);
         drawGroundRing(pos.x, pos.z, pulseR, 0.22f, 0.92f, 0.96f, 0.72f, pos.y + 0.02f);
 
-        glPushMatrix();
-            glTranslatef(pos.x, pos.y + 0.40f, pos.z - 0.20f);
-            glRotatef(dog.yawDegrees, 0.0f, 1.0f, 0.0f);
-            assets_.drawExpansionProp(ExpansionPropMesh::ProtectiveCollar, 0.22f);
-        glPopMatrix();
 
         glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
         glDisable(GL_LIGHTING);
@@ -3783,25 +3761,6 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             glutSolidSphere(1.0, 14, 10);
         glPopMatrix();
         glPopAttrib();
-    }
-
-    // Duas ondas olfativas douradas expandindo a frente do focinho durante o Superfaro
-    if (dog.superScentActive && !dog.heldByOwner) {
-        glPushMatrix();
-            glTranslatef(pos.x, pos.y + 0.53f, pos.z - 0.34f);
-            glRotatef(dog.yawDegrees, 0.0f, 1.0f, 0.0f);
-            assets_.drawExpansionProp(ExpansionPropMesh::SuperScent, 0.34f);
-        glPopMatrix();
-        for (int w = 0; w < 2; ++w) {
-            const float pulse = std::fmod(dog.superScentTimer * 2.2f + static_cast<float>(w) * 0.5f, 1.0f);
-            drawGroundRing(
-                pos.x,
-                pos.z - 0.30f - 0.18f * pulse,
-                0.34f + 0.68f * pulse,
-                1.00f, 0.82f, 0.22f, 0.68f * (1.0f - pulse),
-                pos.y + 0.24f
-            );
-        }
     }
 
     // Aura verde-esmeralda nas patas (no chao e no ar) quando Botinhas Superpulo estao ativas
@@ -5433,11 +5392,8 @@ void Renderer::drawIntroStimulus(const IntroStimulusRenderState& stimulus) const
     glPushMatrix();
         glTranslatef(pos.x, pos.y, pos.z);
         glRotatef(stimulus.yawDegrees, 0.0f, 1.0f, 0.0f);
-        glScalef(
-            kIntroButterflyVisualScale,
-            kIntroButterflyVisualScale,
-            kIntroButterflyVisualScale
-        );
+
+        glScalef(kIntroButterflyVisualScale, kIntroButterflyVisualScale, kIntroButterflyVisualScale);
 
         // Corpo esguio da borboleta + antenas visiveis
         glColor3f(0.16f, 0.12f, 0.22f);
@@ -5461,12 +5417,25 @@ void Renderer::drawIntroStimulus(const IntroStimulusRenderState& stimulus) const
             const float s = static_cast<float>(side);
             glPushMatrix();
                 glTranslatef(s * 0.02f, 0.01f, -0.02f);
-                if (side < 0) {
-                    glRotatef(180.0f, 0.0f, 1.0f, 0.0f);
-                }
                 glRotatef(s * flapDeg, 0.0f, 0.0f, 1.0f);
+
                 glColor3f(0.98f, 0.72f, 0.16f);
-                assets_.drawExpansionProp(ExpansionPropMesh::ButterflyWing, 0.18f);
+                glPushMatrix();
+                    glTranslatef(s * 0.10f, 0.0f, -0.04f);
+                    drawBox(0.18f, 0.014f, 0.13f);
+                glPopMatrix();
+
+                glColor3f(0.18f, 0.88f, 0.86f);
+                glPushMatrix();
+                    glTranslatef(s * 0.16f, 0.008f, -0.05f);
+                    drawBox(0.06f, 0.016f, 0.07f);
+                glPopMatrix();
+
+                glColor3f(0.96f, 0.84f, 0.28f);
+                glPushMatrix();
+                    glTranslatef(s * 0.075f, -0.004f, 0.06f);
+                    drawBox(0.13f, 0.012f, 0.10f);
+                glPopMatrix();
             glPopMatrix();
         }
     glPopMatrix();

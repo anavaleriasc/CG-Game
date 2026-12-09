@@ -409,20 +409,7 @@ void World::updateDynamicProps(float dt) {
             }
 
             switch (prop.type) {
-                case DynamicPropType::WaterSprinkler: {
-                    const float cycle = std::fmod(prop.phaseTimer + prop.cycleOffset, 4.8f);
-                    if (cycle < 2.2f) {
-                        prop.openness = 0.0f; // Inativo
-                        prop.activeHazard = false;
-                    } else if (cycle < 3.0f) {
-                        prop.openness = 0.5f; // Aviso antes de ligar
-                        prop.activeHazard = false;
-                    } else {
-                        prop.openness = 1.0f; // Jato ativo
-                        prop.activeHazard = true;
-                    }
-                    break;
-                }
+                case DynamicPropType::WaterSprinkler:
                 case DynamicPropType::RollingBall: {
                     prop.destroyed = true;
                     prop.activeHazard = false;
@@ -654,7 +641,7 @@ Obstacle World::createCanonicalObstacle(
         case ObstacleVisualStyle::ParkedCar:
             obs.bounds = AABB(
                 Vec3(x - (0.86f - shrink), 0.0f, worldZ - (1.60f - shrink)),
-                Vec3(x + (0.86f - shrink), 2.05f, worldZ + (1.60f - shrink))
+                Vec3(x + (0.86f - shrink), 1.56f, worldZ + (1.60f - shrink))
             );
             break;
         case ObstacleVisualStyle::LargeTrashBin:
@@ -782,9 +769,6 @@ DynamicProp World::createCanonicalDynamicProp(
             prop.bounds = AABB(Vec3(x - 0.66f, 0.0f, worldZ - 0.66f), Vec3(x + 0.66f, 0.09f, worldZ + 0.66f));
             break;
         case DynamicPropType::WaterSprinkler:
-            prop.activeHazard = false;
-            prop.bounds = AABB(Vec3(x - 0.56f, 0.0f, worldZ - 0.56f), Vec3(x + 0.56f, 0.85f, worldZ + 0.56f));
-            break;
         case DynamicPropType::RollingBall:
             prop.destroyed = true;
             prop.activeHazard = false;
@@ -1114,13 +1098,6 @@ void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
             if (!overlapsAnySegmentObstacle(seg, prop.bounds, 0.20f)) {
                 seg.dynamicProps.push_back(prop);
             }
-        } else if (dynRoll < 0.60f) {
-            seg.routeProfile = SegmentRouteProfile::Risky;
-            DynamicProp prop = createCanonicalDynamicProp(
-                nextEntityId_++, DynamicPropType::WaterSprinkler, hazardLane, midZ,
-                hashUnitFloat(seg.id, 701u) * 4.8f
-            );
-            seg.dynamicProps.push_back(prop);
         } else if (dynRoll >= 0.74f && dynRoll < 0.86f &&
                    diff >= 0.18f && hazardLane != safeLane0 &&
                    hazardLane != safeLane1) {

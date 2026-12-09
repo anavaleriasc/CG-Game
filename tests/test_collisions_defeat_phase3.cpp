@@ -155,6 +155,8 @@ PAW_TEST(Phase3_SecondMinorCollisionDuringVulnerabilityTriggersGameOver) {
     PAW_EXPECT_TRUE(sawVulnerableAfterFirst);
     PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
     PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::RepeatedMinorCollision);
+    PAW_EXPECT_NEAR(game.hudSnapshot().shieldSmokeIntensity, 1.0f, 1e-4f);
+    PAW_EXPECT_EQ(game.world().activeObstacleCount(), 0);
     PAW_EXPECT_EQ(game.totalCollisions(), 2);
 }
 
@@ -276,6 +278,8 @@ PAW_TEST(Phase3_TwoDistinctMinorObstaclesSameStepTriggersGameOver) {
 
     PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
     PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::RepeatedMinorCollision);
+    PAW_EXPECT_NEAR(game.hudSnapshot().shieldSmokeIntensity, 1.0f, 1e-4f);
+    PAW_EXPECT_EQ(game.world().activeObstacleCount(), 0);
     PAW_EXPECT_EQ(game.totalCollisions(), 2);
 }
 
@@ -463,6 +467,8 @@ PAW_TEST(Phase3_ResetClearsAllCollisionAndDefeatStates) {
     }
     PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
     PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::RepeatedMinorCollision);
+    PAW_EXPECT_NEAR(game.hudSnapshot().shieldSmokeIntensity, 1.0f, 1e-4f);
+    PAW_EXPECT_EQ(game.world().activeObstacleCount(), 0);
 
     game.reset();
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);

@@ -600,10 +600,6 @@ HudRect subMenuTopBackRect(const HudRect &card) {
                  card.y1 - 16.0f);
 }
 
-HudRect instructionsReplayRect(const HudRect &card) {
-  return HudRect(card.x1 - 154.0f, card.y1 - 44.0f, card.x1 - 18.0f,
-                 card.y1 - 16.0f);
-}
 
 HudRect instructionsTabRect(const HudRect &card, int index) {
   const float marginX = 24.0f;
@@ -1040,9 +1036,6 @@ HudHitAction HUD::hitTest(const DebugHudSnapshot &snapshot, int viewportWidth,
       if (subMenuTopBackRect(card).contains(hudX, hudY)) {
         return HudHitAction::MenuBack;
       }
-      if (instructionsReplayRect(card).contains(hudX, hudY)) {
-        return HudHitAction::InstrReplayTutorial;
-      }
       if (instructionsTabRect(card, 0).contains(hudX, hudY)) {
         return HudHitAction::InstrTab0;
       }
@@ -1478,7 +1471,7 @@ void HUD::render(const DebugHudSnapshot &snapshot, int viewportWidth,
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // Veu suave central cobrindo a pista no pico da fumaca
-    glColor4f(0.86f, 0.94f, 0.96f, 0.62f * inten);
+    glColor4f(0.86f, 0.94f, 0.96f, 0.98f * inten);
     glBegin(GL_QUADS);
     glVertex2f(0.0f, 0.0f);
     glVertex2f(w, 0.0f);
@@ -1524,7 +1517,7 @@ void HUD::render(const DebugHudSnapshot &snapshot, int viewportWidth,
       const float cg = kPuffs[i].cyanTint ? 0.94f : 0.97f;
       const float cb = kPuffs[i].cyanTint ? 0.98f : 0.99f;
       glBegin(GL_TRIANGLE_FAN);
-      glColor4f(cr, cg, cb, 0.82f * inten);
+      glColor4f(cr, cg, cb, 0.98f * inten);
       glVertex2f(cx, cy);
       glColor4f(cr, cg, cb, 0.0f);
       for (int s = 0; s <= 18; ++s) {
@@ -1665,7 +1658,7 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
     drawMenuBackdropImage(backdropTexture, w, h);
   }
   drawFilledRect(0.0f, 0.0f, w, h, 0.05f, 0.07f, 0.11f,
-                 mainScreen ? 0.34f : 0.58f);
+                 mainScreen ? 0.0f : 0.58f);
 
   const HudRect card = computeMenuCardRect(snapshot.menuScreen, width, height);
   const float x0 = card.x0;
@@ -1878,9 +1871,6 @@ void HUD::drawMenuScreen(const DebugHudSnapshot &snapshot, int width,
     drawPillButton(subMenuTopBackRect(card), &kSmallFontToken,
                    "< Voltar", PillVariant::Ghost, false,
                    hoveredAction == HudHitAction::MenuBack);
-    drawPillButton(instructionsReplayRect(card), &kSmallFontToken,
-                   "Rever Guia Lento", PillVariant::Secondary, false,
-                   hoveredAction == HudHitAction::InstrReplayTutorial, true);
 
     const int activeTab = clamp(snapshot.instructionsTab, 0, 2);
     const char *tabLabels[3] = {"1. Controles e Pista", "2. Modo Fuga",
@@ -3919,16 +3909,32 @@ void HUD::drawPawIcon(float cx, float cy, float size, bool active) {
   const float r = active ? 0.96f : 0.34f;
   const float g = active ? 0.56f : 0.36f;
   const float b = active ? 0.42f : 0.40f;
-  const float a = active ? 0.95f : 0.55f;
-
-  drawFilledRect(cx - size * 0.65f, cy - size * 0.55f, cx + size * 0.65f,
-                 cy + size * 0.25f, r, g, b, a);
-  drawFilledRect(cx - size * 0.78f, cy + size * 0.35f, cx - size * 0.32f,
-                 cy + size * 0.82f, r, g, b, a);
-  drawFilledRect(cx - size * 0.22f, cy + size * 0.50f, cx + size * 0.22f,
-                 cy + size * 0.98f, r, g, b, a);
-  drawFilledRect(cx + size * 0.32f, cy + size * 0.35f, cx + size * 0.78f,
-                 cy + size * 0.82f, r, g, b, a);
+  const float alpha = active ? 0.95f : 0.55f;
+  // Almofada oval e quatro dedos elipticos, sem cantos ou contornos quadrados.
+  const float pads[5][4] = {
+      {0.0f, -0.22f, 0.55f, 0.43f},
+      {-0.70f, 0.25f, 0.23f, 0.29f},
+      {-0.27f, 0.65f, 0.23f, 0.31f},
+      {0.27f, 0.65f, 0.23f, 0.31f},
+      {0.70f, 0.25f, 0.23f, 0.29f}
+  };
+  glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glColor4f(r, g, b, alpha);
+  for (int pad = 0; pad < 5; ++pad) {
+    const float px = cx + pads[pad][0] * size;
+    const float py = cy + pads[pad][1] * size;
+    glBegin(GL_TRIANGLE_FAN);
+    glVertex2f(px, py);
+    for (int i = 0; i <= 32; ++i) {
+      const float angle = 2.0f * kHudPi * static_cast<float>(i) / 32.0f;
+      glVertex2f(px + std::cos(angle) * pads[pad][2] * size,
+                 py + std::sin(angle) * pads[pad][3] * size);
+    }
+    glEnd();
+  }
+  glPopAttrib();
 }
 
 void HUD::drawFilledRect(float x0, float y0, float x1, float y1, float r,
