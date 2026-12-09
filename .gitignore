@@ -1,8 +1,9 @@
 # Diretórios de build e binários compilados
 build/
-/pega_toto
+pega_toto
 pega_toto.exe
 pega_toto.dSYM/
+fur_away*
 cmake-build-*/
 bin/
 obj/
