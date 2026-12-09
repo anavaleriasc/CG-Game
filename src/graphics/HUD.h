@@ -66,6 +66,7 @@ enum class HudAchievementIconKind {
     JesterHat,
     Combo3x,
     FamiliarHeart,
+    SpeechBubbleHeart,
     ShiningToyChest,
     ThreeStars
 };
@@ -138,7 +139,8 @@ public:
             case 1: return HudAchievementIconKind::DogBone;
             case 2: return HudAchievementIconKind::JesterHat;
             case 3: return HudAchievementIconKind::Combo3x;
-            case 5: return HudAchievementIconKind::FamiliarHeart;
+            case 4: return HudAchievementIconKind::FamiliarHeart;
+            case 5: return HudAchievementIconKind::SpeechBubbleHeart;
             case 6: return HudAchievementIconKind::ShiningToyChest;
             case 7: return HudAchievementIconKind::ThreeStars;
             default: return HudAchievementIconKind::Generic;

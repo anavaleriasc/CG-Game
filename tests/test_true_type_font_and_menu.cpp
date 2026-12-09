@@ -167,8 +167,10 @@ PAW_TEST(HUD_PageIconsAndFontSizesMatchRequestedSemantics) {
                   paw::HudAchievementIconKind::JesterHat);
     PAW_EXPECT_EQ(paw::HUD::achievementIconKind(3),
                   paw::HudAchievementIconKind::Combo3x);
-    PAW_EXPECT_EQ(paw::HUD::achievementIconKind(5),
+    PAW_EXPECT_EQ(paw::HUD::achievementIconKind(4),
                   paw::HudAchievementIconKind::FamiliarHeart);
+    PAW_EXPECT_EQ(paw::HUD::achievementIconKind(5),
+                  paw::HudAchievementIconKind::SpeechBubbleHeart);
     PAW_EXPECT_EQ(paw::HUD::achievementIconKind(6),
                   paw::HudAchievementIconKind::ShiningToyChest);
     PAW_EXPECT_EQ(paw::HUD::achievementIconKind(7),
