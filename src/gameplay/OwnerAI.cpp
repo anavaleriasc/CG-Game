@@ -116,6 +116,10 @@ void OwnerAI::setPositionAndSpeedForTest(const Vec3& pos, float speed) {
     leanDegrees_ = 0.0f;
 }
 
+// APRESENTACAO - A tutora possui uma maquina de estados: perseguir, desviar,
+// aproximar, recuperar e capturar. Ela percebe obstaculos em um horizonte limitado
+// e escolhe faixa/velocidade. Move-se e colide com fisica propria, sem manter
+// uma distancia fixa artificial em relacao ao cachorro.
 bool OwnerAI::update(
     float dt,
     const Player& player,
@@ -645,6 +649,8 @@ bool OwnerAI::checkOwnObstacleCollision(const AABB& prevBounds, const AABB& curr
     return hitNewObstacle;
 }
 
+// APRESENTACAO - A captura automatica da Fuga exige alcance e alinhamento 3D.
+// A linha de visada fisica evita capturar atraves de um obstaculo solido.
 bool OwnerAI::checkCaptureCondition(const Player& player, float prevOwnerZ, const World* world) const {
     const Vec3& pPos = player.position();
     const float dx = std::fabs(position_.x - pPos.x);

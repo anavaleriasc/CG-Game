@@ -2,7 +2,7 @@
 
 Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trabalho Final da disciplina de **Computação Gráfica** da **Universidade Federal do Piauí (UFPI — 2026.2)**.
 
-> **Título oficial:** **Pega Totó!** (antigo título provisório *Fur Away*).  
+> **Título oficial:** **Pega Totó!**
 > **Status atual:** o Lote 2 acrescenta tipografia TrueType por atlas, páginas de UI e ajustes visuais. A validação completa e as capturas devem ser executadas pelos comandos abaixo; este documento não declara resultados de testes ainda não verificados.
 
 ### Capturas reais (Ubuntu, OpenGL 1.1, 1280×720)
@@ -17,7 +17,7 @@ Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trab
 | ![Modo Fuga — treino guiado e power-ups](docs/screenshots/08_escape_onboarding_and_powerups.png) | ![Modo Resgate — dock de ações](docs/screenshots/09_rescue_hud_and_skills.png) |
 | ![Fim de jogo com missões](docs/screenshots/10_end_screen_summary.png) | |
 
-As imagens listadas são capturas da versão anterior da interface; regenere-as com `DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots` (gera `.bmp`; converta para `.png` com Pillow).
+As imagens listadas são capturas da versão anterior da interface; regenere-as com `DISPLAY=:0 ./build/pega_toto --capture-showcase docs/screenshots` (gera `.bmp`; converta para `.png` com Pillow).
 
 ---
 
@@ -99,25 +99,22 @@ A partir da raiz do projeto:
 make -j$(nproc) all release test  # validar debug, release e testes headless
 
 # Builds e testes separados, se preferir:
-make -j$(nproc) all      # build/fur_away          (debug)
-make -j$(nproc) release  # build/fur_away_release  (otimizado)
-make -j$(nproc) test     # build/fur_away_tests (headless, sem janela)
+make -j$(nproc) all      # build/pega_toto          (debug)
+make -j$(nproc) release  # build/pega_toto_release  (otimizado)
+make -j$(nproc) test     # build/pega_toto_tests (headless, sem janela)
 
-./build/fur_away
-./build/fur_away_release
+./build/pega_toto
+./build/pega_toto_release
 
-# Recriar a arte local da tela inicial (opcional)
-python3 scripts/generate_title_screen.py
 
 # Opcional: regenerar as capturas de tela da documentação
-DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots
+DISPLAY=:0 ./build/pega_toto --capture-showcase docs/screenshots
 ```
 
-> O backup recuperável anterior a esta etapa está em `backup_phase_final_pre/` (ignorado pelo Git).
 
 ### Renomeação manual opcional do diretório raiz
 
-O `Makefile` e os caminhos internos utilizam exclusivamente caminhos relativos (`src/...`, `tests/...`, `assets/...`). Caso o diretório raiz do workspace ainda esteja nomeado `PawAndDisorder` no disco, ele pode ser renomeado manualmente para `FurAway` após fechar o IDE e encerrar qualquer processo em execução na pasta — sem necessidade de alterar o `Makefile` ou o código-fonte.
+O `Makefile` e os caminhos internos utilizam exclusivamente caminhos relativos (`src/...`, `tests/...`, `assets/...`). Caso o diretório raiz do workspace ainda esteja nomeado `PawAndDisorder` no disco, ele pode ser renomeado manualmente para `PegaToto` após fechar o IDE e encerrar qualquer processo em execução na pasta — sem necessidade de alterar o `Makefile` ou o código-fonte.
 
 ---
 
@@ -181,3 +178,19 @@ O `Makefile` e os caminhos internos utilizam exclusivamente caminhos relativos (
 - **Tipografia:** a fonte Noto Sans bundled é preferida; existem fallbacks de sistema para Windows/Linux e métricas CPU disponíveis sem contexto OpenGL.
 - **Validação Windows:** o Makefile foi inspecionado com dry-run em Linux; compilação e execução nativas MinGW ainda precisam ser verificadas em Windows.
 - **Props e rotas:** permanecem pendentes a destruição de geometrias de rampa durante Travessura, a validação de cada classe de veículo e prop dinâmico, e a cobertura dedicada de todas as rotas/eventos.
+
+## Compilar no macOS (suporte ainda nao validado em um Mac)
+
+Instale as Xcode Command Line Tools (`xcode-select --install`), caso ainda nao estejam instaladas. Na raiz do projeto, use um diretorio de build separado dos objetos Windows/Linux:
+
+```sh
+make BUILD_DIR=build/macos test
+make BUILD_DIR=build/macos release
+./build/macos/pega_toto_release
+```
+
+O Makefile detecta Darwin e usa Apple Clang em C++14 com os frameworks nativos GLUT e OpenGL (incluindo GLU). Este caminho nao requer FreeGLUT/Homebrew/XQuartz. Execute pela raiz do projeto para localizar `assets/`.
+
+`src/graphics/OpenGLPlatform.h` centraliza os headers por plataforma e define `GL_SILENCE_DEPRECATION` no macOS. O encerramento libera os recursos antes de sair, pois o GLUT da Apple nao oferece `glutLeaveMainLoop`. Capturas usam `glutCheckLoop` no lugar de `glutMainLoopEvent`. Windows e Linux continuam usando FreeGLUT.
+
+A compilacao e a execucao nativas no macOS ainda precisam ser verificadas; a validacao Windows nao substitui esse teste.

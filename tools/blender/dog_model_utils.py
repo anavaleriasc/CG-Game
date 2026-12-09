@@ -1,5 +1,5 @@
 """
-Fur Away / Pega Toto — Shared Procedural 3D Dog Modeling Toolkit for Blender
+Pega Toto — Shared Procedural 3D Dog Modeling Toolkit for Blender
 Compatible with Blender 3.6 LTS, 4.x, and 5.x.
 
 Provides reusable organic mesh lofting, localized Voxel Remesh, fur-volume sculpting,

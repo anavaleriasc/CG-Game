@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <fstream>
 
-#include <GL/glu.h>
+#include "graphics/OpenGLPlatform.h"
 
 #include "assets/ImageLoader.h"
 #include "assets/ObjLoader.h"
@@ -418,6 +418,9 @@ std::string AssetManager::resolveRelativeAssetPath(const std::string& relativePa
     return relativePath;
 }
 
+// APRESENTACAO - O OBJ fornece triangulos, normais e coordenadas UV.
+// A display list grava comandos graficos da malha uma vez para reutiliza-los
+// nos quadros seguintes. UV associa a superficie 3D aos pontos da textura 2D.
 GLuint AssetManager::compileMeshRangeToDisplayList(
     const ObjMesh& mesh,
     std::size_t startVertex,
@@ -499,6 +502,9 @@ GLuint AssetManager::loadOrGetCharacterTexture(const std::string& relativeBmpPat
     return texId;
 }
 
+// APRESENTACAO - Assets sao preparados com um contexto OpenGL valido.
+// Carregamos modelos/texturas e preparamos recursos reutilizaveis; quando um
+// asset falha, os caminhos de fallback mantem a cena desenhavel.
 bool AssetManager::init() {
     if (initialized_) {
         shutdown();
@@ -1236,6 +1242,8 @@ int AssetManager::loadedTextureCount() const {
     return count;
 }
 
+// APRESENTACAO - Texturas e display lists pertencem ao contexto grafico.
+// Liberamos esses recursos antes de fechar a janela para encerrar corretamente.
 void AssetManager::shutdown() {
     if (!initialized_) {
         return;

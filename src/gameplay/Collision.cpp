@@ -278,6 +278,9 @@ bool CollisionSystem::isCeilingBlocked(
     return false;
 }
 
+// APRESENTACAO - Oclusao de gameplay: testamos o segmento entre dois pontos
+// contra os volumes solidos. Esta consulta impede atracao/captura atraves
+// de barreiras; e independente do teste de profundidade usado para desenhar.
 bool CollisionSystem::hasSolidObstacleBetween(
     const Vec3& ownerPos,
     const Vec3& dogPos,
@@ -337,6 +340,10 @@ bool CollisionSystem::hasSolidObstacleBetween(
     return false;
 }
 
+// APRESENTACAO - O trampolim dispara por contato, inclusive em aterrissagens.
+// A trava pertence a cada entidade e so libera depois de sair da lona:
+// isso evita impulsos repetidos enquanto o personagem ainda esta sobre ela.
+// O impulso muda a velocidade vertical; nao concede imunidade a obstaculos.
 bool CollisionSystem::evaluateTrampolineContact(
     const Vec3& prevPos,
     const Vec3& currPos,
@@ -475,6 +482,11 @@ bool CollisionSystem::evaluateTrampolineContact(
     return false;
 }
 
+// APRESENTACAO - AABB: uma caixa alinhada aos eixos simplifica cada corpo.
+// O teste varrido considera a posicao anterior e a atual para nao atravessar
+// um obstaculo entre dois passos. O contato distingue frente, lateral e apoio.
+// IDs de contatos evitam repetir a penalidade enquanto o corpo continua encostado;
+// itens coletados recebem uma marca para nao pontuar novamente.
 void CollisionSystem::evaluatePlayerStep(
     const AABB& prevPlayerBounds,
     const AABB& currPlayerBounds,

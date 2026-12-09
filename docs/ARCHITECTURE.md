@@ -176,7 +176,7 @@ stateDiagram-v2
 - **Visibilidade:** `GL_DEPTH_TEST`, `GL_CULL_FACE` (`GL_CCW`), `GL_FOG` e Frustum/Distance Culling explícito em CPU planejado para a Fase 4.
 - **Proxy provisório do Poodle (`Renderer::drawDogProxy`):** volumes arredondados em OpenGL 1.1 representando peito/tronco fofo, topete encaracolado, orelhas caídas arredondadas, pompons nos tornozelos e na cauda, preservando a leitura de galope, salto, agachamento (`scaleY = 0.50f`), tropeço, vulnerabilidade, Modo Travessura, atração por petisco e captura — compartilhado nos dois modos e na vitrine 3D de `DogSelect`.
 
-### 4.8. Testes Automatizados Headless (`build/fur_away_tests.exe`)
+### 4.8. Testes Automatizados Headless (`build/pega_toto_tests.exe`)
 - Fase 1 (`13` testes): `test_math.cpp`, `test_gameloop.cpp`, `test_world.cpp`.
 - Fase 2 (`22` testes): `test_player.cpp`, `test_collision.cpp`, `test_world_phase2.cpp`, `test_collectibles_ability.cpp`, `test_integration_phase2.cpp`.
 - Fase 3 (`40` testes): `test_collisions_defeat_phase3.cpp`, `test_owner_ai.cpp`, `test_integration_phase3.cpp` (incl. cutscenes de Game Over nos dois modos e aproximação da tutora em colisão leve).
@@ -189,18 +189,18 @@ stateDiagram-v2
 
 ## 5. Estrutura de Diretórios Atual (Fase 3.4)
 
-*(Nota: a pasta raiz no disco pode permanecer temporariamente como `PawAndDisorder/` enquanto o workspace estiver aberto e ser renomeada manualmente para `FurAway/` sem impacto nos caminhos relativos do `Makefile`.)*
+*(Nota: a pasta raiz no disco pode permanecer temporariamente como `PawAndDisorder/` enquanto o workspace estiver aberto e ser renomeada manualmente para `PegaToto/` sem impacto nos caminhos relativos do `Makefile`.)*
 
 ```text
-FurAway/  (pasta local atual: PawAndDisorder/)
+PegaToto/  (pasta local atual: PawAndDisorder/)
 ├── AGENTS.md                        # Convenções e restrições técnicas
 ├── LICENSES.md                      # Licenças do código e atribuições de assets
-├── Makefile                         # Gera fur_away.exe, fur_away_release.exe e fur_away_tests.exe
+├── Makefile                         # Gera pega_toto.exe, pega_toto_release.exe e pega_toto_tests.exe
 ├── README.md                        # Visão geral, build, execução, seleção e controles
 ├── .gitignore                       # Ignora build/, saves locais e backups históricos
 ├── backup_phase3_mvp/               # Backup preservado da Fase 3 (MVP)
 ├── backup_phase3_1/                 # Backup preservado da Fase 3.1 (Modo Resgate)
-├── backup_phase3_2/                 # Backup preservado da Fase 3.2 (Fur Away + Catálogo)
+├── backup_phase3_2/                 # Backup preservado da Fase 3.2 (Pega Toto + Catálogo)
 ├── backup_phase3_3/                 # Backup preservado da Fase 3.3 (Gameplay Vertical + polimentos)
 ├── docs/
 │   ├── ARCHITECTURE.md              # Este documento
@@ -239,5 +239,5 @@ FurAway/  (pasta local atual: PawAndDisorder/)
 │   ├── models/                      # Modelos .obj/.mtl e fallbacks procedurais
 │   └── textures/                    # Texturas e arte gerada da tela inicial
 ├── tests/                           # Testes headless, sem OpenGL
-└── build/                           # Saída de compilação (fur_away.exe, fur_away_release.exe, fur_away_tests.exe)
+└── build/                           # Saída de compilação (pega_toto.exe, pega_toto_release.exe, pega_toto_tests.exe)
 ```

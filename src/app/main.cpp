@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -15,7 +16,7 @@
 #include <sys/stat.h>
 #endif
 
-#include <GL/freeglut.h>
+#include "graphics/OpenGLPlatform.h"
 
 #include "assets/ImageLoader.h"
 #include "audio/AudioManager.h"
@@ -89,7 +90,12 @@ void requestCleanExit() {
         gApp->audio.shutdown();
         gApp->renderer.shutdown();
         gApp->game.shutdown();
+#ifdef __APPLE__
+        // Apple's GLUT cannot return from glutMainLoop; resources are released above.
+        std::exit(EXIT_SUCCESS);
+#else
         glutLeaveMainLoop();
+#endif
     }
 }
 
@@ -295,6 +301,9 @@ void runVisualReviewCaptureSequence() {
     requestCleanExit();
 }
 
+// APRESENTACAO - Separacao entre simular e desenhar.
+// Este callback apenas solicita a imagem do estado atual. O tempo do jogo avanca
+// em onTimer -> Game::advanceFrame; redesenhar a janela nao acelera a corrida.
 void onDisplay() {
     if (gApp == nullptr || gApp->closing || !gApp->windowVisible) {
         return;
@@ -342,6 +351,10 @@ void onVisibility(int state) {
     }
 }
 
+// APRESENTACAO - Entrada do loop do jogo.
+// Medimos o tempo real desde a chamada anterior e o entregamos ao acumulador de
+// passo fixo. O timer de 16 ms agenda trabalho, mas nao garante exatamente 60 FPS.
+// Depois da simulacao, os eventos de audio sao consumidos e pedimos um novo quadro.
 void onTimer(int /*value*/) {
     if (gApp == nullptr || gApp->closing) {
         return;
@@ -456,8 +469,13 @@ bool captureBackbufferToBmp(AppContext& app, const std::string& filePath) {
 
 void runShowcaseCapture(AppContext& app, const std::string& outDir) {
     ensureDirRecursive(outDir);
+#ifdef __APPLE__
+    glutCheckLoop();
+    glutCheckLoop();
+#else
     glutMainLoopEvent();
     glutMainLoopEvent();
+#endif
 
     // 1. Tela inicial
     app.game.returnToMenu();
@@ -1148,6 +1166,10 @@ void onClose() {
 
 } // namespace
 
+// APRESENTACAO - Ordem sugerida para explicar o projeto:
+// 1) main/onTimer: janela, entrada e loop; 2) Game: modos e regras;
+// 3) Player/Collision/World/IAs: simulacao; 4) Renderer/HUD: apresentacao visual.
+// O contexto OpenGL precisa existir antes de criar texturas e listas de desenho.
 int main(int argc, char** argv) {
     std::string showcaseDir;
     for (int i = 1; i < argc; ++i) {
@@ -1169,7 +1191,9 @@ int main(int argc, char** argv) {
     }
 
     glutInit(&argc, argv);
+#ifndef __APPLE__
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+#endif
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
     glutInitWindowSize(paw::config::kWindowWidth, paw::config::kWindowHeight);
     glutCreateWindow(paw::config::kWindowTitle);
@@ -1196,7 +1220,11 @@ int main(int argc, char** argv) {
     glutMouseFunc(onMouseButton);
     glutPassiveMotionFunc(onPassiveMouseMotion);
     glutMotionFunc(onPassiveMouseMotion);
+#ifdef __APPLE__
+    glutWMCloseFunc(onClose);
+#else
     glutCloseFunc(onClose);
+#endif
 
     if (!showcaseDir.empty()) {
         runShowcaseCapture(app, showcaseDir);

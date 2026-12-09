@@ -1180,6 +1180,9 @@ int Game::advanceFrame(float rawFrameDt) {
     return steps;
 }
 
+// APRESENTACAO - Coordenador das regras, sem chamadas OpenGL.
+// Somente Playing avanca a partida: pausa/menu nao consomem os temporizadores
+// da corrida. A atualizacao comum acontece antes de delegar ao modo escolhido.
 void Game::fixedUpdate(float dt) {
     if (state_ != GameState::Playing || !isFiniteFloat(dt) || dt <= 0.0f) {
         return;
@@ -1315,25 +1318,27 @@ void Game::updateWorldEvents(float dt) {
     }
 }
 
+// APRESENTACAO - Superfaro: atracao visivel em tres dimensoes.
+// O vetor do biscoito ao centro da hitbox orienta o movimento em X, Y e Z.
+// Limitamos o passo para nao ultrapassar o destino e rejeitamos caminhos bloqueados.
+// Aqui apenas movemos o item; CollisionSystem confirma o contato, marca collected
+// e permite que Game contabilize uma unica coleta. Renderer oculta apenas coletados.
 void Game::updateSuperScentPull(float dt) {
-    if (!player_.isSuperScentActive() || gameMode_ != GameMode::Escape) {
-        return;
-    }
+    const bool scentActive = player_.isSuperScentActive() && gameMode_ == GameMode::Escape;
     const Vec3 dogCenter = player_.bounds().center();
     const float radiusSq = config::kSuperScentRadius * config::kSuperScentRadius;
     std::vector<Segment>& segments = world_.mutableSegments();
     for (std::size_t s = 0; s < segments.size(); ++s) {
         Segment& seg = segments[s];
-        if (seg.zBack < dogCenter.z - 8.0f || seg.zFront > dogCenter.z + 8.0f) {
-            continue;
-        }
+        const bool nearby = seg.zBack >= dogCenter.z - 8.0f && seg.zFront <= dogCenter.z + 8.0f;
         for (std::size_t b = 0; b < seg.biscuits.size(); ++b) {
             Biscuit& biscuit = seg.biscuits[b];
-            if (biscuit.collected) {
+            biscuit.beingPulled = false;
+            if (!scentActive || !nearby || biscuit.collected) {
                 continue;
             }
             const Vec3 diff = dogCenter - biscuit.position;
-            const float distSq = diff.x * diff.x + diff.z * diff.z;
+            const float distSq = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
             if (distSq > radiusSq || distSq <= 1e-6f) {
                 continue;
             }
@@ -1347,10 +1352,10 @@ void Game::updateSuperScentPull(float dt) {
             const float pullSpeed = config::kSuperScentPullSpeed + player_.longitudinalSpeed();
             const float step = pullSpeed * dt;
             if (step >= dist) {
-                biscuit.position.x = dogCenter.x;
-                biscuit.position.z = dogCenter.z;
+                biscuit.position = dogCenter;
             } else {
                 biscuit.position.x += (diff.x / dist) * step;
+                biscuit.position.y += (diff.y / dist) * step;
                 biscuit.position.z += (diff.z / dist) * step;
             }
             const float horizontalR = config::kBiscuitHalfSize + config::kBiscuitPickupMargin;
@@ -1508,6 +1513,10 @@ void Game::syncProgressionFrame() {
     }
 }
 
+// APRESENTACAO - Modo Fuga: o jogador controla o cachorro.
+// Este passo combina movimento, trampolim, atracao/coleta, resolucao de impactos
+// e perseguicao da tutora. Os resultados alimentam pontuacao, efeitos e derrota.
+// A malha desenhada nao decide colisoes: a regra usa volumes e estados fisicos.
 void Game::fixedUpdateEscape(float dt) {
     shieldSmokeTimer_ = std::max(0.0f, shieldSmokeTimer_ - dt);
     const float diff = difficultyFactor();
@@ -1687,7 +1696,8 @@ void Game::fixedUpdateEscape(float dt) {
         player_.activatePowerUp(pev.type);
         eventLog_.emit(GameplayEventType::PowerUpCollected, pev.id, static_cast<int>(pev.type));
         eventLog_.emit(GameplayEventType::PowerUpActivated, pev.id, static_cast<int>(pev.type));
-        soundEvents_.push(SoundId::PowerUpCollect);
+        soundEvents_.push(pev.type == PowerUpType::ProtectiveCollar
+            ? SoundId::ShieldCollect : SoundId::PowerUpCollect);
     }
 
     // 5. Resolucao de colisoes (destrutivel em Travessura > Major > RepeatedMinor > SingleMinor)
@@ -1776,6 +1786,9 @@ void Game::fixedUpdateEscape(float dt) {
         }
 
         bool collarPreventedMajorHit = false;
+        // APRESENTACAO - A coleira absorve um impacto grave e e consumida.
+        // A reposicao segura e os efeitos visuais comunicam a protecao; colisoes leves
+        // continuam seguindo sua propria regra de vulnerabilidade.
         if (majorHits > 0 && player_.isProtectiveCollarActive() &&
             player_.consumeProtectiveCollar()) {
             float fallbackSafeZ = player_.position().z;
@@ -1809,6 +1822,9 @@ void Game::fixedUpdateEscape(float dt) {
 
         if (minorHits > 0) {
             soundEvents_.push(SoundId::ObstacleHit);
+            // APRESENTACAO - Uma colisao leve reduz a velocidade e abre uma janela
+            // de vulnerabilidade. Outro impacto leve nessa janela encerra a partida;
+            // por isso guardamos o estado anterior antes de aplicar a nova penalidade.
             const bool alreadyVulnerable = player_.isVulnerable();
             player_.applyMinorCollision();
             if (alreadyVulnerable || minorHits >= 2) {
@@ -1892,6 +1908,10 @@ void Game::fixedUpdateEscape(float dt) {
     camera_.update(dt, player_.position(), player_.supportHeight(), pursuitTension, player_.isBoostedJumping(), speedFovFactor);
 }
 
+// APRESENTACAO - Modo Resgate: os papeis de controle se invertem.
+// A tutora passa a ser Player e o cachorro usa DogAI. A captura e manual;
+// o objetivo e aproximar-se usando os recursos e concluir no menor tempo.
+// Os perfis fisicos diferentes explicam por que a tutora nao passa em certos vaos.
 void Game::fixedUpdateRescue(float dt) {
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
@@ -2024,6 +2044,9 @@ void Game::fixedUpdateRescue(float dt) {
 
         if (minorHits > 0) {
             soundEvents_.push(SoundId::ObstacleHit);
+            // APRESENTACAO - Uma colisao leve reduz a velocidade e abre uma janela
+            // de vulnerabilidade. Outro impacto leve nessa janela encerra a partida;
+            // por isso guardamos o estado anterior antes de aplicar a nova penalidade.
             const bool alreadyVulnerable = player_.isVulnerable();
             player_.applyMinorCollision();
             if (alreadyVulnerable || minorHits >= 2) {
@@ -2185,6 +2208,9 @@ bool Game::activateMischiefMode() {
     return activated;
 }
 
+// APRESENTACAO - O petisco altera a decisao/velocidade da DogAI por um tempo.
+// Alcance, estoque e cooldown impedem uso ilimitado. Ele ajuda a aproximacao,
+// mas nao substitui a verificacao de captura nem transporta o cachorro.
 bool Game::offerTreat() {
     if (state_ != GameState::Playing || gameMode_ != GameMode::Rescue) {
         return false;
@@ -2501,6 +2527,9 @@ bool Game::isDogWithinCallRange() const {
     return dz >= 0.0f && dz <= config::kRescueCallRange;
 }
 
+// APRESENTACAO - Captura e uma condicao espacial, nao apenas uma distancia em Z.
+// Conferimos alinhamento lateral, altura e linha livre entre as entidades.
+// Assim, estar visualmente perto, mas separado por muro/plataforma, nao basta.
 bool Game::canCaptureDogNow(bool* outBlockedByObstacle) const {
     if (outBlockedByObstacle != nullptr) {
         *outBlockedByObstacle = false;
@@ -2541,6 +2570,9 @@ bool Game::canCaptureDogNow(bool* outBlockedByObstacle) const {
     return true;
 }
 
+// APRESENTACAO - Pontuacao da Fuga soma distancia, biscoitos e bonus do combo.
+// No Resgate o desempenho tambem e apresentado pelo tempo da captura;
+// os recordes dos modos sao persistidos separadamente.
 int Game::score() const {
     const int distancePts = static_cast<int>(std::floor(distanceTraveled_));
     const int total = distancePts + biscuitsCollected_ * config::kBiscuitScorePoints + combo_.bonusScore();

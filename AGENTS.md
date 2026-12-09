@@ -1,6 +1,6 @@
 # AGENTS.md — Diretrizes Técnicas para Agentes de Programação
 
-Este documento define as convenções arquiteturais, restrições de compilador e regras operacionais obrigatórias para todas as fases de implementação de **Fur Away** (título provisório; UFPI — Computação Gráfica 2026.2, prazo: **08/12/2026**).
+Este documento define as convenções arquiteturais, restrições de compilador e regras operacionais obrigatórias para todas as fases de implementação de **Pega Toto** (título provisório; UFPI — Computação Gráfica 2026.2, prazo: **08/12/2026**).
 
 ---
 
@@ -35,7 +35,7 @@ Este documento define as convenções arquiteturais, restrições de compilador 
 ### Compilador Primário Verificado
 - **Compilador padrão:** `C:\MinGW\bin\g++.exe` (`MinGW.org GCC 6.3.0-1`, **x86 32-bit**, thread model `win32`).
 - **Build tool:** `C:\MinGW\bin\mingw32-make.exe` (GNU Make `3.82.90`).
-- **Executáveis canônicos (`Makefile`):** `build/fur_away.exe`, `build/fur_away_release.exe` e `build/fur_away_tests.exe`.
+- **Executáveis canônicos (`Makefile`):** `build/pega_toto.exe`, `build/pega_toto_release.exe` e `build/pega_toto_tests.exe`.
 - **Aviso crítico de `PATH`:** existe também `C:\msys64\ucrt64\bin\g++.exe` (GCC 15.2.0, **x64 64-bit**, sem FreeGLUT instalado). **Nunca misture objetos/bibliotecas de 32-bit (`C:\MinGW`) com o compilador de 64-bit (`C:\msys64\ucrt64`).** Sempre invoque explicitamente o toolchain definido no `Makefile`.
 
 ### Padrão C++ Obrigatório: **C++14 (`-std=c++14`)**

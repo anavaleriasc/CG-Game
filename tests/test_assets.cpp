@@ -119,27 +119,17 @@ PAW_TEST(Assets_LoadHouseTextureBmpAndFallbackSafety) {
     PAW_EXPECT_EQ(fallback.height, 64);
 }
 
-PAW_TEST(Assets_LoadMainMenuBackgroundBmp) {
-    ImageData img;
-    std::string err;
-    PAW_EXPECT_TRUE(
-        loadBmp24("assets/textures/main_menu_background.bmp", img, &err));
-    PAW_EXPECT_TRUE(img.valid());
-    PAW_EXPECT_EQ(img.width, 2720);
-    PAW_EXPECT_EQ(img.height, 1530);
-}
-
 PAW_TEST(Assets_LoadMenuBackgroundJpegsAndFallbackSafely) {
     ImageData initialImage;
     std::string err;
     PAW_EXPECT_TRUE(
-        loadJpeg24("assets/textures/imagem_inicial.jpeg", initialImage, &err));
+        loadJpeg24("assets/images/imagem_inicial.jpeg", initialImage, &err));
     PAW_EXPECT_TRUE(initialImage.valid());
     PAW_EXPECT_EQ(initialImage.width, 2720);
     PAW_EXPECT_EQ(initialImage.height, 1530);
 
     ImageData secondaryImage;
-    PAW_EXPECT_TRUE(loadJpeg24("assets/textures/imagem_de_fundo.jpeg",
+    PAW_EXPECT_TRUE(loadJpeg24("assets/images/imagem_de_fundo.jpeg",
                                secondaryImage, &err));
     PAW_EXPECT_TRUE(secondaryImage.valid());
     PAW_EXPECT_EQ(secondaryImage.width, 2720);
@@ -166,7 +156,7 @@ PAW_TEST(Assets_LoadMenuBackgroundJpegsAndFallbackSafely) {
     std::remove(corruptPath.c_str());
 }
 
-PAW_TEST(Assets_BiscuitModelFitsUprightPickupBounds) {
+PAW_TEST(Assets_BiscuitModelFitsHorizontalPickupBounds) {
     ObjMesh mesh;
     std::vector<ObjMaterialGroup> groups;
     std::vector<MtlMaterial> materials;
@@ -179,10 +169,10 @@ PAW_TEST(Assets_BiscuitModelFitsUprightPickupBounds) {
     const Vec3 pickupHalfExtents = biscuit.bounds.halfExtents();
     const Vec3 modelSize = mesh.size();
 
-    // O OBJ esta no plano XZ; a rotacao de 90 graus do Renderer coloca Z na vertical.
+    // Orientacao da branch lela: OBJ no plano XZ, sem rotacao extra em X.
     PAW_EXPECT_TRUE(modelSize.x * 0.5f <= config::kBiscuitHalfSize);
-    PAW_EXPECT_TRUE(modelSize.z * 0.5f <= pickupHalfExtents.y);
-    PAW_EXPECT_TRUE(modelSize.y * 0.5f <= config::kBiscuitHalfSize);
+    PAW_EXPECT_TRUE(modelSize.y * 0.5f <= pickupHalfExtents.y);
+    PAW_EXPECT_TRUE(modelSize.z * 0.5f <= config::kBiscuitHalfSize);
     PAW_EXPECT_NEAR(
         pickupHalfExtents.x,
         config::kBiscuitHalfSize + config::kBiscuitPickupMargin,

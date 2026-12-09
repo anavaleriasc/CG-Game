@@ -26,7 +26,8 @@ enum class SoundId : int {
     AchievementUnlock = 16,
     Victory = 17,
     GameOver = 18,
-    Count = 19
+    ShieldCollect = 19,
+    Count = 20
 };
 
 inline const char* soundIdName(SoundId id) {
@@ -42,6 +43,7 @@ inline const char* soundIdName(SoundId id) {
         case SoundId::DuckSlide:         return "DuckSlide";
         case SoundId::CookieCollect:     return "CookieCollect";
         case SoundId::PowerUpCollect:    return "PowerUpCollect";
+        case SoundId::ShieldCollect:     return "ShieldCollect";
         case SoundId::MischiefActivate:  return "MischiefActivate";
         case SoundId::ObstacleHit:       return "ObstacleHit";
         case SoundId::ShieldBreak:       return "ShieldBreak";
@@ -70,6 +72,7 @@ inline const char* defaultSoundAssetPath(SoundId id) {
         case SoundId::MischiefActivate:  return "assets/audio/mixkit-player-boost-recharging-2040.wav";
         case SoundId::ObstacleHit:       return "assets/audio/mixkit-small-hit-in-a-game-2072.wav";
         case SoundId::ShieldBreak:       return "assets/audio/sfx_shield_break.wav";
+        case SoundId::ShieldCollect:     return "assets/audio/wow_sound_effect.wav";
         case SoundId::ObstacleDestroy:   return "assets/audio/sfx_obstacle_destroy.wav";
         case SoundId::DogBark:           return "assets/audio/dragon-studio-dog-bark-382732.wav";
         case SoundId::AchievementUnlock: return "assets/audio/sfx_achievement.wav";

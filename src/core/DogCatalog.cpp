@@ -1,5 +1,8 @@
 #include "core/DogCatalog.h"
 
+// APRESENTACAO - Aparencia e mecanica sao independentes.
+// O catalogo descreve racas e recursos visuais. Dimensoes, velocidade e capacidade
+// de passar por obstaculos vem do perfil fisico, nao do modelo 3D escolhido.
 namespace paw {
 
 DogCatalog::DogCatalog()

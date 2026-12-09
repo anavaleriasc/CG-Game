@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <memory>
 
 #include "core/SoundEvents.h"
 
@@ -41,6 +42,7 @@ class AudioManager {
 public:
     static constexpr std::size_t kSoundCount = static_cast<std::size_t>(SoundId::Count);
     static constexpr std::size_t kMaxVoices = 6u;
+    static constexpr std::size_t kMaxCoinVoices = 32u;
     static constexpr float kDefaultVolume = 0.80f;
     static constexpr float kVolumeStep = 0.10f;
 
@@ -81,6 +83,7 @@ public:
 
     int loadedAssetCount() const { return loadedAssetCount_; }
     int playedCount() const { return playedCount_; }
+    int activeCoinVoiceCount() const;
     int suppressedByCooldownCount() const { return suppressedByCooldownCount_; }
     int suppressedByMuteCount() const { return suppressedByMuteCount_; }
 
@@ -90,8 +93,13 @@ public:
 private:
     void reapFinishedVoices(bool waitForAll);
     bool dispatchBackend(std::size_t idx);
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
     void rebuildScaledWindowsBuffers();
+    struct WindowsCoinVoices;
+    std::unique_ptr<WindowsCoinVoices> coinVoices_;
+    void initializeCoinVoices();
+    void closeCoinVoices();
+    bool playCoinVoice();
 #endif
 
     bool initialized_;
@@ -109,10 +117,10 @@ private:
     std::array<float, kSoundCount> lastPlayTime_;
     std::array<WavHeaderInfo, kSoundCount> wavInfos_;
 
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
     std::array<std::vector<std::uint8_t>, kSoundCount> rawWavs_;
     std::array<std::vector<std::uint8_t>, kSoundCount> scaledWavs_;
-#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+#elif !defined(PEGA_TOTO_HEADLESS_AUDIO)
     std::string playerExecutable_;
     std::array<int, kMaxVoices> activePids_;
 #endif

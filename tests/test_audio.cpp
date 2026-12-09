@@ -13,7 +13,7 @@
 
 PAW_TEST(Audio_AllMappedWavAssetsExistAndHaveValidPcm16Header) {
     const int count = static_cast<int>(paw::SoundId::Count);
-    PAW_EXPECT_EQ(count, 19);
+    PAW_EXPECT_EQ(count, 20);
     for (int i = 0; i < count; ++i) {
         const paw::SoundId id = static_cast<paw::SoundId>(i);
         const char* path = paw::defaultSoundAssetPath(id);
@@ -24,7 +24,7 @@ PAW_TEST(Audio_AllMappedWavAssetsExistAndHaveValidPcm16Header) {
         PAW_EXPECT_EQ(info.audioFormat, 1u);
         PAW_EXPECT_EQ(info.bitsPerSample, 16u);
         PAW_EXPECT_TRUE(info.channels >= 1u);
-        PAW_EXPECT_EQ(info.sampleRate, 44100u);
+        PAW_EXPECT_TRUE(info.sampleRate == 44100u || info.sampleRate == 48000u);
         PAW_EXPECT_TRUE(info.dataSize > 0u);
     }
 }
@@ -37,14 +37,14 @@ PAW_TEST(Audio_HeadlessManagerCooldownMuteAndVolumeControl) {
     PAW_EXPECT_EQ(audio.loadedAssetCount(), static_cast<int>(paw::SoundId::Count));
 
     // Disparo inicial aceito e segundo disparo imediato suprimido por cooldown
-    PAW_EXPECT_TRUE(audio.play(paw::SoundId::CookieCollect));
-    PAW_EXPECT_FALSE(audio.play(paw::SoundId::CookieCollect));
+    PAW_EXPECT_TRUE(audio.play(paw::SoundId::UiNavigate));
+    PAW_EXPECT_FALSE(audio.play(paw::SoundId::UiNavigate));
     PAW_EXPECT_EQ(audio.playedCount(), 1);
     PAW_EXPECT_EQ(audio.suppressedByCooldownCount(), 1);
 
     // Apos passar o cooldown, novo disparo e aceito
-    audio.update(paw::AudioManager::cooldownSeconds(paw::SoundId::CookieCollect) + 0.02f);
-    PAW_EXPECT_TRUE(audio.play(paw::SoundId::CookieCollect));
+    audio.update(paw::AudioManager::cooldownSeconds(paw::SoundId::UiNavigate) + 0.02f);
+    PAW_EXPECT_TRUE(audio.play(paw::SoundId::UiNavigate));
     PAW_EXPECT_EQ(audio.playedCount(), 2);
 
     // Mudo e volume
@@ -72,6 +72,45 @@ PAW_TEST(Audio_HeadlessManagerCooldownMuteAndVolumeControl) {
 
     audio.shutdown();
     PAW_EXPECT_FALSE(audio.isInitialized());
+}
+
+PAW_TEST(Audio_RapidCollectionsAreNeverSuppressedByCooldown) {
+    paw::AudioManager audio;
+    PAW_EXPECT_TRUE(audio.init(true));
+    for (int i = 0; i < 12; ++i) {
+        PAW_EXPECT_TRUE(audio.play(paw::SoundId::CookieCollect));
+        PAW_EXPECT_TRUE(audio.play(paw::SoundId::PowerUpCollect));
+    }
+    PAW_EXPECT_EQ(audio.playedCount(), 24);
+    PAW_EXPECT_EQ(audio.suppressedByCooldownCount(), 0);
+}
+
+PAW_TEST(Audio_PowerUpTypesEmitTheirCollectionSounds) {
+    const paw::PowerUpType types[] = {
+        paw::PowerUpType::ProtectiveCollar, paw::PowerUpType::SuperJumpBoots,
+        paw::PowerUpType::SuperScent, paw::PowerUpType::FavoriteToy
+    };
+    paw::Game game("build/test_audio_all_powerups_score.dat",
+                   "build/test_audio_all_powerups_rescue.dat",
+                   "build/test_audio_all_powerups_achievements.dat");
+    game.init(20261209u);
+    for (int i = 0; i < 4; ++i) {
+        game.startGameWithSeed(i == 3 ? paw::GameMode::Rescue : paw::GameMode::Escape,
+                               20261209u);
+        game.skipOnboarding();
+        game.mutableWorldForTest().clearAllGameplayEntities();
+        const paw::Vec3 pos = game.player().position();
+        const paw::SoundId expected = i == 0 ? paw::SoundId::ShieldCollect : paw::SoundId::PowerUpCollect;
+        const int before = game.soundEvents().emittedCount(expected);
+        PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualPowerUp(
+            paw::World::createCanonicalPowerUp(88900u + i, types[i],
+                game.player().currentLane(), 0.50f, pos.z - 0.5f)));
+        for (int step = 0; step < 10; ++step) {
+            game.fixedUpdate(paw::config::kFixedTimeStep);
+        }
+        PAW_EXPECT_EQ(game.soundEvents().emittedCount(expected), before + 1);
+        PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::ShieldBreak), 0);
+    }
 }
 
 PAW_TEST(Audio_GameEmitsExpectedSoundEventsForUiAndGameplay) {
@@ -132,7 +171,7 @@ PAW_TEST(Audio_GameEmitsExpectedSoundEventsForUiAndGameplay) {
         game.fixedUpdate(paw::config::kFixedTimeStep);
     }
     PAW_EXPECT_TRUE(game.soundEvents().emittedCount(paw::SoundId::CookieCollect) >= 1);
-    PAW_EXPECT_TRUE(game.soundEvents().emittedCount(paw::SoundId::PowerUpCollect) >= 1);
+    PAW_EXPECT_TRUE(game.soundEvents().emittedCount(paw::SoundId::ShieldCollect) >= 1);
     PAW_EXPECT_TRUE(game.soundEvents().emittedCount(paw::SoundId::Trampoline) >= 1);
 
     // 3. ShieldBreak e ObstacleDestroy

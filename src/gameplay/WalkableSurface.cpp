@@ -177,6 +177,11 @@ float SurfaceSystem::queryShadowHeightUnder(
     return bestY;
 }
 
+// APRESENTACAO - Um topo transitavel e diferente de uma parede de colisao.
+// A superficie fornece altura e area de apoio: rampa interpola alturas e
+// plataforma mantem altura constante. Sem apoio na borda, inicia-se a queda.
+// Na descida, o cruzamento da altura da superficie detecta o pouso mesmo
+// quando o passo da simulacao levaria os pes para baixo dela.
 VerticalResolutionOutput SurfaceSystem::resolveVerticalMovement(
     const World& world,
     const VerticalResolutionInput& input
@@ -564,6 +569,9 @@ float SurfaceSystem::sampleBallisticHeight(
     return launchY + jumpInitialVelocity * elapsedTime - 0.5f * g * elapsedTime * (elapsedTime + safeDt);
 }
 
+// APRESENTACAO - A geracao de muros/trampolins usa a mesma trajetoria discreta
+// do salto para estimar a janela em que o corpo ultrapassa o muro.
+// Isso relaciona o desenho da fase com as capacidades fisicas do personagem.
 SurfaceSystem::WallClearanceWindow SurfaceSystem::computeBoostedWallClearance(
     float launchY,
     float boostVelocity,

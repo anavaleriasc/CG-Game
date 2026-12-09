@@ -6,13 +6,13 @@
 #include <cstring>
 #include <fstream>
 
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <mmsystem.h>
 #include <windows.h>
-#elif !defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#include <mmsystem.h>
+#elif !defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -22,6 +22,77 @@
 #endif
 
 namespace paw {
+
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
+struct AudioManager::WindowsCoinVoices {
+  std::array<HWAVEOUT, kMaxCoinVoices> devices{};
+  std::array<WAVEHDR, kMaxCoinVoices> headers{};
+};
+
+void AudioManager::closeCoinVoices() {
+  if (!coinVoices_) return;
+  for (std::size_t i = 0; i < kMaxCoinVoices; ++i) {
+    if (!coinVoices_->devices[i]) continue;
+    waveOutReset(coinVoices_->devices[i]);
+    waveOutUnprepareHeader(coinVoices_->devices[i], &coinVoices_->headers[i], sizeof(WAVEHDR));
+    waveOutClose(coinVoices_->devices[i]);
+  }
+  coinVoices_.reset();
+}
+
+void AudioManager::initializeCoinVoices() {
+  const std::size_t idx = static_cast<std::size_t>(SoundId::CookieCollect);
+  if (scaledWavs_[idx].empty()) return;
+  coinVoices_.reset(new WindowsCoinVoices());
+  const WavHeaderInfo& info = wavInfos_[idx];
+  WAVEFORMATEX format{};
+  format.wFormatTag = WAVE_FORMAT_PCM;
+  format.nChannels = info.channels;
+  format.nSamplesPerSec = info.sampleRate;
+  format.wBitsPerSample = info.bitsPerSample;
+  format.nBlockAlign = format.nChannels * format.wBitsPerSample / 8;
+  format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
+  for (std::size_t i = 0; i < kMaxCoinVoices; ++i) {
+    HWAVEOUT& device = coinVoices_->devices[i];
+    if (waveOutOpen(&device, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+      device = nullptr;
+      std::fprintf(stderr, "[Audio] Aviso: voz de moeda %u indisponivel.\n", static_cast<unsigned>(i));
+      break;
+    }
+    WAVEHDR& header = coinVoices_->headers[i];
+    header.lpData = reinterpret_cast<char*>(scaledWavs_[idx].data() + info.dataOffset);
+    header.dwBufferLength = info.dataSize;
+    if (waveOutPrepareHeader(device, &header, sizeof(header)) != MMSYSERR_NOERROR) {
+      waveOutClose(device);
+      device = nullptr;
+      break;
+    }
+  }
+}
+
+bool AudioManager::playCoinVoice() {
+  if (!coinVoices_) return false;
+  for (std::size_t i = 0; i < kMaxCoinVoices; ++i) {
+    WAVEHDR& header = coinVoices_->headers[i];
+    if (coinVoices_->devices[i] && !(header.dwFlags & WHDR_INQUEUE)) {
+      return waveOutWrite(coinVoices_->devices[i], &header, sizeof(header)) == MMSYSERR_NOERROR;
+    }
+  }
+  return false;
+}
+#endif
+
+int AudioManager::activeCoinVoiceCount() const {
+  int count = 0;
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
+  if (coinVoices_) {
+    for (const WAVEHDR& header : coinVoices_->headers) {
+      if (header.dwFlags & WHDR_INQUEUE) ++count;
+    }
+  }
+#endif
+  return count;
+}
 
 namespace {
 
@@ -37,7 +108,7 @@ std::uint32_t readLe32(const std::uint8_t *p) {
          (static_cast<std::uint32_t>(p[3]) << 24);
 }
 
-#if !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if !defined(PEGA_TOTO_HEADLESS_AUDIO)
 bool parseWavBytes(const std::uint8_t *data, std::size_t size,
                    WavHeaderInfo &info) {
   info = WavHeaderInfo();
@@ -96,7 +167,7 @@ float clampUnit(float v) {
 
 bool isFinitePositive(float v) { return (v == v) && (v > 0.0f) && (v < 1e6f); }
 
-#if !defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if !defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
 bool pathExists(const char *p) {
   if (p == nullptr || p[0] == '\0') {
     return false;
@@ -180,17 +251,17 @@ AudioManager::AudioManager()
       volume_(kDefaultVolume), elapsedTime_(0.0f), loadedAssetCount_(0),
       playedCount_(0), suppressedByCooldownCount_(0), suppressedByMuteCount_(0),
       assetAvailable_(), assetPaths_(), lastPlayTime_(), wavInfos_()
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
       ,
       rawWavs_(), scaledWavs_()
-#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+#elif !defined(PEGA_TOTO_HEADLESS_AUDIO)
       ,
       playerExecutable_(), activePids_()
 #endif
 {
   assetAvailable_.fill(false);
   lastPlayTime_.fill(-100.0f);
-#if !defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if !defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
   activePids_.fill(-1);
 #endif
 }
@@ -218,9 +289,9 @@ float AudioManager::cooldownSeconds(SoundId id) {
   case SoundId::DuckSlide:
     return 0.070f;
   case SoundId::CookieCollect:
-    return 0.075f;
   case SoundId::PowerUpCollect:
-    return 0.100f;
+  case SoundId::ShieldCollect:
+    return 0.0f;
   case SoundId::MischiefActivate:
     return 0.120f;
   case SoundId::ObstacleHit:
@@ -338,7 +409,7 @@ bool AudioManager::init(bool headlessMode) {
     }
   }
 
-  const char *envNoAudio = std::getenv("FUR_AWAY_NO_AUDIO");
+  const char *envNoAudio = std::getenv("PEGA_TOTO_NO_AUDIO");
   const bool envDisabled = (envNoAudio != nullptr && envNoAudio[0] != '\0' &&
                             std::strcmp(envNoAudio, "0") != 0);
   if (headlessMode || envDisabled) {
@@ -346,7 +417,7 @@ bool AudioManager::init(bool headlessMode) {
     return true;
   }
 
-#if defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(PEGA_TOTO_HEADLESS_AUDIO)
   backend_ = AudioBackend::Null;
 #elif defined(_WIN32)
   for (std::size_t i = 0; i < kSoundCount; ++i) {
@@ -411,15 +482,16 @@ bool AudioManager::init(bool headlessMode) {
 
 void AudioManager::shutdown() {
   reapFinishedVoices(true);
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
   if (backend_ == AudioBackend::WinMM) {
     ::PlaySoundA(nullptr, nullptr, 0);
   }
+  closeCoinVoices();
   for (std::size_t i = 0; i < kSoundCount; ++i) {
     rawWavs_[i].clear();
     scaledWavs_[i].clear();
   }
-#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+#elif !defined(PEGA_TOTO_HEADLESS_AUDIO)
   playerExecutable_.clear();
 #endif
   backend_ = AudioBackend::Null;
@@ -434,7 +506,7 @@ void AudioManager::update(float dt) {
 }
 
 void AudioManager::reapFinishedVoices(bool waitForAll) {
-#if !defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if !defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
   for (std::size_t i = 0; i < kMaxVoices; ++i) {
     const pid_t pid = static_cast<pid_t>(activePids_[i]);
     if (pid <= 0) {
@@ -489,10 +561,13 @@ bool AudioManager::play(SoundId id) {
 }
 
 bool AudioManager::dispatchBackend(std::size_t idx) {
-#if defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(PEGA_TOTO_HEADLESS_AUDIO)
   (void)idx;
   return true;
 #elif defined(_WIN32)
+  if (idx == static_cast<std::size_t>(SoundId::CookieCollect)) {
+    return playCoinVoice();
+  }
   if (backend_ != AudioBackend::WinMM || scaledWavs_[idx].empty()) {
     return false;
   }
@@ -623,10 +698,31 @@ bool AudioManager::dispatchBackend(std::size_t idx) {
 #endif
 }
 
+// APRESENTACAO - O jogo emite eventos sonoros, sem depender do dispositivo de audio.
+// Esta camada consome a fila e seleciona os efeitos. A coleta do escudo tem o
+// som wow; moedas usam vozes independentes no Windows para permitir sobreposicao.
 void AudioManager::consumeAndPlay(SoundEventQueue &queue) {
   const std::vector<SoundId> &pending = queue.pending();
+  bool hasPowerUp = false;
+  bool hasShield = false;
+  bool hasRunEnd = false;
   for (std::size_t i = 0; i < pending.size(); ++i) {
+    if (pending[i] == SoundId::ShieldCollect) {
+      hasShield = true;
+      continue;
+    }
+    if (pending[i] == SoundId::PowerUpCollect) {
+      hasPowerUp = true;
+      continue;
+    }
+    hasRunEnd = hasRunEnd || pending[i] == SoundId::Victory ||
+                pending[i] == SoundId::GameOver;
     (void)play(pending[i]);
+  }
+  // Non-coin WinMM effects share one voice. Prefer collection over movement;
+  // run-ending cues retain priority, and shield collection has its own cue.
+  if ((hasPowerUp || hasShield) && !hasRunEnd) {
+    (void)play(hasShield ? SoundId::ShieldCollect : SoundId::PowerUpCollect);
   }
   queue.clearPending();
 }
@@ -634,11 +730,16 @@ void AudioManager::consumeAndPlay(SoundEventQueue &queue) {
 void AudioManager::setMuted(bool muted) {
   muted_ = muted;
   if (muted_) {
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
     if (backend_ == AudioBackend::WinMM) {
       ::PlaySoundA(nullptr, nullptr, 0);
+      if (coinVoices_) {
+        for (HWAVEOUT device : coinVoices_->devices) {
+          if (device) waveOutReset(device);
+        }
+      }
     }
-#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+#elif !defined(PEGA_TOTO_HEADLESS_AUDIO)
     reapFinishedVoices(true);
 #endif
   }
@@ -655,12 +756,13 @@ void AudioManager::setVolume(float volume) {
   }
   const float clamped = clampUnit(volume);
   const int pct = static_cast<int>(std::floor(clamped * 100.0f + 0.5f));
+  if (volumePercent() == pct) return;
   volume_ = static_cast<float>(pct) / 100.0f;
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
   if (backend_ == AudioBackend::WinMM) {
     rebuildScaledWindowsBuffers();
   }
-#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+#elif !defined(PEGA_TOTO_HEADLESS_AUDIO)
   if (volume_ <= 0.001f) {
     reapFinishedVoices(true);
   }
@@ -731,8 +833,9 @@ bool AudioManager::scaleWavPcm16Buffer(
   return true;
 }
 
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if defined(_WIN32) && !defined(PEGA_TOTO_HEADLESS_AUDIO)
 void AudioManager::rebuildScaledWindowsBuffers() {
+  closeCoinVoices();
   ::PlaySoundA(nullptr, nullptr, 0);
   const float gain = clampUnit(volume_);
   for (std::size_t i = 0; i < kSoundCount; ++i) {
@@ -744,6 +847,7 @@ void AudioManager::rebuildScaledWindowsBuffers() {
       scaledWavs_[i] = rawWavs_[i];
     }
   }
+  initializeCoinVoices();
 }
 #endif
 

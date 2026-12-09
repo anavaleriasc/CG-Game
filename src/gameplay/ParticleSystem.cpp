@@ -13,6 +13,9 @@ void ParticleSystem::clear() {
     nextSlot_ = 0u;
 }
 
+// APRESENTACAO - Particulas comunicam eventos: quebra, poeira e impactos.
+// Cada particula tem posicao, velocidade e vida limitada. Atualizamos seus dados
+// aqui; o Renderer transforma esses dados em desenhos, sem alterar as regras.
 void ParticleSystem::update(float dt) {
     if (dt <= 0.0f) {
         return;

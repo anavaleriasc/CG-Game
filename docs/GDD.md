@@ -2,7 +2,7 @@
 
 ## 1. Visão Geral
 
-- **Título oficial:** **Pega Totó!** (nome histórico do repositório e dos executáveis: Fur Away)
+- **Título oficial:** **Pega Totó!** (nome histórico do repositório e dos executáveis: Pega Toto)
 - **Gênero:** Runner & Perseguição 3D Multimodal (*Cozy Arcade Chase*, inspirado em *Subway Surfers*)
 - **Plataforma:** Windows (C++14 + OpenGL 1.1 + GLU + FreeGLUT)
 - **Contexto:** Trabalho Final da disciplina de Computação Gráfica — UFPI (2026.2)

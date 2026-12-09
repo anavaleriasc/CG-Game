@@ -190,6 +190,10 @@ void DogAI::setPositionAndSpeedForTest(const Vec3& pos, float speed) {
     leanDegrees_ = 0.0f;
 }
 
+// APRESENTACAO - No Resgate, a DogAI combina correr, desviar, escapar, ser atraida
+// e ser capturada. Obstaculos podem exigir desvio mesmo durante uma distracao.
+// Petisco, brinquedo e chamado alteram estados/timers; a posicao continua vindo
+// da integracao de velocidade e das decisoes locais de navegacao.
 void DogAI::update(
     float dt,
     const Player& ownerPlayer,

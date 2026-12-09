@@ -169,6 +169,9 @@ bool Player::requestLane(int newTargetLane) {
     return true;
 }
 
+// APRESENTACAO - Saltar aplica velocidade inicial para cima, nao uma animacao
+// de altura predefinida. A gravidade resolve o restante da trajetoria; grounded
+// impede salto duplo. As botinhas mudam o impulso, mantendo a mesma fisica.
 bool Player::jump() {
     // Sem salto duplo e bloqueado enquanto houver teto impedindo erguer-se
     if (!grounded_ || ceilingBlocked_) {
@@ -232,6 +235,9 @@ bool Player::applyTrampolineLaunch(std::uint64_t trampolineId, float launchSurfa
     return true;
 }
 
+// APRESENTACAO - Agachar/deslizar reduz a altura usada na AABB do personagem.
+// Isso permite passar sob vigas. No ar, o comando usa o fast-fall separado;
+// a trava de teto evita voltar a ficar em pe dentro de um obstaculo.
 bool Player::startDuck() {
     // Agachamento / deslizamento separado do fast-fall: so ativa no solo
     if (!grounded_) {
@@ -329,6 +335,9 @@ bool Player::consumeCallDogCooldown() {
     return true;
 }
 
+// APRESENTACAO - Power-ups ativam estados temporarios, consultados pelas regras:
+// coleira protege de um impacto grave; botinhas aumentam o impulso de salto;
+// Superfaro habilita a atracao dos biscoitos. Os timers controlam a duracao.
 void Player::activatePowerUp(PowerUpType type) {
     if (characterType_ != CharacterType::Dog) {
         return;
@@ -623,6 +632,9 @@ void Player::beginLaneTransition(int newTargetLane) {
     }
 }
 
+// APRESENTACAO - As tres faixas sao destinos discretos, mas X e continuo.
+// smoothstep suaviza a troca de faixa; as colisoes consideram o percurso real.
+// A inclinacao visual acompanha a velocidade lateral e nao muda a hitbox.
 void Player::updateLaneMovement(float dt) {
     const float prevX = position_.x;
 
@@ -695,6 +707,9 @@ void Player::updateVerticalPhysics(float dt) {
     }
 }
 
+// APRESENTACAO - Euler semi-implicito: primeiro v += g*dt, depois y += v*dt.
+// A posicao candidata e entregue a SurfaceSystem para resolver pouso, rampas
+// e queda de bordas. Separar integracao e contato permite reutilizar a fisica.
 void Player::updateVerticalPhysicsWithWorld(float dt, const World& world) {
     const bool wasGrounded = grounded_;
     const std::uint64_t prevSurfaceId = surfaceContact_.surfaceId;

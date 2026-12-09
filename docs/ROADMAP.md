@@ -16,12 +16,12 @@ O cronograma adota entregas incrementais verticais (*vertical slices*) com prior
 | **Fase 2** | 05/12/2026 | Gameplay core: câmera ajustada, `Player`, `Collision` 3D, obstáculos (incl. `NARROW_PASSAGE`), biscoitos, Modo Travessura, progressão, pontuação/recorde e HUD | Executáveis jogáveis `all`/`release` + `34/34` testes *headless* (**Concluída**) |
 | **Fase 3** | 06/12/2026 | `OwnerAI` autônoma (5 estados), colisões graves/leves/vulnerabilidade 5 s, animações e fluxo Menu/GameOver | **MVP funcional jogável completo** + P1 (`NARROW_PASSAGE` com desvio IA) + `73/73` testes *headless* (**Concluída**) |
 | **Fase 3.1** | 06/12/2026 | Expansão multimodal: **Modo Resgate** (Tutora controlável, `DogAI`, petiscos, captura manual `F`, tela `Victory`, recordes independentes) | Dois modos completos jogáveis + `89/89` testes *headless* + 3 câmeras (`C`) (**Concluída**) |
-| **Fase 3.2** | 06/12/2026 | Renomeação para **Fur Away**, eliminação de acoplamento de raça, **Poodle** padrão, catálogo extensível `DogCatalog`, fluxo de seleção e rebalanceamento do Modo Resgate | `fur_away.exe` / `fur_away_release.exe` / `fur_away_tests.exe`, fluxo `ModeSelect → DogSelect → Playing`, proxy provisório do Poodle, anti-ultrapassagem no Resgate e `97/97` testes *headless* (**Concluída**) |
+| **Fase 3.2** | 06/12/2026 | Renomeação para **Pega Toto**, eliminação de acoplamento de raça, **Poodle** padrão, catálogo extensível `DogCatalog`, fluxo de seleção e rebalanceamento do Modo Resgate | `pega_toto.exe` / `pega_toto_release.exe` / `pega_toto_tests.exe`, fluxo `ModeSelect → DogSelect → Playing`, proxy provisório do Poodle, anti-ultrapassagem no Resgate e `97/97` testes *headless* (**Concluída**) |
 | **Fase 3.3** | 06/12/2026 | Gameplay vertical: superfícies transitáveis, rampas de subida contínua, caminhões/vans/reboques/plataformas elevadas, padrões A–F, adaptação de IAs/câmera e percurso debug `F4` | Etapas 3.3.1–3.3.3 completas + polimentos de colisão lateral/mouse/slide/GameOver, `120/120` testes *headless*, zero warnings (**Concluída**; Etapa 3.3.4 opcional adiada) |
 | **Fase 3.4** | 07/12/2026 | Trampolins interativos, muros altos (`HIGH_WALL`) e saltos impulsionados automáticos com validação balística, arcos de biscoitos, integração com plataformas/IAs/câmera e pista `F5` | Trampolins + muros não transitáveis, 6 padrões procedurais 3.4 A–F, pista debug `F5`, **`127/127`** testes *headless*, zero warnings e 3 *smoke tests* FreeGLUT (**Concluída**) |
 | **Lote 2 — UI e apresentação** | 08/12/2026 | Tipografia TrueType por atlas, menu e modal de saída, fluxo de páginas, instruções/habilidades, recordes/conquistas e proporções faciais dos cães | Fonte Noto Sans com fallback CPU, arte de fundo gerada localmente, páginas de UI e novos testes headless adicionados; validação completa/capturas ainda devem ser executadas |
 | **Fase 4** | 07/12/2026 | Assets `.obj`/`.mtl` (consumidos via `DogCatalog`), texturas (`stb_image.h` + fallback), Frustum/Distance culling e polimento visual *cozy* | Todos os requisitos de CG demonstráveis nos dois modos + estética low-poly *cozy* finalizada *(Planejada)* |
-| **Fase 5** | 08/12/2026 | QA final, balanceamento, build estático portátil e pacote de entrega UFPI | Executável autocontido `build/fur_away_release.exe`, testes 100% verdes e roteiro de apresentação *(Planejada)* |
+| **Fase 5** | 08/12/2026 | QA final, balanceamento, build estático portátil e pacote de entrega UFPI | Executável autocontido `build/pega_toto_release.exe`, testes 100% verdes e roteiro de apresentação *(Planejada)* |
 
 ---
 
@@ -35,9 +35,9 @@ O cronograma adota entregas incrementais verticais (*vertical slices*) com prior
 
 ---
 
-## Fase 3.2 (06/12/2026): Renomeação (**Fur Away**) e Arquitetura de Seleção de Personagens (**Concluída**)
+## Fase 3.2 (06/12/2026): Renomeação (**Pega Toto**) e Arquitetura de Seleção de Personagens (**Concluída**)
 
-- **Identidade e binários:** substituição das referências ativas pelo título provisório **Fur Away** (janela, Menu, HUD, instruções, telas finais, testes e documentação) e novos executáveis `build/fur_away.exe`, `build/fur_away_release.exe` e `build/fur_away_tests.exe`, preservando `highscore.dat`, `rescue_record.dat` e os backups históricos (`backup_phase3_mvp/`, `backup_phase3_1/`).
+- **Identidade e binários:** substituição das referências ativas pelo título provisório **Pega Toto** (janela, Menu, HUD, instruções, telas finais, testes e documentação) e novos executáveis `build/pega_toto.exe`, `build/pega_toto_release.exe` e `build/pega_toto_tests.exe`, preservando `highscore.dat`, `rescue_record.dat` e os backups históricos (`backup_phase3_mvp/`, `backup_phase3_1/`).
 - **Generalização estrutural:** eliminação do acoplamento à raça anterior na lógica (`CharacterType::Dog`, `makeDogProfile()`, `Renderer::drawDogProxy()`), preservando 100% dos atributos físicos (`0,65 m / 0,32 m`), colisões, `NARROW_PASSAGE` e comportamento das duas IAs.
 - **Catálogo cosmético extensível (`src/core/DogCatalog.h/.cpp`):** `DogBreed`, `DogAppearance` (com metadados declarativos `modelPath`, `materialPath`, `modelScale`, `modelRotationDeg` sem dependências OpenGL) e `DogCatalog` registrando exclusivamente o **Poodle** como padrão inicial, pronto para novas raças sem alterar física nem IAs.
 - **Fluxo de seleção e proxy provisório do Poodle:** `Menu principal → Jogar → Seleção do modo → Seleção do cachorro → Partida` (`MenuScreen::DogSelect`, `A`/`D` ou `←`/`→`, `Enter`, `ESC → ModeSelect`), vitrine 3D compartilhando `Renderer::drawDogProxy()` com volumes arredondados provisórios do Poodle nos dois modos.
@@ -77,5 +77,5 @@ O cronograma adota entregas incrementais verticais (*vertical slices*) com prior
 
 - **Balanceamento fino:** calibrar `GameConfig.h` via sessões reais de jogo nos dois modos.
 - **QA e Verificação:** executar `mingw32-make test` (100% aprovado), validar redimensionamento, seleção de personagem, pausa, reinício, gravação/leitura dos dois recordes e captura em diferentes velocidades.
-- **Build de entrega:** gerar `build/fur_away_release.exe` estático autocontido (`mingw32-make release`) e confirmar ausência de dependências externas via `objdump -p`.
+- **Build de entrega:** gerar `build/pega_toto_release.exe` estático autocontido (`mingw32-make release`) e confirmar ausência de dependências externas via `objdump -p`.
 - **Finalização:** revisar `README.md`, `LICENSES.md` e validar teclas de demonstração acadêmica (`F1`, `F2`, `F3`, `C`).

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include <GL/freeglut.h>
+#include "graphics/OpenGLPlatform.h"
 
 #include "core/DogCatalog.h"
 #include "core/OwnerCatalog.h"

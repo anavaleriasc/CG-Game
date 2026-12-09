@@ -1,5 +1,5 @@
 """
-Pega Toto / Fur Away — Procedural 3D Modeling, UV Coat Baking & OpenGL Export
+Pega Toto — Procedural 3D Modeling, UV Coat Baking & OpenGL Export
 Character: Pipoca — Stylized Cozy Pembroke Welsh Corgi
 Compatible with: Blender 3.6 LTS, 4.x, 5.x
 

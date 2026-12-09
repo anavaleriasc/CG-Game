@@ -86,6 +86,10 @@ CameraMode Camera::cycleMode() {
     return mode_;
 }
 
+// APRESENTACAO - A camera calcula uma pose desejada e se aproxima suavemente dela.
+// O amortecimento exponencial usa dt, evitando uma suavizacao dependente do FPS.
+// Altura da superficie, velocidade e salto impulsionado ajustam enquadramento/FOV;
+// a camera nao participa das colisoes nem modifica o movimento do jogador.
 void Camera::update(
     float dt,
     const Vec3& playerPos,

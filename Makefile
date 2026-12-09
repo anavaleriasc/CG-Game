@@ -22,6 +22,11 @@ CXX ?= g++
 PLATFORM_CXXFLAGS :=
 DEBUG_LDFLAGS   := -lglut -lGLU -lGL
 RELEASE_LDFLAGS := -lglut -lGLU -lGL
+ifeq ($(shell uname -s),Darwin)
+CXX := clang++
+DEBUG_LDFLAGS := -framework GLUT -framework OpenGL
+RELEASE_LDFLAGS := -framework GLUT -framework OpenGL
+endif
 DEBUG_EXT :=
 RELEASE_EXT :=
 TEST_EXT :=
@@ -34,8 +39,8 @@ endif
 # Nota GCC 6.3.0 x86: -fno-ipa-cp previne corrupcao de pilha em clones .constprop de metodos thiscall sob -O2
 COMMON_CXXFLAGS := -std=c++14 -Wall -Wextra -Wpedantic -MMD -MP -Isrc
 DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0
-RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(if $(filter Windows_NT,$(OS)),-DFREEGLUT_STATIC) -O2 -fno-ipa-cp -DNDEBUG
-TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests -DFUR_AWAY_HEADLESS_AUDIO
+RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(if $(filter Windows_NT,$(OS)),-DFREEGLUT_STATIC -fno-ipa-cp) -O2 -DNDEBUG
+TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests -DPEGA_TOTO_HEADLESS_AUDIO
 
 # Diretorios de saida (somente caminhos relativos)
 BUILD_DIR       := build
@@ -44,9 +49,9 @@ RELEASE_OBJ_DIR := $(BUILD_DIR)/obj/release
 TEST_OBJ_DIR    := $(BUILD_DIR)/obj/test
 
 # Executaveis nativos do sistema detectado
-DEBUG_TARGET    := $(BUILD_DIR)/fur_away$(DEBUG_EXT)
-RELEASE_TARGET  := $(BUILD_DIR)/fur_away_release$(RELEASE_EXT)
-TEST_TARGET     := $(BUILD_DIR)/fur_away_tests$(TEST_EXT)
+DEBUG_TARGET    := $(BUILD_DIR)/pega_toto$(DEBUG_EXT)
+RELEASE_TARGET  := $(BUILD_DIR)/pega_toto_release$(RELEASE_EXT)
+TEST_TARGET     := $(BUILD_DIR)/pega_toto_tests$(TEST_EXT)
 
 # Fontes puros de logica (ZERO dependencias de OpenGL / FreeGLUT / Windows)
 LOGIC_SRCS := \

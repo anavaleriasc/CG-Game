@@ -5,8 +5,7 @@
 
 #include <cmath>
 
-#include <GL/freeglut.h>
-#include <GL/glu.h>
+#include "graphics/OpenGLPlatform.h"
 
 namespace paw {
 
@@ -576,6 +575,11 @@ void Renderer::render(const Game& game) const {
     glutSwapBuffers();
 }
 
+// APRESENTACAO - Pipeline visual do quadro (OpenGL fixed-function).
+// Limpamos cor/profundidade, definimos perspectiva e camera, desenhamos cenario
+// e personagens, depois sobrepomos o HUD. Game chega como const: o desenho
+// consulta snapshots, sem decidir pontuacao, captura ou movimento dos personagens.
+// Depth test resolve oclusao; culling descarta faces traseiras.
 void Renderer::renderNoSwap(const Game& game) const {
     if (viewportWidth_ <= 0 || viewportHeight_ <= 0) {
         return;
@@ -686,6 +690,9 @@ void Renderer::renderNoSwap(const Game& game) const {
     }
 }
 
+// APRESENTACAO - Projecao perspectiva: objetos distantes parecem menores.
+// FOV controla a abertura da visao; aspect acompanha a proporcao da janela;
+// near/far delimitam o volume visivel. A matriz de projecao nao move o jogador.
 void Renderer::applyProjection(const Camera& camera) const {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -697,6 +704,9 @@ void Renderer::applyProjection(const Camera& camera) const {
     );
 }
 
+// APRESENTACAO - gluLookAt monta a transformacao de visualizacao com olho, alvo
+// e vetor para cima. A camera muda como vemos o mundo, nao suas coordenadas.
+// O shake adiciona deslocamentos pequenos para comunicar impactos.
 void Renderer::applyCamera(const Camera& camera) const {
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -857,6 +867,10 @@ void Renderer::applyGameOverCutsceneCamera(const Game& game, Vec3& outEye) const
     );
 }
 
+// APRESENTACAO - Iluminacao por normais e materiais, sem shaders programaveis.
+// A componente ambiente evita preto absoluto; a difusa evidencia o volume;
+// a especular produz brilho. Nas luzes abaixo, w=0 representa uma direcao
+// distante (sol/preenchimento), em vez de uma lampada em um ponto.
 void Renderer::setupLighting(const RenderDebugOptions& options) const {
     if (!options.lightingEnabled) {
         glDisable(GL_LIGHTING);
@@ -902,6 +916,8 @@ void Renderer::setupLighting(const RenderDebugOptions& options) const {
     glLightfv(GL_LIGHT1, GL_SPECULAR, fillSpecular);
 }
 
+// APRESENTACAO - A neblina linear mistura objetos distantes com a cor do horizonte.
+// Ela reforca profundidade e suaviza o limite visivel dos segmentos da pista.
 void Renderer::setupFog(const RenderDebugOptions& options) const {
     if (!options.fogEnabled) {
         glDisable(GL_FOG);
@@ -2835,6 +2851,10 @@ void Renderer::drawRampSurface(const WalkableSurface& ramp) const {
     }
 }
 
+// APRESENTACAO - A oscilacao e o giro destacam o item coletavel visualmente.
+// Esses deslocamentos de desenho nao mudam a AABB usada pela simulacao.
+// No Superfaro, a posicao fisica se aproxima do cachorro; o item continua
+// visivel ate CollisionSystem marcar a coleta.
 void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY) const {
     const float phase = static_cast<float>(biscuit.id % 17u) * 0.6f;
     const float bobY = 0.06f * std::sin(animTime * 3.8f + phase);
@@ -2851,9 +2871,6 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
         glRotatef(10.0f * std::sin(animTime * 2.6f + phase), 0.0f, 0.0f, 1.0f);
 
         if (assets_.hasBiscuitModel()) {
-            // O OBJ esta deitado no plano XZ (eixo maior em X); +90 em X coloca Z na vertical
-            // mantendo o comprimento maior na horizontal e preservando o giro no eixo Y.
-            glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
             assets_.drawBiscuitModel();
         } else if (biscuitList_ != 0u) {
             glCallList(biscuitList_);
@@ -2862,16 +2879,6 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
             drawBox(0.38f, 0.11f, 0.12f);
         }
     glPopMatrix();
-    // Brilho dourado leve quando atraido pelo Superfaro
-    if (biscuit.beingPulled) {
-        drawGroundRing(
-            biscuit.position.x,
-            biscuit.position.z,
-            0.34f,
-            1.00f, 0.84f, 0.24f, 0.72f,
-            biscuit.position.y - 0.06f
-        );
-    }
 
     applyMaterialStyle(MaterialKind::Default);
     ++frameStats_.renderedObjects;
@@ -3880,6 +3887,10 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
     }
 }
 
+// APRESENTACAO - Animacao hierarquica por partes rigidas do modelo.
+// O corpo estabelece a transformacao base; patas, orelhas e cauda recebem
+// rotacoes locais em torno de seus pivos. Push/PopMatrix isolam cada parte.
+// Fases de corrida geram movimentos periodicos; nao usamos skinning por shader.
 void Renderer::drawArticulatedDog(
     const DogRenderState& dog,
     float slideT,
@@ -4972,6 +4983,9 @@ void Renderer::drawGroundRing(float x, float z, float radius, float r, float g, 
     glPopAttrib();
 }
 
+// APRESENTACAO - Sombra de contato aproximada (blob), desenhada na superficie.
+// Uma mancha com transparencia ajuda a perceber a altura do personagem/item.
+// Nao e shadow mapping: nao calculamos uma projecao completa da silhueta da luz.
 void Renderer::drawContactShadow(
     float x,
     float z,
@@ -5868,6 +5882,9 @@ void Renderer::drawTexturedGroundQuad(
     glEnd();
 }
 
+// APRESENTACAO - O material controla a resposta da superficie a iluminacao.
+// Variar brilho/especular diferencia objetos foscos e brilhantes, mesmo usando
+// geometrias low-poly e o mesmo pipeline fixo de iluminacao.
 void Renderer::applyMaterialStyle(MaterialKind kind) const {
     GLfloat spec[4] = {0.14f, 0.14f, 0.14f, 1.0f};
     GLfloat shininess = 14.0f;

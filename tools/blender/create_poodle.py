@@ -1,5 +1,5 @@
 """
-Fur Away — Procedural 3D Modeling, Rigging/Pivots, Studio Render & OpenGL Export
+Pega Toto — Procedural 3D Modeling, Rigging/Pivots, Studio Render & OpenGL Export
 Character: Stylized Cozy Toy Poodle Protagonist (Iteration 3 — Seamless Joints, Velvety Matte Fur & Full MTL map_Kd)
 Reference: docs/concepts/toy_poodle_turnaround.png
 Tested on: Blender 3.6.23 LTS & Blender 5.3.0 (compatible with Blender 3.6 / 4.x / 5.x)
@@ -32,7 +32,7 @@ PARTS_EXPORT_DIR = os.path.join(EXPORT_ROOT, "parts")
 TEXTURES_EXPORT_DIR = os.path.join(EXPORT_ROOT, "textures")
 REVIEW_RENDER_DIR = os.path.join(PROJECT_ROOT, "docs", "concepts", "poodle_model_review")
 
-# Canonical physical dimensions of Fur Away (src/core/GameConfig.h)
+# Canonical physical dimensions of Pega Toto (src/core/GameConfig.h)
 # Blender axes: +X right, +Y forward (nose), +Z up (paws at Z=0, crown at Z=0.650)
 # OpenGL export (forward_axis='NEGATIVE_Z', up_axis='Y'): +X right, +Y up, -Z forward
 TARGET_STANDING_HEIGHT = 0.650

@@ -27,6 +27,76 @@ void removeTempFile(const std::string& path) {
 
 } // namespace
 
+PAW_TEST(FinalExpansion_ScentPullsIn3DUntilHitboxCollection) {
+    paw::Game game("", "", "");
+    game.init(20261209u);
+    game.startGameWithSeed(paw::GameMode::Escape, 20261209u);
+    game.skipOnboarding();
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperScent);
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualBiscuit(
+        paw::World::createCanonicalBiscuit(99112u, 1, 2.0f, -2.0f)));
+    const int before = game.biscuitsCollected();
+    const int soundsBefore = game.soundEvents().emittedCount(paw::SoundId::CookieCollect);
+    game.fixedUpdate(paw::config::kFixedTimeStep);
+    bool found = false;
+    for (const paw::Segment& segment : game.world().segments()) {
+        for (const paw::Biscuit& biscuit : segment.biscuits) {
+            if (biscuit.id != 99112u) continue;
+            found = true;
+            PAW_EXPECT_TRUE(biscuit.beingPulled);
+            PAW_EXPECT_FALSE(biscuit.collected);
+            PAW_EXPECT_TRUE(biscuit.position.y < 2.0f);
+        }
+    }
+    PAW_EXPECT_TRUE(found);
+    PAW_EXPECT_EQ(game.biscuitsCollected(), before);
+    for (int step = 0; step < 30; ++step) {
+        const int previousCount = game.biscuitsCollected();
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+        if (game.biscuitsCollected() > previousCount) {
+            for (const paw::Segment& segment : game.world().segments()) {
+                for (const paw::Biscuit& biscuit : segment.biscuits) {
+                    if (biscuit.id == 99112u) {
+                        PAW_EXPECT_TRUE(biscuit.collected);
+                        PAW_EXPECT_TRUE(game.player().bounds().intersects(biscuit.bounds));
+                    }
+                }
+            }
+        }
+    }
+    PAW_EXPECT_EQ(game.biscuitsCollected(), before + 1);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::CookieCollect), soundsBefore + 1);
+}
+
+PAW_TEST(FinalExpansion_ScentVisibilityFlagClearsWhenEffectEnds) {
+    paw::Game game("build/test_scent_visibility_score.dat",
+                   "build/test_scent_visibility_rescue.dat",
+                   "build/test_scent_visibility_achievements.dat");
+    game.init(20261209u);
+    game.startGameWithSeed(paw::GameMode::Escape, 20261209u);
+    game.skipOnboarding();
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperScent);
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualBiscuit(
+        paw::World::createCanonicalBiscuit(99111u, 1, 3.0f, -2.0f)));
+    game.fixedUpdate(paw::config::kFixedTimeStep);
+    bool pulled = false;
+    for (const paw::Segment& segment : game.world().segments()) {
+        for (const paw::Biscuit& biscuit : segment.biscuits) {
+            if (biscuit.id == 99111u) pulled = biscuit.beingPulled;
+        }
+    }
+    PAW_EXPECT_TRUE(pulled);
+    game.mutablePlayerForTest().reset();
+    game.fixedUpdate(paw::config::kFixedTimeStep);
+    for (const paw::Segment& segment : game.world().segments()) {
+        for (const paw::Biscuit& biscuit : segment.biscuits) {
+            PAW_EXPECT_FALSE(biscuit.beingPulled);
+        }
+    }
+}
+
 PAW_TEST(FinalExpansion_ButterflyIntroCutsceneFourStagesAndSafety) {
     paw::Game game("", "", "");
     game.init(8101u);

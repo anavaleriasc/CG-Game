@@ -1,4 +1,4 @@
-# Auditoria Factual Completa do Repositório — Pega Totó! (FurAway)
+# Auditoria Factual Completa do Repositório — Pega Totó! (PegaToto)
 
 **Data da verificação:** 08/12/2026  
 **Escopo comparado:** código-fonte (`src/`), suíte de testes *headless* (`tests/`), assets (`assets/`), configuração de build (`Makefile`, `.gitignore`) e documentação (`README.md`, `AGENTS.md`, `docs/`) confrontados com `../Expansão final de gameplay.md` e `../instruções.txt`.  
@@ -21,7 +21,7 @@
 ## 1. Compatibilidade Linux + Windows e Build
 
 ### Implementado e Validado
-- **Build nativo Linux (Ubuntu):** o ramo `else` do [`Makefile`](../Makefile#L20-L32) configura `SHELL := /bin/sh`, `CXX ?= g++`, `DEBUG_LDFLAGS := -lglut -lGLU -lGL`, `RELEASE_LDFLAGS := -lglut -lGLU -lGL`, `MKDIR_CMD = mkdir -p $(dir $@)`, `CLEAN_CMD = rm -rf $(BUILD_DIR)` e gera `build/fur_away`, `build/fur_away_release` e `build/fur_away_tests` sem extensão `.exe`.
+- **Build nativo Linux (Ubuntu):** o ramo `else` do [`Makefile`](../Makefile#L20-L32) configura `SHELL := /bin/sh`, `CXX ?= g++`, `DEBUG_LDFLAGS := -lglut -lGLU -lGL`, `RELEASE_LDFLAGS := -lglut -lGLU -lGL`, `MKDIR_CMD = mkdir -p $(dir $@)`, `CLEAN_CMD = rm -rf $(BUILD_DIR)` e gera `build/pega_toto`, `build/pega_toto_release` e `build/pega_toto_tests` sem extensão `.exe`.
 - **Compilação `Debug` e `Release` no Linux:** compilação verificada com `-std=c++14 -Wall -Wextra -Wpedantic` (e `-O2 -fno-ipa-cp -DNDEBUG` em `Release`), sem warnings nem erros em todos os objetos de `LOGIC_SRCS` e `GRAPHICS_SRCS`.
 - **Isolamento de APIs do SO e *case-sensitivity*:**
   - Módulos puros (`src/math/`, `src/core/`, `src/gameplay/`, `src/assets/ObjLoader.*`, `src/assets/ImageLoader.*`) mantêm **zero** `#include <GL/...>` e **zero** `#include <windows.h>`.
@@ -30,7 +30,7 @@
 
 ### Validação pendente
 - **Makefile Windows:** o ramo atual converte separadores para `cmd.exe`, protege o caminho de limpeza e não aplica `FREEGLUT_STATIC` ao build Debug. A compilação nesse toolchain ainda precisa ser confirmada.
-- **Suíte *headless* e `biscuit.obj`:** `make test` passou com 169/169 casos; o modelo `assets/models/items/biscuit.obj` carrega e suas dimensões estão cobertas pela hitbox vertical com margem de coleta.
+- **Suíte *headless* e `biscuit.obj`:** `make test` passou com 169/169 casos; o modelo `assets/models/items/biscuit.obj` carrega e suas dimensões estão cobertas pela hitbox com margem, na orientacao horizontal de coleta.
 
 ---
 
@@ -83,11 +83,11 @@
 
 ### Implementado no Lote 2
 - **Tipografia:** `TrueTypeFont` rasteriza Noto Sans via `stb_truetype` em atlas CPU; o HUD envia o atlas para uma textura OpenGL 1.1. As métricas e o fallback permanecem utilizáveis em headless; fontes de sistema Linux/Windows são tentadas caso o arquivo bundled esteja indisponível. Não há chamadas `glutBitmap*`/`glutStroke*` na HUD.
-- **Fundos das páginas:** `MenuScreen::Main` renderiza `assets/textures/imagem_inicial.jpeg`; todas as demais páginas de menu renderizam `assets/textures/imagem_de_fundo.jpeg`. `loadJpeg24` decodifica em CPU via `stb_image` e falhas/arquivos ausentes deixam o fallback sólido do HUD, sem exigir contexto OpenGL nos testes headless.
+- **Fundos das páginas:** `MenuScreen::Main` renderiza `assets/images/imagem_inicial.jpeg`; todas as demais páginas de menu renderizam `assets/images/imagem_de_fundo.jpeg`. `loadJpeg24` decodifica em CPU via `stb_image` e falhas/arquivos ausentes deixam o fallback sólido do HUD, sem exigir contexto OpenGL nos testes headless.
 - **Página inicial:** botão **Jogar** permanece centralizado e sem stats desenhados sobre a imagem; o logo que já está incorporado no JPEG não foi alterado. Botões incluem hover/feedback e **Sair** abre confirmação, operável por clique, `Enter` e `ESC`.
 - **Fluxo/páginas:** `Main → Jogar → ModeSelect → partida`; `CharacterSelect` permanece acessível como página opcional e sua confirmação pelo menu principal retorna ao `Main`. A seleção apresenta "Escolha os personagens", vitrines de cachorro e tutora com dimensões iguais à maior vitrine, descrições sem frase de modo ou rótulo de raça sob o nome. Títulos de marca desenhados pelo HUD foram removidos; as páginas mantêm seus cabeçalhos específicos e Conquistas aparece sem contador. `Skills` é uma página própria, junto a `Instructions`, `Records` e `Achievements`.
 - **Conteúdo visual:** descrições da seleção ficam sob os nomes; a primeira aba de instruções ilustra rampa/truck, trampolim/muro de tijolos e perigos de rua (poça, irrigador, bola e cancela) com formas OpenGL procedurais. A página de habilidades tem seis ícones próprios, título "Habilidades e poderes", cards compactos e descrições TrueType de 20 px. Recordes pessoais têm cabeçalho acima dos cards e resumo centralizado de 24 px. Conquistas usam patinhas, osso, chapéu de bobo da corte, polígono pontudo com `3x`, coração e três estrelas (duas abaixo e uma acima); estado concluído é rotulado "CONQUISTADA".
-- **Biscoitos e borboleta:** o OBJ de biscoito é girado para exibir a forma de osso em pé no plano vertical; a lista procedural permanece nesse plano sem a rotação do OBJ e representa o fallback. A hitbox com margem de coleta engloba a geometria. A borboleta da cutscene usa escala visual de `0,12`, compatível com tamanho normal.
+- **Biscoitos e borboleta:** o OBJ de biscoito usa a orientacao original da branch `lela`, no plano XZ, sem rotacao adicional em X. Durante o Superfaro, os biscoitos permanecem visiveis e sao atraidos em 3D para o cachorro; desaparecem somente na coleta por contato com a hitbox, respeitando bloqueios por obstaculos solidos. A borboleta da cutscene usa escala visual de `0,12`.
 - **Raças:** Poodle, Corgi, Husky e Beagle seguem selecionáveis. Poodle preservado; Corgi e Husky recebem redução cosmética de largura da cabeça e profundidade do focinho; Beagle/Mel também recebe redução de escala total. Ajustes limitados ao Renderer, sem alterar AABBs ou física.
 
 ### Validação ainda pendente
@@ -100,7 +100,7 @@
 
 ### Cobertura dos Testes *Headless*
 - A cobertura histórica da auditoria-base registrava 150 testes e uma falha ligada ao carregamento de `biscuit.obj`; esse resultado não representa o estado atual, pois o asset foi adicionado depois. A execução atual passou com **169 testes e nenhuma falha**.
-- `tests/test_assets.cpp` valida os dois JPEGs da raiz, falhas de arquivo ausente/corrompido e o encaixe do OBJ do biscoito em sua hitbox vertical com margem. `tests/test_true_type_font_and_menu.cpp` cobre fundos por página, ausência do título de marca, botão sem stats, escala da borboleta, métricas TrueType com UTF-8, fallback headless, modal de saída, Skills, fluxo de seleção, ícones semânticos e tamanhos das descrições/resumo. `tests/test_final_gameplay_expansion.cpp` verifica que a Coleira não suprime colisões leves e só remove os obstáculos ao absorver um impacto fatal `Major`.
+- `tests/test_assets.cpp` valida os dois JPEGs da raiz, falhas de arquivo ausente/corrompido e o encaixe do OBJ do biscoito em sua hitbox com margem, na orientacao horizontal. `tests/test_true_type_font_and_menu.cpp` cobre fundos por página, ausência do título de marca, botão sem stats, escala da borboleta, métricas TrueType com UTF-8, fallback headless, modal de saída, Skills, fluxo de seleção, ícones semânticos e tamanhos das descrições/resumo. `tests/test_final_gameplay_expansion.cpp` verifica que a Coleira não suprime colisões leves e só remove os obstáculos ao absorver um impacto fatal `Major`.
 - `tests/test_final_gameplay_expansion.cpp` mantém a verificação de `RollingBall` desativada: o construtor não ativa a ameaça, a colisão ignora um registro manual reativado e o update o desativa.
 - Continuam fora desta atualização as lacunas de gameplay detalhadas nas seções anteriores; executar a suíte completa antes de tratar a linha de base como resultado atual.
 
@@ -120,4 +120,4 @@
    - Remover o timeout de `4,5 s` do Passo 4 do **Onboarding**;
    - Renderizar o aviso visual prévio (`openness == 0.5f`) do `WaterSprinkler`.
 3. **Polimento da interface (parcialmente validado):** tipografia TrueType/atlas, fluxo e telas, modal de saída, fundos JPEG, ajustes de cães, testes e documentação.
-4. **Validar e capturar:** executar `make -j$(nproc) all release test` e, em ambiente gráfico, `DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots`; sem `make clean`.
+4. **Validar e capturar:** executar `make -j$(nproc) all release test` e, em ambiente gráfico, `DISPLAY=:0 ./build/pega_toto --capture-showcase docs/screenshots`; sem `make clean`.

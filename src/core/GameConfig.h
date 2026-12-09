@@ -5,6 +5,10 @@
 #include "math/MathTypes.h"
 
 namespace paw {
+// APRESENTACAO - Painel central de balanceamento.
+// Velocidades, gravidade, duracao dos poderes e limites de captura ficam aqui.
+// Convencao espacial: X = faixas, Y = altura, -Z = avancar pela rua.
+// A tutora atras do cachorro tem Z maior; a distancia de perseguicao e positiva.
 namespace config {
 
 // ============================================================================

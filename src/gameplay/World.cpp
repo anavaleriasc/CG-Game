@@ -50,6 +50,9 @@ World::World()
       activeWorldEvent_(WorldEventType::None),
       pendingVertical_() {}
 
+// APRESENTACAO - A pista infinita e um conjunto finito de segmentos reutilizados.
+// A semente controla a aleatoriedade: a mesma semente permite reproduzir a pista
+// em testes. Obstaculos, itens e decoracao pertencem aos segmentos.
 void World::init(
     int segmentCount,
     float segmentLength,
@@ -119,6 +122,9 @@ void World::init(
     frontIndex_ = safeCount - 1;
 }
 
+// APRESENTACAO - Reciclar nao significa teleportar os personagens.
+// Trechos que ficaram para tras sao reaproveitados a frente. Consideramos ambas
+// as entidades e as superficies ocupadas para nao apagar uma rampa sob seus pes.
 int World::update(
     float entityAZ,
     float entityBZ,
@@ -901,6 +907,9 @@ bool World::segmentContainsSurfaceId(const Segment& seg, std::uint64_t surfaceId
     return false;
 }
 
+// APRESENTACAO - Reaproveitamos o armazenamento do trecho mais atrasado.
+// A continuidade da pista e as restricoes de rota devem sobreviver a emenda
+// entre segmentos; dificuldade altera a geracao, nao as regras de colisao.
 void World::recycleRearmostSegment(float difficultyFactor) {
     Segment& rearSeg = segments_[static_cast<std::size_t>(rearIndex_)];
     const Segment& frontSeg = segments_[static_cast<std::size_t>(frontIndex_)];
@@ -928,6 +937,10 @@ void World::recycleRearmostSegment(float difficultyFactor) {
     ++recycledCount_;
 }
 
+// APRESENTACAO - Aleatorio com restricoes de jogabilidade.
+// Primeiro preservamos uma rota segura entre fileiras; as demais faixas recebem
+// obstaculos e recompensas. As mudancas de rota devem ser alcancaveis por faixas
+// adjacentes. Padroes de rampas/trampolins oferecem alternativas verticais.
 void World::populateGameplayContent(Segment& seg, float difficultyFactor) {
     seg.obstacles.clear();
     seg.biscuits.clear();

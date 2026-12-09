@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include <GL/freeglut.h>
+#include "graphics/OpenGLPlatform.h"
 
 #include "assets/ImageLoader.h"
 #include "assets/TrueTypeFont.h"
@@ -107,9 +107,9 @@ void initializeHudTextures() {
     }
     glPopAttrib();
   };
-  loadBackdrop("assets/textures/imagem_inicial.jpeg", "inicial",
+  loadBackdrop("assets/images/imagem_inicial.jpeg", "inicial",
                runtime.initialMenuTexture);
-  loadBackdrop("assets/textures/imagem_de_fundo.jpeg", "secundario",
+  loadBackdrop("assets/images/imagem_de_fundo.jpeg", "secundario",
                runtime.secondaryMenuTexture);
 }
 
@@ -949,6 +949,9 @@ void drawMissionListBox(const DebugHudSnapshot &snapshot, float x0, float y0,
 
 HUD::HUD() {}
 
+// APRESENTACAO - O clique usa os mesmos retangulos do layout visual.
+// O HUD retorna uma acao; o callback de entrada decide o que pedir ao Game.
+// Desenhar um botao e executar sua mecanica permanecem responsabilidades distintas.
 HudHitAction HUD::hitTest(const DebugHudSnapshot &snapshot, int viewportWidth,
                           int viewportHeight, float hudX, float hudY) {
   if (viewportWidth <= 0 || viewportHeight <= 0) {
@@ -1467,6 +1470,10 @@ void drawAchievementEmblem(int index, float cx, float cy, bool unlocked) {
 
 } // namespace
 
+// APRESENTACAO - Interface 2D sobre a cena 3D.
+// Salvamos o estado grafico, desligamos luz/profundidade e usamos glOrtho em
+// coordenadas de pixels. Assim, texto e botoes nao mudam com a camera do jogo.
+// Ao terminar, restauramos matrizes/estados para nao contaminar o proximo desenho.
 void HUD::render(const DebugHudSnapshot &snapshot, int viewportWidth,
                  int viewportHeight, HudHitAction hoveredAction) const {
   if (viewportWidth <= 0 || viewportHeight <= 0) {
