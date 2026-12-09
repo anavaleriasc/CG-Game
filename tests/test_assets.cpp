@@ -156,7 +156,7 @@ PAW_TEST(Assets_LoadMenuBackgroundJpegsAndFallbackSafely) {
     std::remove(corruptPath.c_str());
 }
 
-PAW_TEST(Assets_BiscuitModelFitsHorizontalPickupBounds) {
+PAW_TEST(Assets_BiscuitModelFitsUprightPickupBounds) {
     ObjMesh mesh;
     std::vector<ObjMaterialGroup> groups;
     std::vector<MtlMaterial> materials;
@@ -169,10 +169,10 @@ PAW_TEST(Assets_BiscuitModelFitsHorizontalPickupBounds) {
     const Vec3 pickupHalfExtents = biscuit.bounds.halfExtents();
     const Vec3 modelSize = mesh.size();
 
-    // Orientacao da branch lela: OBJ no plano XZ, sem rotacao extra em X.
+    // O OBJ esta no plano XZ; a rotacao de 90 graus do Renderer coloca Z na vertical.
     PAW_EXPECT_TRUE(modelSize.x * 0.5f <= config::kBiscuitHalfSize);
-    PAW_EXPECT_TRUE(modelSize.y * 0.5f <= pickupHalfExtents.y);
-    PAW_EXPECT_TRUE(modelSize.z * 0.5f <= config::kBiscuitHalfSize);
+    PAW_EXPECT_TRUE(modelSize.z * 0.5f <= pickupHalfExtents.y);
+    PAW_EXPECT_TRUE(modelSize.y * 0.5f <= config::kBiscuitHalfSize);
     PAW_EXPECT_NEAR(
         pickupHalfExtents.x,
         config::kBiscuitHalfSize + config::kBiscuitPickupMargin,

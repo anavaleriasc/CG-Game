@@ -63,5 +63,5 @@ desktop.ini
 ._*
 
 # Nota: modelos 3D Wavefront usam extensão .obj dentro de assets/models/
-# !assets/**/*.obj
-# !tests/**/*.obj
+!assets/**/*.obj
+!tests/**/*.obj
