@@ -98,6 +98,7 @@ void Renderer::init() {
 }
 
 void Renderer::shutdown() {
+    hud_.shutdown();
     destroyProceduralDisplayLists();
     assets_.shutdown();
 }
@@ -500,7 +501,16 @@ void Renderer::renderNoSwap(const Game& game) const {
     frameStats_.loadedTextures = assets_.loadedTextureCount();
 
     const RenderDebugOptions& options = game.renderOptions();
+    const bool cleanMainMenu =
+        game.state() == GameState::Menu &&
+        game.menuScreen() == MenuScreen::Main;
 
+    if (cleanMainMenu) {
+        glClearColor(0.10f, 0.14f, 0.20f, 1.0f);
+    } else {
+        glClearColor(palette_.skyHorizon.x, palette_.skyHorizon.y,
+                     palette_.skyHorizon.z, 1.0f);
+    }
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -513,44 +523,51 @@ void Renderer::renderNoSwap(const Game& game) const {
         applyIntroCutsceneCamera(game, activeCameraEye);
     } else if (game.isEndCutsceneActive()) {
         applyGameOverCutsceneCamera(game, activeCameraEye);
-    } else {
+    } else if (game.state() == GameState::Menu && !cleanMainMenu) {
+        const float menuTime = game.biscuitAnimTime();
+        activeCameraEye = Vec3(2.4f * std::sin(menuTime * 0.18f), 4.2f,
+                               12.0f + 0.8f * std::cos(menuTime * 0.15f));
+        applyMenuCamera(menuTime);
+    } else if (!cleanMainMenu) {
         applyCamera(game.camera());
         cullBehindCamera = (game.camera().mode() == CameraMode::ThirdPerson);
     }
 
-    // 1. Ceu estilizado com gradiente de fim de tarde e nuvens em movimento (independente de fog/luz)
-    drawSkyDomeAndClouds(activeCameraEye, game.biscuitAnimTime());
+    if (!cleanMainMenu) {
+        // 1. Ceu estilizado com gradiente de fim de tarde e nuvens em movimento (independente de fog/luz)
+        drawSkyDomeAndClouds(activeCameraEye, game.biscuitAnimTime());
 
-    setupLighting(options);
-    setupFog(options);
+        setupLighting(options);
+        setupFog(options);
 
-    // 2. Camadas distantes de horizonte (colinas, arvores e baloes aereos sem colisao)
-    drawHorizonBackdrop(activeCameraEye, game.biscuitAnimTime(), !cullBehindCamera);
+        // 2. Camadas distantes de horizonte (colinas, arvores e baloes aereos sem colisao)
+        drawHorizonBackdrop(activeCameraEye, game.biscuitAnimTime(), !cullBehindCamera);
 
-    drawWorld(game.world(), game.biscuitAnimTime(), activeCameraEye, cullBehindCamera);
-    const DogRenderState dogState = game.dogRenderState();
-    const OwnerRenderState ownerState = game.ownerRenderState();
-    drawDogProxy(dogState);
-    drawOwnerProxy(ownerState);
-    updateAndDrawGameplayParticles(game, dogState, ownerState);
+        drawWorld(game.world(), game.biscuitAnimTime(), activeCameraEye, cullBehindCamera);
+        const DogRenderState dogState = game.dogRenderState();
+        const OwnerRenderState ownerState = game.ownerRenderState();
+        drawDogProxy(dogState);
+        drawOwnerProxy(ownerState);
+        updateAndDrawGameplayParticles(game, dogState, ownerState);
 
-    if (dogState.leashVisible && ownerState.leashVisible) {
-        const Vec3 handAnchor = assets_.hasOwnerModel(ownerState.avatar)
-            ? computeIntroOwnerHandWorld(ownerState)
-            : ownerState.leashHandWorld;
-        const Vec3 collarAnchor = assets_.hasDogModel(dogState.breed)
-            ? computeIntroDogCollarWorld(dogState)
-            : dogState.leashCollarWorld;
-        drawIntroLeash(handAnchor, collarAnchor, dogState.collarColor);
-    }
-    const IntroStimulusRenderState introStimulus = game.introStimulusRenderState();
-    if (introStimulus.visible) {
-        drawIntroStimulus(introStimulus);
-    }
-    drawParticles(game.particleSystem());
+        if (dogState.leashVisible && ownerState.leashVisible) {
+            const Vec3 handAnchor = assets_.hasOwnerModel(ownerState.avatar)
+                ? computeIntroOwnerHandWorld(ownerState)
+                : ownerState.leashHandWorld;
+            const Vec3 collarAnchor = assets_.hasDogModel(dogState.breed)
+                ? computeIntroDogCollarWorld(dogState)
+                : dogState.leashCollarWorld;
+            drawIntroLeash(handAnchor, collarAnchor, dogState.collarColor);
+        }
+        const IntroStimulusRenderState introStimulus = game.introStimulusRenderState();
+        if (introStimulus.visible) {
+            drawIntroStimulus(introStimulus);
+        }
+        drawParticles(game.particleSystem());
 
-    if (options.debugOverlay) {
-        drawDebugOverlay3D(game);
+        if (options.debugOverlay) {
+            drawDebugOverlay3D(game);
+        }
     }
 
     // HUD 2D independente da camera 3D
@@ -595,6 +612,15 @@ void Renderer::applyCamera(const Camera& camera) const {
         static_cast<double>(center.x), static_cast<double>(center.y), static_cast<double>(center.z),
         static_cast<double>(up.x), static_cast<double>(up.y), static_cast<double>(up.z)
     );
+}
+
+void Renderer::applyMenuCamera(float animTime) const {
+    const float angle = animTime * 0.18f;
+    const float eyeX = 2.4f * std::sin(angle);
+    const float eyeZ = 12.0f + 0.8f * std::cos(animTime * 0.15f);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    gluLookAt(eyeX, 4.2, eyeZ, 0.0, 1.15, -5.0, 0.0, 1.0, 0.0);
 }
 
 void Renderer::applyIntroCutsceneCamera(const Game& game, Vec3& outEye) const {
@@ -3324,6 +3350,10 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
     const bool isCorgi = (dog.breed == DogBreed::Corgi);
     const bool isBeagle = (dog.breed == DogBreed::Beagle);
     const bool isPointyEarBreed = isCorgi || (dog.breed == DogBreed::Husky);
+    const float breedScaleX = isCorgi ? 1.08f : (isBeagle ? 1.16f : 1.0f);
+    const float breedScaleY = isCorgi ? 0.88f :
+        ((dog.breed == DogBreed::Husky) ? 1.14f : (isBeagle ? 1.24f : 1.0f));
+    const float breedScaleZ = isCorgi ? 1.12f : (isBeagle ? 1.16f : 1.0f);
 
     const float bodyR = hitFlash ? 0.96f : clamp(dog.primaryColor.x + (boostTint ? 0.05f : 0.0f), 0.0f, 1.0f);
     const float bodyG = hitFlash ? 0.36f : clamp(dog.primaryColor.y + (boostTint ? 0.04f : 0.0f), 0.0f, 1.0f);
@@ -3371,7 +3401,9 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
             const float pScaleX = lerp(1.0f, 1.04f, slideT);
             const float pScaleY = lerp(1.0f, 0.86f, slideT);
             const float pScaleZ = lerp(1.0f, 1.08f, slideT);
-            glScalef(dog.modelScale.x * pScaleX, dog.modelScale.y * pScaleY, dog.modelScale.z * pScaleZ);
+            glScalef(dog.modelScale.x * breedScaleX * pScaleX,
+                     dog.modelScale.y * breedScaleY * pScaleY,
+                     dog.modelScale.z * breedScaleZ * pScaleZ);
             drawArticulatedDog(
                 dog,
                 slideT,
@@ -3385,7 +3417,9 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 collarOverrideColor
             );
         } else {
-        glScalef(dog.modelScale.x * scaleX, dog.modelScale.y * scaleY, dog.modelScale.z * scaleZ);
+        glScalef(dog.modelScale.x * breedScaleX * scaleX,
+                 dog.modelScale.y * breedScaleY * scaleY,
+                 dog.modelScale.z * breedScaleZ * scaleZ);
 
         // 1. Corpo com volumes arredondados (abaixa rente ao chao no deslize mantendo pelagem fofa)
         glColor3f(bodyR, bodyG, bodyB);
@@ -3485,12 +3519,27 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                 glPopMatrix();
             }
 
-            // Focinho curto e arredondado
+            if (dog.breed == DogBreed::Husky) {
+                glColor3f(puffR, puffG, puffB);
+                glPushMatrix();
+                    glTranslatef(0.0f, -0.015f, -0.103f);
+                    glScalef(0.98f, 0.74f, 0.80f);
+                    glutSolidSphere(0.090, 10, 8);
+                glPopMatrix();
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.073f, -0.122f);
+                    glScalef(0.30f, 1.45f, 0.48f);
+                    glutSolidSphere(0.055, 8, 6);
+                glPopMatrix();
+            }
+
             glColor3f(puffR * 0.96f, puffG * 0.95f, puffB * 0.94f);
             glPushMatrix();
-                glTranslatef(0.0f, -0.028f, -0.140f);
-                glScalef(0.88f, 0.76f, 1.18f);
-                glutSolidSphere(0.075, 10, 8);
+                const float muzzleDepth = isBeagle ? 1.52f : (isCorgi ? 1.42f : 1.18f);
+                const float muzzleWidth = isBeagle ? 1.08f : (isCorgi ? 1.18f : 0.88f);
+                glTranslatef(0.0f, -0.028f, -0.140f - (isBeagle || isCorgi ? 0.018f : 0.0f));
+                glScalef(muzzleWidth, isBeagle ? 0.90f : 0.76f, muzzleDepth);
+                glutSolidSphere(isBeagle ? 0.080 : 0.075, 10, 8);
             glPopMatrix();
 
             // Nariz escuro
@@ -3594,20 +3643,17 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
                     glPopMatrix();
                 }
 
-                // Botinhas estilizadas de cachorro quando Superpulo esta ativo
-                if (dog.superJumpActive) {
-                    glColor3f(0.18f, 0.84f, 0.88f);
-                    glPushMatrix();
-                        glTranslatef(0.0f, -0.195f, -0.015f);
-                        drawBox(0.092f, 0.068f, 0.118f);
-                    glPopMatrix();
-                    glColor3f(1.00f, 0.82f, 0.24f);
-                    glPushMatrix();
-                        glTranslatef(0.0f, -0.150f, 0.0f);
-                        drawBox(0.088f, 0.028f, 0.092f);
-                    glPopMatrix();
-                }
             glPopMatrix();
+        }
+
+        if (dog.superJumpActive && !dog.heldByOwner) {
+            glColor3f(0.98f, 0.82f, 0.24f);
+            for (int pair = 0; pair < 2; ++pair) {
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.015f, (pair == 0) ? -0.24f : 0.25f);
+                    assets_.drawExpansionProp(ExpansionPropMesh::SuperJumpBoots, 0.12f);
+                glPopMatrix();
+            }
         }
 
         // 5. Cauda animada na traseira (+Z): abaixa e esvoaca para tras durante o deslize
@@ -3690,6 +3736,12 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
         const float pulseR = 0.62f + 0.04f * std::sin(dog.protectiveCollarTimer * 7.0f);
         drawGroundRing(pos.x, pos.z, pulseR, 0.22f, 0.92f, 0.96f, 0.72f, pos.y + 0.02f);
 
+        glPushMatrix();
+            glTranslatef(pos.x, pos.y + 0.40f, pos.z - 0.20f);
+            glRotatef(dog.yawDegrees, 0.0f, 1.0f, 0.0f);
+            assets_.drawExpansionProp(ExpansionPropMesh::ProtectiveCollar, 0.22f);
+        glPopMatrix();
+
         glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT);
         glDisable(GL_LIGHTING);
         glEnable(GL_BLEND);
@@ -3709,6 +3761,11 @@ void Renderer::drawDogProxy(const DogRenderState& dog) const {
 
     // Duas ondas olfativas douradas expandindo a frente do focinho durante o Superfaro
     if (dog.superScentActive && !dog.heldByOwner) {
+        glPushMatrix();
+            glTranslatef(pos.x, pos.y + 0.53f, pos.z - 0.34f);
+            glRotatef(dog.yawDegrees, 0.0f, 1.0f, 0.0f);
+            assets_.drawExpansionProp(ExpansionPropMesh::SuperScent, 0.34f);
+        glPopMatrix();
         for (int w = 0; w < 2; ++w) {
             const float pulse = std::fmod(dog.superScentTimer * 2.2f + static_cast<float>(w) * 0.5f, 1.0f);
             drawGroundRing(
@@ -4023,8 +4080,8 @@ void Renderer::drawDogSelectPreview3D(const Game& game) const {
     glPushMatrix();
     glLoadIdentity();
     gluLookAt(
-        1.14, 1.16, -2.14,
-        0.00, 0.88,  0.00,
+        1.20, 1.28, -2.60,
+        0.00, 0.92,  0.00,
         0.00, 1.00,  0.00
     );
 
@@ -5367,25 +5424,12 @@ void Renderer::drawIntroStimulus(const IntroStimulusRenderState& stimulus) const
             const float s = static_cast<float>(side);
             glPushMatrix();
                 glTranslatef(s * 0.02f, 0.01f, -0.02f);
+                if (side < 0) {
+                    glRotatef(180.0f, 0.0f, 1.0f, 0.0f);
+                }
                 glRotatef(s * flapDeg, 0.0f, 0.0f, 1.0f);
-
                 glColor3f(0.98f, 0.72f, 0.16f);
-                glPushMatrix();
-                    glTranslatef(s * 0.10f, 0.0f, -0.04f);
-                    drawBox(0.18f, 0.014f, 0.13f);
-                glPopMatrix();
-
-                glColor3f(0.18f, 0.88f, 0.86f);
-                glPushMatrix();
-                    glTranslatef(s * 0.16f, 0.008f, -0.05f);
-                    drawBox(0.06f, 0.016f, 0.07f);
-                glPopMatrix();
-
-                glColor3f(0.96f, 0.84f, 0.28f);
-                glPushMatrix();
-                    glTranslatef(s * 0.075f, -0.004f, 0.06f);
-                    drawBox(0.13f, 0.012f, 0.10f);
-                glPopMatrix();
+                assets_.drawExpansionProp(ExpansionPropMesh::ButterflyWing, 0.18f);
             glPopMatrix();
         }
     glPopMatrix();
@@ -5800,22 +5844,22 @@ void Renderer::drawPowerUpItem(const PowerUpItem& item, float animTime, float sh
     float ringR = 0.20f;
     float ringG = 0.90f;
     float ringB = 0.96f;
-    std::size_t listIdx = 0u;
+    ExpansionPropMesh propMesh = ExpansionPropMesh::ProtectiveCollar;
     switch (item.type) {
         case PowerUpType::ProtectiveCollar:
-            listIdx = 0u;
+            propMesh = ExpansionPropMesh::ProtectiveCollar;
             ringR = 0.18f; ringG = 0.90f; ringB = 0.98f;
             break;
         case PowerUpType::SuperJumpBoots:
-            listIdx = 1u;
+            propMesh = ExpansionPropMesh::SuperJumpBoots;
             ringR = 0.20f; ringG = 0.90f; ringB = 0.52f;
             break;
         case PowerUpType::SuperScent:
-            listIdx = 2u;
+            propMesh = ExpansionPropMesh::SuperScent;
             ringR = 1.00f; ringG = 0.80f; ringB = 0.20f;
             break;
         case PowerUpType::FavoriteToy:
-            listIdx = 3u;
+            propMesh = ExpansionPropMesh::FavoriteToy;
             ringR = 1.00f; ringG = 0.36f; ringB = 0.58f;
             break;
     }
@@ -5852,13 +5896,8 @@ void Renderer::drawPowerUpItem(const PowerUpItem& item, float animTime, float sh
     glPushMatrix();
         glTranslatef(item.position.x, item.position.y + 0.08f + bobY, item.position.z);
         glRotatef(rotY, 0.0f, 1.0f, 0.0f);
-        glScalef(1.18f, 1.18f, 1.18f);
-        if (listIdx < powerUpLists_.size() && powerUpLists_[listIdx] != 0u) {
-            glCallList(powerUpLists_[listIdx]);
-        } else {
-            glColor3f(ringR, ringG, ringB);
-            glutSolidSphere(0.24, 12, 10);
-        }
+        glColor3f(ringR, ringG, ringB);
+        assets_.drawExpansionProp(propMesh, 0.42f);
     glPopMatrix();
     applyMaterialStyle(MaterialKind::Default);
     ++frameStats_.renderedObjects;
@@ -5918,10 +5957,26 @@ void Renderer::drawDynamicProp(const DynamicProp& prop, float animTime) const {
                             drawBox(0.88f, 0.09f, 0.09f);
                         glPopMatrix();
                     }
+                } else if (std::fabs(prop.openness - 0.5f) < 0.01f) {
+                    const float pulse = 0.5f + 0.5f * std::sin(animTime * 8.0f);
+                    glRotatef(std::fmod(animTime * 150.0f, 360.0f), 0.0f, 1.0f, 0.0f);
+                    glColor3f(1.0f, 0.70f + 0.20f * pulse, 0.18f);
+                    for (int arm = 0; arm < 4; ++arm) {
+                        glPushMatrix();
+                            glRotatef(static_cast<float>(arm) * 90.0f, 0.0f, 1.0f, 0.0f);
+                            glTranslatef(0.26f, 0.28f, 0.0f);
+                            drawBox(0.46f, 0.045f, 0.06f);
+                        glPopMatrix();
+                    }
                 }
             glPopMatrix();
             if (prop.activeHazard) {
                 drawGroundRing(prop.position.x, prop.position.z, 0.84f, 0.35f, 0.84f, 1.0f, 0.60f, prop.bounds.min.y + 0.02f);
+            } else if (std::fabs(prop.openness - 0.5f) < 0.01f) {
+                const float warningPulse = 0.5f + 0.5f * std::sin(animTime * 8.0f);
+                drawGroundRing(prop.position.x, prop.position.z, 0.66f + 0.12f * warningPulse,
+                               1.0f, 0.68f, 0.16f, 0.48f + 0.28f * warningPulse,
+                               prop.bounds.min.y + 0.025f);
             }
             break;
         }
@@ -5941,30 +5996,11 @@ void Renderer::drawDynamicProp(const DynamicProp& prop, float animTime) const {
         case DynamicPropType::TimedGate: {
             drawContactShadow(prop.position.x, prop.position.z, w * 0.52f, 0.25f, prop.bounds.min.y);
             glPushMatrix();
-                glTranslatef(prop.position.x, prop.bounds.min.y, prop.position.z);
-                // Pilares laterais fixos do portao
-                glColor3f(0.32f, 0.36f, 0.44f);
-                glPushMatrix();
-                    glTranslatef(-w * 0.44f, 0.72f, 0.0f);
-                    drawBox(0.16f, 1.44f, 0.22f);
-                glPopMatrix();
-                glPushMatrix();
-                    glTranslatef(w * 0.44f, 0.72f, 0.0f);
-                    drawBox(0.16f, 1.44f, 0.22f);
-                glPopMatrix();
-
-                // Cancela que abre para cima conforme prop.openness (0 = fechada/perigo, 1 = aberta)
-                const float liftDeg = clamp(prop.openness, 0.0f, 1.0f) * 82.0f;
-                glPushMatrix();
-                    glTranslatef(-w * 0.40f, 0.65f, 0.0f);
-                    glRotatef(liftDeg, 0.0f, 0.0f, 1.0f);
-                    glColor3f(prop.activeHazard ? 0.94f : 0.32f, prop.activeHazard ? 0.28f : 0.84f, 0.26f);
-                    glTranslatef(w * 0.40f, 0.0f, 0.0f);
-                    drawBox(w * 0.78f, 0.20f, 0.14f);
-                    glColor3f(0.98f, 0.94f, 0.82f);
-                    glTranslatef(0.0f, 0.15f, 0.0f);
-                    drawBox(w * 0.74f, 0.08f, 0.12f);
-                glPopMatrix();
+                const float opening = clamp(prop.openness, 0.0f, 1.0f);
+                glTranslatef(prop.position.x, prop.bounds.min.y + opening * 1.44f, prop.position.z);
+                glColor3f(prop.activeHazard ? 0.94f : 0.34f,
+                          prop.activeHazard ? 0.30f : 0.78f, 0.30f);
+                assets_.drawExpansionProp(ExpansionPropMesh::TimedGate, 1.44f);
             glPopMatrix();
             break;
         }

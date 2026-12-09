@@ -1,17 +1,17 @@
-# Game Design Document (GDD) — Fur Away
+# Game Design Document (GDD) — Pega Totó!
 
 ## 1. Visão Geral
 
-- **Título provisório:** **Fur Away**
+- **Título oficial:** **Pega Totó!** (nome histórico do repositório e dos executáveis: Fur Away)
 - **Gênero:** Runner & Perseguição 3D Multimodal (*Cozy Arcade Chase*, inspirado em *Subway Surfers*)
 - **Plataforma:** Windows (C++14 + OpenGL 1.1 + GLU + FreeGLUT)
 - **Contexto:** Trabalho Final da disciplina de Computação Gráfica — UFPI (2026.2)
 - **Prazo de entrega:** 08/12/2026
 - **Estética:** Low-poly, cartoon e *cozy* (vizinhança residencial ensolarada em paleta pastel aconchegante)
-- **Personagem inicial padrão:** **Poodle** (com catálogo extensível preparado para seleção cosmética de diferentes raças)
+- **Personagem inicial padrão:** **Poodle (Bela)**; também são selecionáveis Corgi (Pipoca), Husky (Thor) e Beagle (Mel)
 
 ### Premissa (High Concept)
-Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas raças pelo catálogo) escapou de casa pela vizinhança! O jogador pode escolher o cachorro desejado e viver a perseguição sob **duas perspectivas completas**:
+Um cachorro travesso escapou de casa pela vizinhança! O jogador pode escolher entre **Bela**, **Pipoca**, **Thor** e **Mel** e viver a perseguição sob **duas perspectivas completas**:
 1. **Modo Fuga (`Escape`):** controle o **cachorro selecionado** e fuja da tutora (`OwnerAI`) pelo maior tempo possível, coletando biscoitos e ativando o **Modo Travessura**.
 2. **Modo Resgate (`Rescue`):** controle a **tutora**, desvie dos obstáculos da rua, colete e ofereça **petiscos** para atrair o cachorro selecionado (`DogAI`) e capture-o manualmente (`F`) no menor tempo possível antes que escape!
 
@@ -19,14 +19,14 @@ Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas ra�
 
 ## 2. Fluxo de Menu e Seleção Cosmética de Cachorro (Fase 3.2)
 
-**Fluxo canônico:** **`Menu principal → Jogar → Seleção do modo → Seleção do cachorro → Partida`**
+**Fluxo canônico:** **`Menu principal → Jogar → Seleção do modo → Partida`**. A tela **Personagens** também pode ser aberta diretamente no menu; **Confirmar** guarda as escolhas e retorna à página inicial.
 
-- **Seleção de Modo (`MenuScreen::ModeSelect`):** escolhe entre **Modo Fuga** e **Modo Resgate** (`W`/`S` ou `↑`/`↓`, `Enter`/`Espaço` avança para `DogSelect`, `ESC` retorna ao `Main`).
+- **Seleção de Modo (`MenuScreen::ModeSelect`):** escolhe entre **Modo Fuga** e **Modo Resgate**; selecionar um cartão inicia a cutscene/partida sem exigir a página de personagens.
 - **Seleção do Cachorro (`MenuScreen::DogSelect`):**
-  - Exibe título contextual (*"ESCOLHA SEU CACHORRO (MODO FUGA)"* ou *"ESCOLHA O CACHORRO PARA RESGATAR"*), vitrine 3D provisória do cachorro selecionado, nome da raça, descrição e índice (`1 / 1`).
+  - Exibe a vitrine 3D do cachorro e da tutora selecionados, nomes e descrições; a navegação não mostra índices nem rótulos internos de aparência.
   - No **Modo Fuga**, define o cachorro controlado pelo jogador.
   - No **Modo Resgate**, define o cachorro perseguido e controlado pela `DogAI` (a tutora permanece como personagem controlável).
-  - **Estabilidade com 1 opção:** na Fase 3.2, somente o **Poodle** está registrado e disponível no catálogo (`DogCatalog`), sem exibição de raças fictícias nem sistemas de moedas/desbloqueios.
+  - **Quatro opções disponíveis:** Poodle, Corgi, Husky e Beagle; sem sistemas de moedas/desbloqueios.
   - **Seleção puramente cosmética:** todas as raças futuras preservam integralmente os mesmos atributos físicos (`CharacterProfile`), AABBs, colisões, `NARROW_PASSAGE`, `OVERHEAD_DUCKABLE`, IAs e recordes por modo.
   - **Persistência em sessão:** a escolha sobrevive a reinícios (`R` / Jogar Novamente) e pode ser alterada ao voltar ao Menu; não é gravada em disco nesta fase.
 
@@ -55,8 +55,10 @@ Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas ra�
 | **Menu (`Main` / `ModeSelect`)** | Navegar entre opções | `W` / `S` ou `Mouse` *(hover / roda)* | `↑` / `↓` |
 | **Menu (`DogSelect`)** | Alternar cachorro no catálogo | `A` / `D` ou clique em `<` / `>` | `←` / `→` / roda do mouse |
 | **Menu** | Confirmar / avançar para próxima tela / iniciar partida | `Enter` ou `Clique Esquerdo` | `Espaço` |
-| **Menu** | Voltar um nível (`DogSelect → ModeSelect → Main`) ou sair em `Main` | `Esc` ou botão `< Voltar` | `M` / `Clique Direito` *(subtelas)* |
+| **Menu** | Voltar ao menu anterior; em `Main`, abrir confirmação de saída | `Esc` ou botão `< Voltar` | `M` / `Clique Direito` *(subtelas)* |
+| **Confirmação de saída** | Confirmar / cancelar encerramento | `Enter` / clique em **Confirmar**; `Esc` / clique em **Cancelar** | — |
 | **Menu (`Main` / `Instructions`)** | Abrir / fechar instruções | `I` ou clique em `Instrucoes` | — |
+| **Menu (`Main`)** | Abrir habilidades e poderes | Clique em `Habilidades` | — |
 | **Partida** | Mover para faixa esquerda / direita | `A` / `D` | `←` / `→` |
 | **Partida** | Saltar (sem salto duplo) | `W` ou `Espaço` | `↑` |
 | **Partida** | Agachar (Fuga) / Deslizar (Resgate) / *fast-fall* no ar | `S` | `↓` |
@@ -73,7 +75,7 @@ Um cachorro travesso (inicialmente um **Poodle**, com suporte futuro a novas ra�
 
 ## 4.1. Gameplay Vertical: Rampas, Veículos e Plataformas Elevadas (Fase 3.3)
 
-Para entregar a verticalidade inspirada em *Subway Surfers* mantendo a identidade de vizinhança *cozy* de **Fur Away**, a pista conta com estruturas transitáveis em múltiplos níveis (acessíveis nos dois modos de jogo):
+Para entregar a verticalidade inspirada em *Subway Surfers* mantendo a identidade de vizinhança *cozy* de **Pega Totó!**, a pista conta com estruturas transitáveis em múltiplos níveis (acessíveis nos dois modos de jogo):
 
 | Estrutura | Altura (`Y`) | Largura × Compr. | Acesso | Papel no Gameplay |
 | --- | --- | --- | --- | --- |
@@ -127,11 +129,13 @@ Os parâmetros físicos abaixo pertencem ao perfil de gameplay (`CharacterProfil
 
 ---
 
-## 7. Interface (HUD), Telas e Limitações da Fase 3.4
+## 7. Interface (HUD), Telas e Tipografia
 
-1. **Menu Principal (`FUR AWAY`):** `Jogar` → Seleção de Modo (`ModeSelect`) → Seleção do Cachorro (`DogSelect` com vitrine 3D do proxy do Poodle), além de `Instrucoes` (atualizadas com gameplay vertical, trampolins/muros e `[F4]`/`[F5]`), `Recordes` e `Sair`.
-2. **HUD Modo Fuga:** pontuação, recorde, distância, biscoitos, barra do Modo Travessura, 2 patas + barra de vulnerabilidade (`5 s`), proximidade/alerta da tutora e badge discreto quando `[F4]` ou `[F5]` está ativo.
-3. **HUD Modo Resgate:** tempo, melhor tempo, distância, petiscos coletados/usados, 5 slots de inventário + cooldown + alcance (`<= 20 m`) + status `ATRAIDO`, destaque verde **`PRESSIONE F PARA CAPTURAR!`**, 2 patas + barra de vulnerabilidade (`5 s`), barra de distância/alerta de fuga iminente (`>= 30 m` / máx. `40 m`) e badge `[F4]`/`[F5]`.
-4. **Telas Finais:** `PAUSADO`, `FIM DE JOGO` (exibindo `Fur Away`, modo, raça selecionada e causa exata, acompanhada de animações 3D completas de captura/queda/fuga) e **`CACHORRO RESGATADO!`** (`Victory`, distinta de `GameOver`, com estatísticas completas e destaque `NOVO RECORDE!`).
-5. **Painel Técnico (`F3`) e Overlay 3D:** exibe modo, raça/asset, estado da IA, altura `Y`, `Vy`, `GROUNDED`/`AIRBORNE`, origem do salto (`NORMAL`/`TRAMPOLINE`), altura de lançamento, impulso aplicado, ápice previsto, tempo desde o lançamento, ID do último trampolim, distância até o muro alto mais próximo, ID/tipo de superfície, inclinação da rampa, último `ContactType`, altura/separação vertical `|ΔY|` da IA, plataformas/rampas/trampolins/muros ativos, padrão procedural e status de `[F4]`/`[F5]`, além de desenhar no mundo 3D AABBs, superfícies transitáveis, normais de rampas, área ativa dos trampolins, trajetória balística prevista e zona de aterrissagem.
-6. **Limitações atuais:** veículos móveis (Etapa 3.3.4 opcional) seguem adiados; apenas o **Poodle** está registrado no catálogo em geometria provisória; modelos `.obj`/`.mtl`, texturas externas (`stb_image.h`) e novas raças permanecem planejados para a Fase 4.
+1. **Menu Principal (`PEGA TOTÓ!`):** cena 3D panorâmica animada com arte de fundo gerada localmente, botões com estados hover/clique e modal de confirmação para **Sair**. Inclui `Jogar`, `Personagens`, `Instruções`, `Habilidades`, `Recordes` e `Conquistas`.
+2. **Tipografia:** Noto Sans TrueType é rasterizada em atlas de textura por `stb_truetype` e renderizada com OpenGL 1.1; métricas CPU e fallback não dependem de contexto GL, com fallbacks de fonte para Linux e Windows.
+3. **HUD Modo Fuga:** pontuação, recorde, distância, biscoitos, barra do Modo Travessura, 2 patas + barra de vulnerabilidade (`5 s`), proximidade/alerta da tutora e badge discreto quando `[F4]` ou `[F5]` está ativo.
+4. **HUD Modo Resgate:** tempo, melhor tempo, distância, petiscos coletados/usados, 5 slots de inventário + cooldown + alcance (`<= 20 m`) + status `ATRAIDO`, destaque verde **`PRESSIONE F PARA CAPTURAR!`**, 2 patas + barra de vulnerabilidade (`5 s`), barra de distância/alerta de fuga iminente (`>= 30 m` / máx. `40 m`) e badge `[F4]`/`[F5]`.
+5. **Páginas dedicadas:** instruções em três abas, habilidades dos dois modos, recordes centralizados e conquistas com emblemas próprios; todas as subtelas oferecem retorno por botão, `ESC` e clique direito.
+6. **Telas Finais:** `PAUSADO`, `FIM DE JOGO` (exibindo **Pega Totó!**, modo, personagem selecionado e causa exata, acompanhada de animações 3D completas de captura/queda/fuga) e **`CACHORRO RESGATADO!`** (`Victory`, distinta de `GameOver`, com estatísticas completas e destaque `NOVO RECORDE!`).
+7. **Painel Técnico (`F3`) e Overlay 3D:** exibe modo, raça/asset, estado da IA, altura `Y`, `Vy`, `GROUNDED`/`AIRBORNE`, origem do salto (`NORMAL`/`TRAMPOLINE`), altura de lançamento, impulso aplicado, ápice previsto, tempo desde o lançamento, ID do último trampolim, distância até o muro alto mais próximo, ID/tipo de superfície, inclinação da rampa, último `ContactType`, altura/separação vertical `|ΔY|` da IA, plataformas/rampas/trampolins/muros ativos, padrão procedural e status de `[F4]`/`[F5]`, além de desenhar no mundo 3D AABBs, superfícies transitáveis, normais de rampas, área ativa dos trampolins, trajetória balística prevista e zona de aterrissagem.
+8. **Limitações atuais:** veículos móveis (Etapa 3.3.4 opcional) seguem adiados; o Lote 2 não inclui novos modelos externos nem texturas externas.

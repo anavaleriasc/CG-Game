@@ -86,9 +86,25 @@ PAW_TEST(Phase32_CatalogDefaultRegistersOnlyPoodleAndMetadata) {
     PAW_EXPECT_EQ(entries[1]->modelPath, std::string("assets/models/characters/corgi/corgi_complete.obj"));
     PAW_EXPECT_EQ(entries[2]->modelPath, std::string("assets/models/characters/husky/husky_complete.obj"));
     PAW_EXPECT_EQ(entries[3]->modelPath, std::string("assets/models/characters/beagle/beagle_complete.obj"));
+    PAW_EXPECT_EQ(entries[0]->gender, paw::DogGender::Female);
+    PAW_EXPECT_EQ(entries[1]->gender, paw::DogGender::Male);
+    PAW_EXPECT_EQ(entries[2]->gender, paw::DogGender::Male);
+    PAW_EXPECT_EQ(entries[3]->gender, paw::DogGender::Female);
     PAW_EXPECT_TRUE(entries[0]->displayName != entries[1]->displayName);
     PAW_EXPECT_TRUE(entries[1]->displayName != entries[2]->displayName);
     PAW_EXPECT_TRUE(entries[2]->displayName != entries[3]->displayName);
+}
+
+PAW_TEST(Phase32_SelectedDogGenderAppearsInHudSnapshot) {
+    paw::Game game("", "", "");
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Poodle));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Female);
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Corgi));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Male);
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Husky));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Male);
+    PAW_EXPECT_TRUE(game.selectDogBreed(paw::DogBreed::Beagle));
+    PAW_EXPECT_EQ(game.hudSnapshot().selectedDogGender, paw::DogGender::Female);
 }
 
 // ============================================================================

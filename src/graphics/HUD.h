@@ -24,9 +24,12 @@ enum class HudHitAction {
     MainPlay,
     MainCharacters,
     MainInstructions,
+    MainSkills,
     MainRecords,
     MainAchievements,
     MainExit,
+    ExitConfirm,
+    ExitCancel,
     MainQuickEscape,
     MainQuickRescue,
     InstrTab0,
@@ -59,6 +62,7 @@ enum class HudHitAction {
 class HUD {
 public:
     HUD();
+    void shutdown() const;
 
     // Renderiza Menu (principal, selecao de modos/personagens, instrucoes por abas,
     // recordes e conquistas), IntroCutscene, HUD minimalista de partida, Pausa,
@@ -105,6 +109,7 @@ private:
         int height,
         HudHitAction hoveredAction
     );
+    static void drawExitConfirmation(int width, int height, HudHitAction hoveredAction);
     static void drawIntroCutsceneOverlay(
         const DebugHudSnapshot& snapshot,
         int width,
@@ -158,8 +163,8 @@ private:
     static void drawPawIcon(float cx, float cy, float size, bool active);
     static void drawFilledRect(float x0, float y0, float x1, float y1, float r, float g, float b, float a);
     static void drawRectOutline(float x0, float y0, float x1, float y1, float r, float g, float b, float a);
-    static void drawBitmapString(float x, float y, void* font, const char* text);
-    static void drawCenteredBitmapString(const HudRect& rect, void* font, float baselineOffsetY, const char* text);
+    static void drawTrueTypeString(float x, float y, void* font, const char* text);
+    static void drawCenteredTrueTypeString(const HudRect& rect, void* font, float baselineOffsetY, const char* text);
     static void drawUiButton(
         const HudRect& rect,
         void* font,

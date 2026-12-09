@@ -533,11 +533,13 @@ void activateMenuSelection() {
         } else if (opt == 2) {
             gApp->game.openMenuScreen(paw::MenuScreen::Instructions);
         } else if (opt == 3) {
-            gApp->game.openMenuScreen(paw::MenuScreen::Records);
+            gApp->game.openMenuScreen(paw::MenuScreen::Skills);
         } else if (opt == 4) {
+            gApp->game.openMenuScreen(paw::MenuScreen::Records);
+        } else if (opt == 5) {
             gApp->game.openMenuScreen(paw::MenuScreen::Achievements);
         } else {
-            requestCleanExit();
+            gApp->game.requestExitConfirmation();
         }
     } else if (screen == paw::MenuScreen::ModeSelect) {
         gApp->game.startSelectedMode();
@@ -573,11 +575,11 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
     if (state == paw::GameState::Menu) {
         const paw::MenuScreen screen = gApp->game.menuScreen();
         if (key == 27) { // ESC
-            if (screen != paw::MenuScreen::Main) {
+            if (gApp->game.exitConfirmationOpen() ||
+                screen != paw::MenuScreen::Main) {
                 gApp->game.menuGoBack();
             } else {
-                requestCleanExit();
-                return;
+                gApp->game.requestExitConfirmation();
             }
         } else if (key == 'm' && screen != paw::MenuScreen::Main) {
             gApp->game.menuGoBack();
@@ -594,7 +596,14 @@ void onKeyboard(unsigned char rawKey, int /*x*/, int /*y*/) {
         } else if (screen == paw::MenuScreen::Instructions && (key == '1' || key == '2' || key == '3')) {
             gApp->game.setInstructionsTab(static_cast<int>(key - '1'));
         } else if (key == '\r' || key == '\n' || key == ' ') {
-            activateMenuSelection();
+            if (gApp->game.exitConfirmationOpen()) {
+                if (gApp->game.confirmExitConfirmation()) {
+                    requestCleanExit();
+                    return;
+                }
+            } else {
+                activateMenuSelection();
+            }
             if (gApp->closing) {
                 return;
             }
@@ -830,12 +839,14 @@ void onPassiveMouseMotion(int x, int y) {
             gApp->game.setMenuSelectedOption(1);
         } else if (hit == paw::HudHitAction::MainInstructions) {
             gApp->game.setMenuSelectedOption(2);
-        } else if (hit == paw::HudHitAction::MainRecords) {
+        } else if (hit == paw::HudHitAction::MainSkills) {
             gApp->game.setMenuSelectedOption(3);
-        } else if (hit == paw::HudHitAction::MainAchievements) {
+        } else if (hit == paw::HudHitAction::MainRecords) {
             gApp->game.setMenuSelectedOption(4);
-        } else if (hit == paw::HudHitAction::MainExit) {
+        } else if (hit == paw::HudHitAction::MainAchievements) {
             gApp->game.setMenuSelectedOption(5);
+        } else if (hit == paw::HudHitAction::MainExit) {
+            gApp->game.setMenuSelectedOption(6);
         } else if (hit == paw::HudHitAction::ModeEscape) {
             gApp->game.setModeSelectedOption(0);
         } else if (hit == paw::HudHitAction::ModeRescue) {
@@ -935,18 +946,31 @@ void onMouseButton(int button, int state, int x, int y) {
             gApp->game.setMenuSelectedOption(2);
             gApp->game.openMenuScreen(paw::MenuScreen::Instructions);
             break;
-        case paw::HudHitAction::MainRecords:
+        case paw::HudHitAction::MainSkills:
             gApp->game.setMenuSelectedOption(3);
+            gApp->game.openMenuScreen(paw::MenuScreen::Skills);
+            break;
+        case paw::HudHitAction::MainRecords:
+            gApp->game.setMenuSelectedOption(4);
             gApp->game.openMenuScreen(paw::MenuScreen::Records);
             break;
         case paw::HudHitAction::MainAchievements:
-            gApp->game.setMenuSelectedOption(4);
+            gApp->game.setMenuSelectedOption(5);
             gApp->game.openMenuScreen(paw::MenuScreen::Achievements);
             break;
         case paw::HudHitAction::MainExit:
-            gApp->game.setMenuSelectedOption(5);
-            requestCleanExit();
-            return;
+            gApp->game.setMenuSelectedOption(6);
+            gApp->game.requestExitConfirmation();
+            break;
+        case paw::HudHitAction::ExitConfirm:
+            if (gApp->game.confirmExitConfirmation()) {
+                requestCleanExit();
+                return;
+            }
+            break;
+        case paw::HudHitAction::ExitCancel:
+            gApp->game.cancelExitConfirmation();
+            break;
         case paw::HudHitAction::InstrTab0:
             gApp->game.setInstructionsTab(0);
             break;

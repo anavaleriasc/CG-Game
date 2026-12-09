@@ -38,6 +38,7 @@ public:
     void update(float dt);
 
     void spawnCardboardBurst(const Vec3& center);
+    void spawnObjectDestructionBurst(const Vec3& center, float scale, const Vec3& color);
     void spawnBinTumbleSparks(const Vec3& center);
     void spawnLeafScatter(const Vec3& center);
     void spawnMudSplash(const Vec3& center);

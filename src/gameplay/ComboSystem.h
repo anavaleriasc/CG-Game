@@ -68,7 +68,7 @@ public:
         if (multiplier_ > prevMult) {
             bannerTimer_ = config::kComboBannerDuration;
             if (multiplier_ == 2) {
-                std::snprintf(bannerText_, sizeof(bannerText_), "BOM GAROTO! 2x");
+                std::snprintf(bannerText_, sizeof(bannerText_), "MANDOU BEM! 2x");
             } else if (multiplier_ == 3) {
                 std::snprintf(bannerText_, sizeof(bannerText_), "INCRIVEL! 3x");
             } else if (multiplier_ >= 4) {

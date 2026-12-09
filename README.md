@@ -3,7 +3,7 @@
 Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trabalho Final da disciplina de **Computação Gráfica** da **Universidade Federal do Piauí (UFPI — 2026.2)**.
 
 > **Título oficial:** **Pega Totó!** (antigo título provisório *Fur Away*).  
-> **Status atual:** passos 5–7 em andamento. Em Linux, Debug e Release compilam sem warnings e **144/144** testes *headless* passam (verificado em 08/12/2026). As receitas Windows foram conferidas em dry-run, mas ainda não executadas em MinGW.
+> **Status atual:** o Lote 2 acrescenta tipografia TrueType por atlas, páginas de UI e ajustes visuais. A validação completa e as capturas devem ser executadas pelos comandos abaixo; este documento não declara resultados de testes ainda não verificados.
 
 ### Capturas reais (Ubuntu, OpenGL 1.1, 1280×720)
 
@@ -17,16 +17,16 @@ Jogo 3D acadêmico desenvolvido em **C++14 + OpenGL + GLU + FreeGLUT** como Trab
 | ![Modo Fuga — treino guiado e power-ups](docs/screenshots/08_escape_onboarding_and_powerups.png) | ![Modo Resgate — dock de ações](docs/screenshots/09_rescue_hud_and_skills.png) |
 | ![Fim de jogo com missões](docs/screenshots/10_end_screen_summary.png) | |
 
-As capturas são regeneradas com `DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots` (gera `.bmp`; convertidas para `.png` com Pillow).
+As imagens listadas são capturas da versão anterior da interface; regenere-as com `DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots` (gera `.bmp`; converta para `.png` com Pillow).
 
 ---
 
 ## Modos de Jogo e Seleção de Cachorro
 
-**Pega Totó!** oferece dois modos (**`Menu principal → Jogar → Seleção do modo → Partida`**) e uma página opcional **Personagens** para selecionar a dupla antes de jogar. A escolha persiste ao trocar de modo e reiniciar. Ambos compartilham o motor 3D, cenário procedural reciclável, `DogCatalog`, `OwnerCatalog` e colisões 3D:
+**Pega Totó!** oferece dois modos (**`Menu principal → Jogar → Seleção do modo → Partida`**) e uma página opcional **Personagens** para selecionar a dupla antes de jogar. A seleção de personagens também pode ser aberta diretamente pelo menu principal; **Confirmar** salva a dupla e retorna ao menu. A escolha persiste ao trocar de modo e reiniciar. Ambos compartilham o motor 3D, cenário procedural reciclável, `DogCatalog`, `OwnerCatalog` e colisões 3D:
 
 - **Personagem padrão:** **Poodle** (representado por proxy geométrico provisório de volumes arredondados).
-- **Seleção cosmética e extensível:** o catálogo `DogCatalog` (`DogBreed` + `DogAppearance`) separa metadados visuais/assets dos atributos físicos (`CharacterProfile`). Na Fase 3.2, apenas o **Poodle** está registrado e disponível; todas as raças futuras compartilharão integralmente os mesmos atributos físicos (`0,65 m` em pé / `0,32 m` agachado), colisões, passagens exclusivas e IAs.
+- **Raças selecionáveis:** Poodle (**Bela**), Corgi (**Pipoca**), Husky (**Thor**) e Beagle (**Mel**). O catálogo `DogCatalog` (`DogBreed` + `DogAppearance`) separa metadados visuais/assets dos atributos físicos (`CharacterProfile`); nenhuma raça altera colisões, habilidades ou IAs.
 
 ### 1. Modo Fuga (`GameMode::Escape` — Protagonista: Cachorro selecionado)
 - **Objetivo:** controlar o cachorro selecionado e fugir da tutora (`OwnerAI`, FSM autônoma de 5 estados: `CHASE`, `AVOID`, `APPROACH`, `RECOVER`, `CAPTURE`) pelo maior tempo possível, acumulando pontuação (`Pontuação = floor(distância) + 10 × biscoitos`) e superando o recorde salvo em `highscore.dat`.
@@ -56,14 +56,14 @@ Foco em clareza, ritmo progressivo e baixa sobrecarga cognitiva. **Não há skat
 
 - **Cutscene inicial da borboleta (`5,20 s`, 4 etapas, pulável):** passeio na coleira (`0–1,60 s`) → borboleta voa perto do cachorro com câmera aproximada (`1,60–2,85 s`) → cachorro se solta e a tutora reage (`2,85–4,00 s`) → transição suave para a câmera de corrida. Mesma motivação nos dois modos; pular com `Espaço`/`Enter`/`ESC`, clique ou botão **Pular**.
 - **Treino guiado (onboarding):** na primeira partida de cada modo, velocidade reduzida (`0,72×`) e uma dica por vez (trocar faixa → saltar → deslizar → habilidade do modo), retornando a `1,0×` em rampa de `2,5 s`. Pular com `Tab` ou botão **[TAB] Pular**; reativável em *Instruções → Rever Guia Lento*.
-- **Interfaces redesenhadas:** menu principal em viewport inteiro com `Jogar`, `Personagens`, `Instruções`, `Recordes`, `Conquistas` e `Sair`; `ModeSelect` abre apenas por `Jogar`, e inicia a partida sem seleção obrigatória de personagem. `CharacterSelect` e as demais páginas são destinos dedicados; instruções têm 3 abas. O HUD mantém controles clicáveis e o painel técnico `F3` separado.
+- **Interfaces:** menu principal com câmera panorâmica animada, arte de fundo gerada localmente, botões com hover e modal **Sair** (Confirmar/Cancelar); a fonte Noto Sans é renderizada por atlas TrueType OpenGL 1.1. As páginas **Habilidades**, **Recordes**, **Conquistas**, **Instruções** (3 abas), **Modo** e **Personagens** têm navegação por botão, `ESC` e clique direito.
 - **Eventos de gameplay (`src/core/GameplayEvents.h`):** fila leve com 21 tipos (`CookieCollected`, `ObstacleCleared`, `TrampolineActivated`, `PowerUpCollected`, `MischiefActivated`, `ObjectDestroyed`, `TreatUsed`, `FavoriteToyUsed`, `DogCalled`, `DogCaptured`, `DistanceMilestone`, `RunFinished`, …) que alimentam combos, missões, conquistas, partículas e estatísticas.
 - **Modo Fuga — power-ups:** **Coleira Protetora** (`15 s`, absorve 1 colisão com deslocamento seguro), **Superpulo — Botinhas** (`8 s`, impulso `1,26×`), **Superfaro** (`10 s`, atrai biscoitos em `4 m`, respeitando oclusão sólida) e **Modo Travessura**. Travessura destrói os obstáculos que colidem com o cachorro e mantém combo/partida; props ambientais de lama e aspersor também são desativados ao contato.
 - **Sistema de combos (Fuga):** `1×` (0–4 ações), `2×` (5–9), `3×` (10–19), `4×` (20+); expira após `8 s` sem ação válida ou em colisão prejudicial.
 - **Modo Resgate — habilidades:** `[E]` Petisco (até 5, `20 m`, `-35%` por `2 s`), `[T]` Brinquedo Favorito (até 2, `-35%` por `3 s`), `[Q]` Chamado pelo nome (`12 m`, recarga `12 s`, hesitação de `1 s`), `[F]` captura manual. Lentidões simultâneas não se empilham (`SpeedComposer`: prevalece a mais forte, com limites mínimo/máximo). A `DogAI` troca de faixa em curva suave (orientação do corpo e da cabeça).
 - **Ambiente dinâmico:** poça de lama, irrigador, bola rolante e cancela temporizada (sempre com faixa segura aberta); eventos leves (`Festival de Biscoitos`, `Dia de Mudança`) afetam apenas segmentos futuros.
 - **Progressão:** 3 missões por partida compatíveis com o modo e 8 conquistas persistentes em `achievements.dat` (`PAW_ACH_V1`, com fallback seguro e aviso em `stderr` se corrompido).
-- **Props 3D novos:** `assets/models/Gameplay_Expansion_Props.obj` gerado via UPBGE 0.30 (`scripts/generate_gameplay_props_upbge.py`), carregado pelo `AssetManager` com fallback procedural. Modelos e proporções do cachorro, da tutora e do cenário não foram alterados.
+- **Props 3D novos:** `assets/models/Gameplay_Expansion_Props.obj` gerado via UPBGE 0.30 (`scripts/generate_gameplay_props_upbge.py`), carregado pelo `AssetManager` com fallback procedural. As diferenças de porte/focinho dos cães são transformações visuais; modelos base da tutora e do cenário e toda a física permanecem inalterados.
 
 Todos os parâmetros de balanceamento ficam centralizados em [`src/core/GameConfig.h`](src/core/GameConfig.h) (ex.: `kProtectiveCollarDuration`, `kSuperJumpImpulseMultiplier`, `kSuperScentRadius`, `kComboTier2Count`, `kRescueCallRange`, `kOnboardingSlowSpeedFactor`, `kIntroCutsceneDuration`).
 
@@ -96,13 +96,18 @@ sudo apt install build-essential freeglut3-dev libglu1-mesa-dev
 A partir da raiz do projeto:
 
 ```bash
-make clean
+make -j$(nproc) all release test  # validar debug, release e testes headless
+
+# Builds e testes separados, se preferir:
 make -j$(nproc) all      # build/fur_away          (debug)
 make -j$(nproc) release  # build/fur_away_release  (otimizado)
-make -j$(nproc) test     # build/fur_away_tests    (144 testes headless, sem janela)
+make -j$(nproc) test     # build/fur_away_tests (headless, sem janela)
 
 ./build/fur_away
 ./build/fur_away_release
+
+# Recriar a arte local da tela inicial (opcional)
+python3 scripts/generate_title_screen.py
 
 # Opcional: regenerar as capturas de tela da documentação
 DISPLAY=:0 ./build/fur_away --capture-showcase docs/screenshots
@@ -118,16 +123,18 @@ O `Makefile` e os caminhos internos utilizam exclusivamente caminhos relativos (
 
 ## Controles
 
-### Menu Inicial (`Jogar` → Seleção de Modo; `Personagens`, `Instruções`, `Recordes`, `Conquistas`, `Sair`)
+### Menu Inicial (`Jogar` → Seleção de Modo; `Personagens`, `Instruções`, `Habilidades`, `Recordes`, `Conquistas`, `Sair`)
 | Entrada | Ação |
 | --- | --- |
 | `Mouse` (mover / roda) ou `W` / `S` / `↑` / `↓` | Navegar e destacar botões no Menu principal, `ModeSelect` e `CharacterSelect` |
 | `A` / `D` ou `←` / `→` ou clique em `<` / `>` | Alternar cachorro na tela **Seleção do Cachorro** (`DogSelect`) |
-| `Clique Esquerdo` ou `Enter` / `Espaço` | Acionar botão / iniciar o modo selecionado |
+| `Clique Esquerdo` ou `Enter` / `Espaço` | Acionar botão / confirmar seleção |
 | `Personagens` | Abrir a seleção opcional simultânea de cachorro e tutora |
 | `I` | Abrir / fechar instruções (a partir do Menu principal) |
 | `1` / `2` / `3` ou clique nas abas | Trocar aba das Instruções; botão **Rever Guia Lento** reativa o treino guiado |
-| `Clique Direito` *(subtelas)* / botão `< Voltar` / `ESC` / `M` | Voltar à página anterior ou encerrar aplicação (na tela inicial) |
+| Botão `< Voltar` / `ESC` / `M` / clique direito *(subtelas)* | Voltar ao menu anterior |
+| `Sair` → `Enter` / clique em **Confirmar** | Abrir e confirmar o encerramento |
+| `ESC` / clique em **Cancelar** | Cancelar o encerramento; `ESC` no menu principal abre o modal |
 
 ### Em Partida (`Playing`)
 | Entrada | Modo Fuga (`Escape`) | Modo Resgate (`Rescue`) |
@@ -168,9 +175,9 @@ O `Makefile` e os caminhos internos utilizam exclusivamente caminhos relativos (
 ## Limitações Atuais
 
 - **Veículos móveis (Etapa 3.3.4 opcional) adiados:** caminhões, vans, reboques, trampolins e muros são estáticos.
-- **Apenas Poodle disponível:** o `DogCatalog` aceita novas raças sem alterar IA ou física, mas somente `DogBreed::Poodle` está registrado.
+- **Modelos:** as aparências selecionáveis usam meshes/peças carregadas quando disponíveis e fallback procedural; as novas diferenças de porte/focinho são apenas visuais e não alteram a física.
 - **Persistência da seleção:** a raça escolhida vale durante a sessão, mas não é gravada em disco; recordes ficam em `highscore.dat` / `rescue_record.dat` e conquistas em `achievements.dat`.
 - **Áudio:** não há sistema de som; o código não depende de APIs exclusivas do Windows.
-- **Tipografia:** a HUD ainda usa bitmaps GLUT; o atlas TrueType proporcional solicitado não foi implementado.
+- **Tipografia:** a fonte Noto Sans bundled é preferida; existem fallbacks de sistema para Windows/Linux e métricas CPU disponíveis sem contexto OpenGL.
 - **Validação Windows:** o Makefile foi inspecionado com dry-run em Linux; compilação e execução nativas MinGW ainda precisam ser verificadas em Windows.
 - **Props e rotas:** permanecem pendentes a destruição de geometrias de rampa durante Travessura, a validação de cada classe de veículo e prop dinâmico, e a cobertura dedicada de todas as rotas/eventos.

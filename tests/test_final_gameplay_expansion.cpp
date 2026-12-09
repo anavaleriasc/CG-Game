@@ -119,6 +119,21 @@ PAW_TEST(FinalExpansion_GuidedOnboardingSlowPaceProgressionAndSkip) {
     PAW_EXPECT_EQ(static_cast<int>(game.onboardingStep()),
                   static_cast<int>(paw::OnboardingStep::ModeAbility));
 
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
+        paw::World::createCanonicalObstacle(
+            71210u, paw::ObstacleType::HighBlocking, paw::ObstacleVisualStyle::HighBarrier,
+            game.player().currentLane(), game.player().position().z - 1.2f,
+            paw::GameMode::Escape)));
+
+    for (int i = 0; i < 330; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    PAW_EXPECT_TRUE(game.isOnboardingActive());
+    PAW_EXPECT_EQ(static_cast<int>(game.onboardingStep()),
+                  static_cast<int>(paw::OnboardingStep::ModeAbility));
+    PAW_EXPECT_NEAR(game.onboardingSpeedScale(), paw::config::kOnboardingSlowSpeedFactor, 1e-4f);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+
     // Ativar habilidade conclui o passo guiado e rampa suavemente de volta para 1.0x
     game.mutablePlayerForTest().addEnergy(100.0f);
     PAW_EXPECT_TRUE(game.activateMischiefMode());
@@ -219,16 +234,18 @@ PAW_TEST(FinalExpansion_ProtectiveCollarSuperJumpBootsAndSuperScent) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
     PAW_EXPECT_FALSE(game.player().isProtectiveCollarActive());
     PAW_EXPECT_EQ(game.eventLog().countForRun(paw::GameplayEventType::PowerUpExpired), 1);
-    PAW_EXPECT_EQ(game.world().activeObstacleCount(), 0);
-    PAW_EXPECT_TRUE(game.world().isSuppressingObstacles());
-    PAW_EXPECT_TRUE(game.hudSnapshot().shieldClearRemaining > 4.0f);
+    PAW_EXPECT_TRUE(game.world().activeObstacleCount() > 0);
+    PAW_EXPECT_FALSE(game.world().isSuppressingObstacles());
+    PAW_EXPECT_NEAR(game.hudSnapshot().shieldClearRemaining, 0.0f, 1e-4f);
+    PAW_EXPECT_EQ(game.totalCollisions(), 0);
     PAW_EXPECT_TRUE(game.hudSnapshot().shieldSmokeIntensity > 0.1f);
 
-    // Apos 5 segundos, os obstaculos voltam a ser gerados normalmente
+    // O efeito visual expira sem limpar/repopular a pista.
     for (int i = 0; i < 310; ++i) {
         game.fixedUpdate(paw::config::kFixedTimeStep);
     }
     PAW_EXPECT_FALSE(game.world().isSuppressingObstacles());
+    PAW_EXPECT_TRUE(game.world().activeObstacleCount() > 0);
     PAW_EXPECT_NEAR(game.hudSnapshot().shieldClearRemaining, 0.0f, 1e-4f);
     PAW_EXPECT_NEAR(game.hudSnapshot().shieldSmokeIntensity, 0.0f, 1e-4f);
 
@@ -262,7 +279,7 @@ PAW_TEST(FinalExpansion_ProtectiveCollarSuperJumpBootsAndSuperScent) {
     PAW_EXPECT_TRUE(boostedApex > normalApex * 1.18f);
     PAW_EXPECT_TRUE(game.player().isGrounded());
 
-    // 3. Superfaro: puxa biscoito desobstruido ate 4m e respeita parede/veiculo solido como oclusao
+    // 3. Superfaro: puxa biscoito desobstruido ate 4.6m horizontalmente e respeita oclusao solida
     game.mutableWorldForTest().clearAllGameplayEntities();
     game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperScent);
     const paw::Vec3 pPos = game.player().position();
@@ -276,6 +293,22 @@ PAW_TEST(FinalExpansion_ProtectiveCollarSuperJumpBootsAndSuperScent) {
     }
     PAW_EXPECT_EQ(game.biscuitsCollected(), beforeBiscuits + 1);
 
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperScent);
+    PAW_EXPECT_TRUE(game.movePlayerLeft());
+    for (int i = 0; i < 30; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    const int oppositeLane = (game.player().currentLane() < 0) ? 1 : -1;
+    const paw::Vec3 crossLanePos = game.player().position();
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualBiscuit(
+        paw::World::createCanonicalBiscuit(70006u, oppositeLane, 0.50f, crossLanePos.z - 0.2f)));
+    const int beforeCrossLaneBiscuits = game.biscuitsCollected();
+    for (int i = 0; i < 40; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    PAW_EXPECT_EQ(game.biscuitsCollected(), beforeCrossLaneBiscuits + 1);
+
     // Garante que CollisionSystem bloqueia puxada atraves de HighWall solido
     paw::CollisionSystem colSys;
     paw::World wallWorld;
@@ -286,6 +319,33 @@ PAW_TEST(FinalExpansion_ProtectiveCollarSuperJumpBootsAndSuperScent) {
             70005u, paw::ObstacleType::HighWall, paw::ObstacleVisualStyle::BrickWall, 0, -3.0f, paw::GameMode::Escape)));
     PAW_EXPECT_TRUE(colSys.hasSolidObstacleBetween(
         paw::Vec3(0.0f, 0.45f, -1.5f), paw::Vec3(0.0f, 0.45f, -4.5f), wallWorld));
+}
+
+PAW_TEST(FinalExpansion_ProtectiveCollarAbsorbsFirstMinorWithoutPenalty) {
+    paw::Game game("", "", "");
+    game.init(8108u);
+    game.startGameWithSeed(paw::GameMode::Escape, 8108u);
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::ProtectiveCollar);
+
+    paw::Obstacle obstacle = paw::World::createCanonicalObstacle(
+        70501u, paw::ObstacleType::LowJumpable, paw::ObstacleVisualStyle::Cone, 0,
+        game.player().position().z - 1.5f, paw::GameMode::Escape);
+    const float safeZ = obstacle.bounds.max.z + game.player().profile().halfLength + 0.08f;
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(obstacle));
+
+    for (int step = 0; step < 60 && game.player().isProtectiveCollarActive(); ++step) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_FALSE(game.player().isProtectiveCollarActive());
+    PAW_EXPECT_FALSE(game.player().isVulnerable());
+    PAW_EXPECT_NEAR(game.player().penaltyTimeRemaining(), 0.0f, 1e-4f);
+    PAW_EXPECT_NEAR(game.player().longitudinalSpeed(), game.player().baseSpeed(), 1e-3f);
+    PAW_EXPECT_TRUE(game.player().position().z >= safeZ - 0.02f);
+    PAW_EXPECT_EQ(game.totalCollisions(), 0);
+    PAW_EXPECT_FALSE(game.world().isSuppressingObstacles());
 }
 
 PAW_TEST(FinalExpansion_ComboSystemTiersTimeoutAndEvents) {
@@ -325,6 +385,26 @@ PAW_TEST(FinalExpansion_ComboSystemTiersTimeoutAndEvents) {
     }
     PAW_EXPECT_EQ(game.eventLog().countForRun(paw::GameplayEventType::ObstacleCleared), 1);
     PAW_EXPECT_EQ(game.comboSystem().actionCount(), 1);
+}
+
+PAW_TEST(FinalExpansion_RescueFeedbackMatchesSelectedDogGender) {
+    paw::Game femaleGame("", "", "");
+    femaleGame.init(8110u);
+    PAW_EXPECT_TRUE(femaleGame.selectDogBreed(paw::DogBreed::Beagle));
+    femaleGame.startGameWithSeed(paw::GameMode::Rescue, 8110u);
+    PAW_EXPECT_TRUE(femaleGame.mutablePlayerForTest().addTreat());
+    PAW_EXPECT_TRUE(femaleGame.offerTreat());
+    const std::string femaleFeedback(femaleGame.hudSnapshot().rescueFeedbackMessage);
+    PAW_EXPECT_TRUE(femaleFeedback.find("Mel esta atraida") != std::string::npos);
+
+    paw::Game maleGame("", "", "");
+    maleGame.init(8111u);
+    PAW_EXPECT_TRUE(maleGame.selectDogBreed(paw::DogBreed::Husky));
+    maleGame.startGameWithSeed(paw::GameMode::Rescue, 8111u);
+    PAW_EXPECT_TRUE(maleGame.mutablePlayerForTest().addTreat());
+    PAW_EXPECT_TRUE(maleGame.offerTreat());
+    const std::string maleFeedback(maleGame.hudSnapshot().rescueFeedbackMessage);
+    PAW_EXPECT_TRUE(maleFeedback.find("Thor esta atraido") != std::string::npos);
 }
 
 PAW_TEST(FinalExpansion_RescueFavoriteToyCallByNameAndCurvedDogAI) {
@@ -449,6 +529,48 @@ PAW_TEST(FinalExpansion_DestructiblesDynamicPropsAndWorldEvents) {
     PAW_EXPECT_EQ(game.world().segments()[0].id, firstSegIdBefore);
 }
 
+PAW_TEST(FinalExpansion_MischiefDisablesDestroyedVehicleAndRampSurfaces) {
+    paw::Game game("", "", "");
+    game.init(8109u);
+    game.startGameWithSeed(paw::GameMode::Escape, 8109u);
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    game.mutablePlayerForTest().addEnergy(100.0f);
+    PAW_EXPECT_TRUE(game.activateMischiefMode());
+
+    const float startZ = game.player().position().z;
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualWalkableVehicle(
+        70601u, 70602u, paw::ObstacleVisualStyle::ParkedTruck, 0, startZ - 3.0f));
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualRamp(
+        70603u, 0, startZ - 13.0f, 2.0f, 1.0f, 1.0f));
+
+    for (int step = 0; step < 180 && game.state() == paw::GameState::Playing; ++step) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+
+    bool truckDestroyed = false;
+    bool truckPlatformInactive = false;
+    bool rampInactive = false;
+    const std::vector<paw::Segment>& segments = game.world().segments();
+    for (std::size_t s = 0; s < segments.size(); ++s) {
+        for (std::size_t o = 0; o < segments[s].obstacles.size(); ++o) {
+            if (segments[s].obstacles[o].id == 70601u) {
+                truckDestroyed = segments[s].obstacles[o].destroyed;
+            }
+        }
+        for (std::size_t f = 0; f < segments[s].surfaces.size(); ++f) {
+            if (segments[s].surfaces[f].id == 70602u) {
+                truckPlatformInactive = !segments[s].surfaces[f].active;
+            }
+            if (segments[s].surfaces[f].id == 70603u) {
+                rampInactive = !segments[s].surfaces[f].active;
+            }
+        }
+    }
+    PAW_EXPECT_TRUE(truckDestroyed);
+    PAW_EXPECT_TRUE(truckPlatformInactive);
+    PAW_EXPECT_TRUE(rampInactive);
+}
+
 PAW_TEST(FinalExpansion_MissionsAndAchievementsSaveLoadAndCorruptFallback) {
     const std::string achPath = makeTempPath("test_achievements_tmp.dat");
     removeTempFile(achPath);
@@ -457,6 +579,25 @@ PAW_TEST(FinalExpansion_MissionsAndAchievementsSaveLoadAndCorruptFallback) {
         paw::ProgressionSystem prog(achPath);
         prog.startRun(paw::GameMode::Escape, 8107u);
         PAW_EXPECT_EQ(prog.activeMissionCount(), 3);
+        bool sawDestroyObjects = false;
+        for (std::uint32_t seed = 0u; seed < 6u; ++seed) {
+            prog.startRun(paw::GameMode::Escape, seed);
+            for (int i = 0; i < prog.activeMissionCount(); ++i) {
+                sawDestroyObjects = sawDestroyObjects ||
+                    prog.activeMissions()[static_cast<std::size_t>(i)].kind == paw::MissionKind::DestroyObjects;
+            }
+        }
+        bool sawFavoriteToy = false;
+        for (std::uint32_t seed = 0u; seed < 5u; ++seed) {
+            prog.startRun(paw::GameMode::Rescue, seed);
+            for (int i = 0; i < prog.activeMissionCount(); ++i) {
+                sawFavoriteToy = sawFavoriteToy ||
+                    prog.activeMissions()[static_cast<std::size_t>(i)].kind == paw::MissionKind::UseFavoriteToy;
+            }
+        }
+        PAW_EXPECT_TRUE(sawDestroyObjects);
+        PAW_EXPECT_TRUE(sawFavoriteToy);
+        prog.startRun(paw::GameMode::Escape, 8107u);
         // Nenhuma missao exclusiva de Resgate aparece no Modo Fuga
         for (int i = 0; i < prog.activeMissionCount(); ++i) {
             const paw::MissionKind k = prog.activeMissions()[static_cast<std::size_t>(i)].kind;

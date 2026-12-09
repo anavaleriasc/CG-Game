@@ -718,6 +718,30 @@ PAW_TEST(Assets_LoadArticulatedFourOwnersPartsMtlAndTextures) {
     }
 }
 
+PAW_TEST(Assets_LoadGameplayExpansionMeshesForRenderer) {
+    ObjPack pack;
+    std::string err;
+    PAW_EXPECT_TRUE(loadObjPack("assets/models/Gameplay_Expansion_Props.obj", pack, true, &err));
+
+    const char* requiredNames[] = {
+        "protective_collar",
+        "super_jump_boots",
+        "super_scent",
+        "butterfly_wing",
+        "timed_gate"
+    };
+    for (std::size_t n = 0; n < sizeof(requiredNames) / sizeof(requiredNames[0]); ++n) {
+        bool found = false;
+        for (std::size_t m = 0; m < pack.meshes.size(); ++m) {
+            if (pack.meshes[m].name == requiredNames[n] && !pack.meshes[m].empty()) {
+                found = true;
+                break;
+            }
+        }
+        PAW_EXPECT_TRUE(found);
+    }
+}
+
 PAW_TEST(Assets_LoadBlenderDogBiscuitModelAndTexture) {
     ObjMesh mesh;
     std::vector<ObjMaterialGroup> groups;

@@ -8,15 +8,14 @@ ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
 .SHELLFLAGS := /C
 CXX ?= g++
-PLATFORM_CXXFLAGS := -DFREEGLUT_STATIC
 DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32
 RELEASE_LDFLAGS := -static-libgcc -static-libstdc++ -lfreeglut_static -lglu32 -lopengl32 -lwinmm -lgdi32
 DEBUG_EXT := .exe
 RELEASE_EXT := .exe
 TEST_EXT := .exe
-MKDIR_CMD = if not exist "$(dir $@)" mkdir "$(dir $@)"
-CLEAN_CMD = if exist $(BUILD_DIR) rmdir /s /q $(BUILD_DIR)
-TEST_RUN = $(TEST_TARGET)
+MKDIR_CMD = if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+CLEAN_CMD = if exist "$(subst /,\,$(BUILD_DIR))" rmdir /s /q "$(subst /,\,$(BUILD_DIR))"
+TEST_RUN = $(subst /,\,$(TEST_TARGET))
 else
 SHELL := /bin/sh
 CXX ?= g++
@@ -35,7 +34,7 @@ endif
 # Nota GCC 6.3.0 x86: -fno-ipa-cp previne corrupcao de pilha em clones .constprop de metodos thiscall sob -O2
 COMMON_CXXFLAGS := -std=c++14 -Wall -Wextra -Wpedantic -MMD -MP -Isrc
 DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0
-RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -O2 -fno-ipa-cp -DNDEBUG
+RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(if $(filter Windows_NT,$(OS)),-DFREEGLUT_STATIC) -O2 -fno-ipa-cp -DNDEBUG
 TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests
 
 # Diretorios de saida (somente caminhos relativos)
@@ -66,7 +65,8 @@ LOGIC_SRCS := \
 	src/gameplay/ParticleSystem.cpp \
 	src/gameplay/World.cpp \
 	src/assets/ObjLoader.cpp \
-	src/assets/ImageLoader.cpp
+	src/assets/ImageLoader.cpp \
+	src/assets/TrueTypeFont.cpp
 
 # Fontes graficos e entrypoint FreeGLUT
 GRAPHICS_SRCS := \
@@ -98,7 +98,8 @@ TEST_SRCS := \
 	tests/test_vertical_gameplay.cpp \
 	tests/test_trampoline_highwall.cpp \
 	tests/test_assets.cpp \
-	tests/test_final_gameplay_expansion.cpp
+	tests/test_final_gameplay_expansion.cpp \
+	tests/test_true_type_font_and_menu.cpp
 
 DEBUG_OBJS   := $(patsubst %.cpp,$(DEBUG_OBJ_DIR)/%.o,$(APP_SRCS))
 RELEASE_OBJS := $(patsubst %.cpp,$(RELEASE_OBJ_DIR)/%.o,$(APP_SRCS))

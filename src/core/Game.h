@@ -49,8 +49,7 @@ public:
     void returnToMenu();
     void shutdown();
 
-    // Navegacao do Menu inicial (Main: 0=Jogar, 1=Instrucoes, 2=Recordes, 3=Sair;
-    // ModeSelect: 0=Modo Fuga, 1=Modo Resgate; DogSelect: catalogo de cachorros)
+    // Navegacao do menu principal, paginas, modos e selecao de personagens.
     void menuMoveSelection(int delta);
     void menuMoveVertical(int delta);
     void menuMoveHorizontal(int delta);
@@ -61,6 +60,10 @@ public:
     void startSelectedMode();
     void confirmDogSelection(bool playIntro = false);
     void menuGoBack();
+    void requestExitConfirmation();
+    void cancelExitConfirmation();
+    bool confirmExitConfirmation();
+    bool exitConfirmationOpen() const { return exitConfirmationOpen_; }
     void toggleMenuInstructions();
     void closeSubMenu();
     bool setInstructionsTab(int tab);
@@ -242,6 +245,7 @@ private:
     int modeSelectedOption_;
     int instructionsTab_;
     bool characterSelectFromMain_;
+    bool exitConfirmationOpen_;
 
     DogCatalog dogCatalog_;
     DogBreed selectedDogBreed_;

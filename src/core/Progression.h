@@ -44,12 +44,12 @@ struct RunMission {
 
 enum class AchievementId : int {
     FirstSteps = 0,       // Primeiros passos (completar 1 partida)
-    CookieLover = 1,      // Biscoitolatra (coletar 50 biscoitos acumulados)
+    CookieLover = 1,      // Amante de biscoitos (coletar 50 biscoitos acumulados)
     LimitlessMischief = 2,// Travessura sem limites (destruir 10 objetos em Travessura)
-    ComboMaster = 3,      // Mestre dos combos (alcancar multiplicador 3x ou maior)
-    BestFriend = 4,       // Melhor amiga (resgatar o cachorro no Modo Resgate)
+    ComboMaster = 3,      // Combo de elite (alcancar multiplicador 3x ou maior)
+    BestFriend = 4,       // Grande amizade (concluir resgate no Modo Resgate)
     FamiliarVoice = 5,    // Voz familiar (usar Chamado pelo nome [Q] 3 vezes)
-    Collector = 6,        // Colecionador (coletar 10 power-ups/itens especiais)
+    Collector = 6,        // Colecao especial (coletar 10 power-ups/itens especiais)
     MissionAccomplished = 7, // Objetivo cumprido (concluir 3 missoes de partida)
     Count = 8
 };
