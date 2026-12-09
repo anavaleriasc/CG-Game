@@ -222,7 +222,7 @@ PAW_TEST(Audio_GameEmitsExpectedSoundEventsForUiAndGameplay) {
     audio.shutdown();
 }
 
-PAW_TEST(Audio_IntroCutsceneEmitsSingleDogBarkWhenDogChasesButterfly) {
+PAW_TEST(Audio_IntroCutsceneEmitsTwoDogBarksOnButterflySightAndChase) {
     paw::Game game("", "", "");
     game.init(20261211u);
 
@@ -230,43 +230,61 @@ PAW_TEST(Audio_IntroCutsceneEmitsSingleDogBarkWhenDogChasesButterfly) {
     PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
     PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 0);
 
-    // Avanca ate 2.80s (imediatamente antes da ruptura da coleira em 2.85s): nenhum latido ainda
+    // Avanca ate 1.55s (imediatamente antes de o cachorro avistar a borboleta em 1.60s): 0 latidos
     const float dt = 0.05f;
-    for (int step = 0; step < 56; ++step) {
+    for (int step = 0; step < 31; ++step) {
+        game.advanceFrame(dt);
+    }
+    PAW_EXPECT_TRUE(game.introAnimTime() < paw::config::kIntroPhase1WalkEnd);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 0);
+
+    // Ao cruzar kIntroPhase1WalkEnd (1.60s), cachorro ve a borboleta e emite 1o latido
+    game.advanceFrame(dt);
+    game.advanceFrame(dt);
+    PAW_EXPECT_TRUE(game.introAnimTime() >= paw::config::kIntroPhase1WalkEnd);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+
+    // Avanca ate 2.80s (antes de romper a guia em 2.85s): ainda 1 latido
+    for (int step = 0; step < 23; ++step) {
         game.advanceFrame(dt);
     }
     PAW_EXPECT_TRUE(game.introAnimTime() < paw::config::kIntroPhase2AttentionEnd);
-    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 0);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
 
-    // Ao cruzar kIntroPhase2AttentionEnd (2.85s), o cachorro dispara atras da borboleta com 1 latido
+    // Ao cruzar kIntroPhase2AttentionEnd (2.85s), cachorro dispara atras da borboleta e emite 2o latido
     game.advanceFrame(dt);
     game.advanceFrame(dt);
     PAW_EXPECT_TRUE(game.introAnimTime() >= paw::config::kIntroPhase2AttentionEnd);
-    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 2);
 
-    // Ate o fim da cutscene (5.20s) e entrada em Playing, o latido nao repete em loop
+    // Ate o fim da cutscene (5.20s) e entrada em Playing, os latidos nao repetem em loop
     for (int step = 0; step < 50; ++step) {
         game.advanceFrame(dt);
     }
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
-    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 2);
 
-    // Pular a cutscene antes de 2.85s nao dispara latido atrasado ao entrar em Playing
+    // Pular a cutscene antes de 1.60s nao dispara latidos atrasados ao entrar em Playing
     game.startGameWithSeedAndIntro(paw::GameMode::Rescue, 20261212u);
     for (int step = 0; step < 20; ++step) {
         game.advanceFrame(dt);
     }
     game.skipIntroCutscene();
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
-    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 2);
 
-    // Nova cutscene completa emite novamente exatamente 1 latido (total acumulado = 2)
+    // Nova cutscene completa emite novamente exatamente 2 latidos (total acumulado = 4)
     game.startGameWithSeedAndIntro(paw::GameMode::Escape, 20261213u);
     for (int step = 0; step < 110; ++step) {
         game.advanceFrame(dt);
     }
     PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
-    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 2);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 4);
+
+    // Selecao de cachorro tambem dispara latido quando troca de raca
+    game.returnToMenu();
+    game.cycleSelectedDog(1);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 5);
 }
 
 PAW_TEST(Audio_VolumeStepsInMemoryScalingAndGamePersistence) {
@@ -292,8 +310,8 @@ PAW_TEST(Audio_VolumeStepsInMemoryScalingAndGamePersistence) {
 
     // Atenuacao PCM 16-bit em memoria nao altera o arquivo .wav em disco
     paw::WavHeaderInfo info;
-    PAW_EXPECT_TRUE(paw::AudioManager::inspectWavFile("assets/audio/sfx_dog_bark.wav", &info));
-    std::ifstream in("assets/audio/sfx_dog_bark.wav", std::ios::binary | std::ios::ate);
+    PAW_EXPECT_TRUE(paw::AudioManager::inspectWavFile("assets/audio/dragon-studio-dog-bark-382732.wav", &info));
+    std::ifstream in("assets/audio/dragon-studio-dog-bark-382732.wav", std::ios::binary | std::ios::ate);
     PAW_EXPECT_TRUE(in.is_open());
     const std::streamoff fileSize = in.tellg();
     in.seekg(0, std::ios::beg);

@@ -71,7 +71,7 @@ inline const char* defaultSoundAssetPath(SoundId id) {
         case SoundId::ObstacleHit:       return "assets/audio/mixkit-small-hit-in-a-game-2072.wav";
         case SoundId::ShieldBreak:       return "assets/audio/sfx_shield_break.wav";
         case SoundId::ObstacleDestroy:   return "assets/audio/sfx_obstacle_destroy.wav";
-        case SoundId::DogBark:           return "assets/audio/sfx_dog_bark.wav";
+        case SoundId::DogBark:           return "assets/audio/dragon-studio-dog-bark-382732.wav";
         case SoundId::AchievementUnlock: return "assets/audio/sfx_achievement.wav";
         case SoundId::Victory:           return "assets/audio/mixkit-winning-an-extra-bonus-2060.wav";
         case SoundId::GameOver:          return "assets/audio/mixkit-player-losing-or-failing-2042.wav";

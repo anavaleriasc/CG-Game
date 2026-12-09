@@ -654,7 +654,8 @@ Game::Game(
       biscuitAnimTime_(0.0f),
       gameOverAnimTime_(0.0f),
       introAnimTime_(0.0f),
-      introBarkTriggered_(false),
+      introAttentionBarkTriggered_(false),
+      introChaseBarkTriggered_(false),
       audioVolume_(0.80f),
       audioMuted_(false),
       smoothedFps_(60.0f),
@@ -751,7 +752,8 @@ void Game::startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed) {
     characterSelectFocus_ = 0;
     resetMatchEntities(worldSeed_);
     introAnimTime_ = 0.0f;
-    introBarkTriggered_ = false;
+    introAttentionBarkTriggered_ = false;
+    introChaseBarkTriggered_ = false;
     state_ = GameState::IntroCutscene;
     soundEvents_.push(SoundId::RunStart);
 }
@@ -761,7 +763,8 @@ void Game::skipIntroCutscene() {
         return;
     }
     introAnimTime_ = config::kIntroCutsceneDuration;
-    introBarkTriggered_ = true;
+    introAttentionBarkTriggered_ = true;
+    introChaseBarkTriggered_ = true;
     state_ = GameState::Playing;
     timestep_.resetAccumulator();
 }
@@ -1086,8 +1089,12 @@ bool Game::selectDogBreed(DogBreed breed) {
 }
 
 DogBreed Game::cycleSelectedDog(int delta) {
+    const DogBreed prev = selectedDogBreed_;
     selectedDogBreed_ = dogCatalog_.cycleSelectable(selectedDogBreed_, delta);
     soundEvents_.push(SoundId::UiNavigate);
+    if (selectedDogBreed_ != prev) {
+        soundEvents_.push(SoundId::DogBark);
+    }
     return selectedDogBreed_;
 }
 
@@ -1141,8 +1148,12 @@ int Game::advanceFrame(float rawFrameDt) {
                 introAnimTime_ += clampedDt;
                 biscuitAnimTime_ += clampedDt;
             }
-            if (!introBarkTriggered_ && introAnimTime_ >= config::kIntroPhase2AttentionEnd) {
-                introBarkTriggered_ = true;
+            if (!introAttentionBarkTriggered_ && introAnimTime_ >= config::kIntroPhase1WalkEnd) {
+                introAttentionBarkTriggered_ = true;
+                soundEvents_.push(SoundId::DogBark);
+            }
+            if (!introChaseBarkTriggered_ && introAnimTime_ >= config::kIntroPhase2AttentionEnd) {
+                introChaseBarkTriggered_ = true;
                 soundEvents_.push(SoundId::DogBark);
             }
             if (introAnimTime_ >= config::kIntroCutsceneDuration) {
@@ -3130,7 +3141,8 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     biscuitAnimTime_ = 0.0f;
     gameOverAnimTime_ = 0.0f;
     introAnimTime_ = 0.0f;
-    introBarkTriggered_ = false;
+    introAttentionBarkTriggered_ = false;
+    introChaseBarkTriggered_ = false;
     rescueFeedbackTimer_ = 0.0f;
     rescueFeedbackMessage_.clear();
 

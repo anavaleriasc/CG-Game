@@ -299,7 +299,8 @@ private:
     float biscuitAnimTime_;
     float gameOverAnimTime_;
     float introAnimTime_;
-    bool introBarkTriggered_;
+    bool introAttentionBarkTriggered_;
+    bool introChaseBarkTriggered_;
     float audioVolume_;
     bool audioMuted_;
     float smoothedFps_;
