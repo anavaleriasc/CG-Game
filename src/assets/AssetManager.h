@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "graphics/OpenGLPlatform.h"
+#include "graphics/GlPlatform.h"
 
 #include "core/DogCatalog.h"
 #include "core/OwnerCatalog.h"

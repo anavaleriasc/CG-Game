@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-#include "graphics/OpenGLPlatform.h"
+#include "graphics/GlPlatform.h"
 
 namespace paw {
 

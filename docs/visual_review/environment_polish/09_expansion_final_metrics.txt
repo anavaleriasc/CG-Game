@@ -1,9 +1,0 @@
-tag=09_expansion_final
-avg_fps=71.5924
-avg_frame_ms=13.968
-p95_frame_ms=20.431
-rendered_objects=301
-culled_objects=77
-loaded_textures=16
-loaded_models=97
-active_particles=4

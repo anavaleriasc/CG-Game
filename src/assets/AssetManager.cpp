@@ -5,8 +5,6 @@
 #include <cstdio>
 #include <fstream>
 
-#include "graphics/OpenGLPlatform.h"
-
 #include "assets/ImageLoader.h"
 #include "assets/ObjLoader.h"
 

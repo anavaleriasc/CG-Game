@@ -1,9 +1,0 @@
-tag=15_shield
-avg_fps=68.6574
-avg_frame_ms=14.5651
-p95_frame_ms=20.001
-rendered_objects=299
-culled_objects=77
-loaded_textures=45
-loaded_models=102
-active_particles=4

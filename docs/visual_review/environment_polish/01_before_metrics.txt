@@ -1,9 +1,0 @@
-tag=01_before
-avg_fps=136.342
-avg_frame_ms=7.33449
-p95_frame_ms=10.002
-rendered_objects=0
-culled_objects=0
-loaded_textures=1
-loaded_models=85
-active_particles=0

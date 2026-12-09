@@ -1,9 +1,0 @@
-tag=07_new_props
-avg_fps=74.837
-avg_frame_ms=13.3624
-p95_frame_ms=19.002
-rendered_objects=294
-culled_objects=77
-loaded_textures=16
-loaded_models=97
-active_particles=4

@@ -1,9 +1,0 @@
-tag=02_stageA
-avg_fps=123.16
-avg_frame_ms=8.11949
-p95_frame_ms=12
-rendered_objects=106
-culled_objects=0
-loaded_textures=16
-loaded_models=85
-active_particles=0
