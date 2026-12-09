@@ -72,6 +72,7 @@ Todos os parâmetros de balanceamento ficam centralizados em [`src/core/GameConf
 ## Documentação do Projeto
 
 - [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) — Auditoria empírica do ambiente, compiladores e bibliotecas (registro histórico da Fase 0).
+- [docs/MACOS.md](docs/MACOS.md) — Guia de compilação e execução nativa no macOS (Apple Silicon M1–M4 e Intel).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Arquitetura multimodal, `CharacterProfile`, `DogCatalog`, `OwnerAI`, `DogAI`, `LaneNavigation`, colisões, geração procedural e reciclagem.
 - [docs/GDD.md](docs/GDD.md) — Game Design Document completo dos dois modos, seleção cosmética de cachorros, controles, petiscos, captura, HUD e telas finais.
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) — Matriz de rastreabilidade dos requisitos acadêmicos da UFPI.
@@ -109,6 +110,16 @@ make -j$(nproc) test     # build/pega_toto_tests (headless, sem janela)
 
 # Opcional: regenerar as capturas de tela da documentação
 DISPLAY=:0 ./build/pega_toto --capture-showcase docs/screenshots
+```
+
+### Compilação no macOS (Apple Silicon e Intel)
+
+O projeto compila nativamente no macOS usando os frameworks `OpenGL` e `GLUT` da Apple (`clang++`) ou FreeGLUT via Homebrew (`USE_FREEGLUT=1`), com áudio nativo via `afplay`. Consulte o guia completo em [docs/MACOS.md](docs/MACOS.md):
+
+```bash
+xcode-select --install
+make -j$(sysctl -n hw.ncpu) all release test
+./build/pega_toto
 ```
 
 

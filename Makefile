@@ -8,6 +8,8 @@ ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
 .SHELLFLAGS := /C
 CXX ?= g++
+PLATFORM_CXXFLAGS :=
+RELEASE_OPT_FLAGS := -DFREEGLUT_STATIC -O2 -fno-ipa-cp -DNDEBUG
 DEBUG_LDFLAGS   := -lfreeglut -lglu32 -lopengl32 -lwinmm
 RELEASE_LDFLAGS := -static-libgcc -static-libstdc++ -lfreeglut_static -lglu32 -lopengl32 -lwinmm -lgdi32
 DEBUG_EXT := .exe
@@ -18,14 +20,26 @@ CLEAN_CMD = if exist "$(subst /,\,$(BUILD_DIR))" rmdir /s /q "$(subst /,\,$(BUIL
 TEST_RUN = $(subst /,\,$(TEST_TARGET))
 else
 SHELL := /bin/sh
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+CXX ?= clang++
+PLATFORM_CXXFLAGS := -DGL_SILENCE_DEPRECATION
+RELEASE_OPT_FLAGS := -O2 -DNDEBUG
+ifeq ($(USE_FREEGLUT),1)
+HOMEBREW_PREFIX ?= $(if $(wildcard /opt/homebrew/include/GL/freeglut.h),/opt/homebrew,/usr/local)
+PLATFORM_CXXFLAGS += -DFUR_AWAY_USE_FREEGLUT -I$(HOMEBREW_PREFIX)/include
+DEBUG_LDFLAGS   := -L$(HOMEBREW_PREFIX)/lib -lglut -framework OpenGL
+RELEASE_LDFLAGS := -L$(HOMEBREW_PREFIX)/lib -lglut -framework OpenGL
+else
+DEBUG_LDFLAGS   := -framework OpenGL -framework GLUT
+RELEASE_LDFLAGS := -framework OpenGL -framework GLUT
+endif
+else
 CXX ?= g++
 PLATFORM_CXXFLAGS :=
+RELEASE_OPT_FLAGS := -O2 -fno-ipa-cp -DNDEBUG
 DEBUG_LDFLAGS   := -lglut -lGLU -lGL
 RELEASE_LDFLAGS := -lglut -lGLU -lGL
-ifeq ($(shell uname -s),Darwin)
-CXX := clang++
-DEBUG_LDFLAGS := -framework GLUT -framework OpenGL
-RELEASE_LDFLAGS := -framework GLUT -framework OpenGL
 endif
 DEBUG_EXT :=
 RELEASE_EXT :=
@@ -39,7 +53,7 @@ endif
 # Nota GCC 6.3.0 x86: -fno-ipa-cp previne corrupcao de pilha em clones .constprop de metodos thiscall sob -O2
 COMMON_CXXFLAGS := -std=c++14 -Wall -Wextra -Wpedantic -MMD -MP -Isrc
 DEBUG_CXXFLAGS  := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0
-RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(if $(filter Windows_NT,$(OS)),-DFREEGLUT_STATIC -fno-ipa-cp) -O2 -DNDEBUG
+RELEASE_CXXFLAGS := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) $(RELEASE_OPT_FLAGS)
 TEST_CXXFLAGS   := $(COMMON_CXXFLAGS) $(PLATFORM_CXXFLAGS) -g -O0 -Itests -DPEGA_TOTO_HEADLESS_AUDIO
 
 # Diretorios de saida (somente caminhos relativos)

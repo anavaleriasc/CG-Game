@@ -180,7 +180,8 @@ std::string findExecutable(const char *name) {
   if (name == nullptr || name[0] == '\0') {
     return std::string();
   }
-  const char *fixedDirs[] = {"/usr/bin", "/bin", "/usr/local/bin"};
+  const char *fixedDirs[] = {"/usr/bin", "/bin", "/usr/local/bin",
+                             "/opt/homebrew/bin"};
   for (std::size_t i = 0; i < sizeof(fixedDirs) / sizeof(fixedDirs[0]); ++i) {
     std::string candidate = std::string(fixedDirs[i]) + "/" + name;
     if (::access(candidate.c_str(), X_OK) == 0) {

@@ -13,10 +13,16 @@
 #ifdef _WIN32
 #include <direct.h>
 #else
+#include <limits.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
-#include "graphics/OpenGLPlatform.h"
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+#include "graphics/GlPlatform.h"
 
 #include "assets/ImageLoader.h"
 #include "audio/AudioManager.h"
@@ -90,12 +96,86 @@ void requestCleanExit() {
         gApp->audio.shutdown();
         gApp->renderer.shutdown();
         gApp->game.shutdown();
-#ifdef __APPLE__
-        // Apple's GLUT cannot return from glutMainLoop; resources are released above.
-        std::exit(EXIT_SUCCESS);
-#else
+#if PAW_HAS_FREEGLUT
         glutLeaveMainLoop();
+#else
+        std::exit(0);
 #endif
+    }
+}
+
+bool dirOrFileExists(const std::string& path) {
+#ifdef _WIN32
+    struct _stat st;
+    return ::_stat(path.c_str(), &st) == 0;
+#else
+    struct stat st;
+    return ::stat(path.c_str(), &st) == 0;
+#endif
+}
+
+std::string parentDirectory(const std::string& path) {
+    const std::size_t sep = path.find_last_of("/\\");
+    if (sep == std::string::npos) {
+        return std::string();
+    }
+    if (sep == 0u) {
+        return path.substr(0u, 1u);
+    }
+    return path.substr(0u, sep);
+}
+
+std::string resolveExecutablePath(const char* argv0) {
+#if defined(__APPLE__)
+    uint32_t size = 0u;
+    (void)_NSGetExecutablePath(nullptr, &size);
+    if (size > 0u) {
+        std::vector<char> buf(size + 1u, '\0');
+        if (_NSGetExecutablePath(&buf[0], &size) == 0) {
+            return std::string(&buf[0]);
+        }
+    }
+#elif !defined(_WIN32)
+    char buf[PATH_MAX];
+    const ssize_t len = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1u);
+    if (len > 0) {
+        buf[len] = '\0';
+        return std::string(buf);
+    }
+#endif
+    return (argv0 != nullptr) ? std::string(argv0) : std::string();
+}
+
+void ensureProjectRootWorkingDir(const char* argv0) {
+    if (dirOrFileExists("assets/fonts/NotoSans-Regular.ttf") || dirOrFileExists("assets")) {
+        return;
+    }
+
+    const std::string exePath = resolveExecutablePath(argv0);
+    const std::string exeDir = parentDirectory(exePath);
+    if (exeDir.empty()) {
+        return;
+    }
+
+    const std::string candidates[] = {
+        exeDir,
+        exeDir + "/..",
+        exeDir + "/../Resources",
+        exeDir + "/../..",
+        exeDir + "/../../.."
+    };
+    for (std::size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
+        const std::string assetsPath = candidates[i] + "/assets";
+        if (dirOrFileExists(assetsPath)) {
+#ifdef _WIN32
+            ::_chdir(candidates[i].c_str());
+#else
+            if (::chdir(candidates[i].c_str()) == 0) {
+                return;
+            }
+#endif
+            return;
+        }
     }
 }
 
@@ -1160,9 +1240,20 @@ void onMouseButton(int button, int state, int x, int y) {
     }
 }
 
+#if PAW_HAS_FREEGLUT
 void onClose() {
     requestCleanExit();
 }
+#else
+void onAtExitCleanup() {
+    if (gApp != nullptr && !gApp->closing) {
+        gApp->closing = true;
+        gApp->audio.shutdown();
+        gApp->renderer.shutdown();
+        gApp->game.shutdown();
+    }
+}
+#endif
 
 } // namespace
 
@@ -1171,6 +1262,8 @@ void onClose() {
 // 3) Player/Collision/World/IAs: simulacao; 4) Renderer/HUD: apresentacao visual.
 // O contexto OpenGL precisa existir antes de criar texturas e listas de desenho.
 int main(int argc, char** argv) {
+    ensureProjectRootWorkingDir(argc > 0 ? argv[0] : nullptr);
+
     std::string showcaseDir;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--capture-showcase") == 0 && (i + 1) < argc) {
@@ -1191,7 +1284,7 @@ int main(int argc, char** argv) {
     }
 
     glutInit(&argc, argv);
-#ifndef __APPLE__
+#if PAW_HAS_FREEGLUT
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 #endif
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
@@ -1200,13 +1293,18 @@ int main(int argc, char** argv) {
 
     glutIgnoreKeyRepeat(1);
 
+    const int actualW = glutGet(GLUT_WINDOW_WIDTH);
+    const int actualH = glutGet(GLUT_WINDOW_HEIGHT);
+    const int initW = (actualW > 0) ? actualW : paw::config::kWindowWidth;
+    const int initH = (actualH > 0) ? actualH : paw::config::kWindowHeight;
+
     app.game.init(static_cast<std::uint32_t>(
         std::chrono::system_clock::now().time_since_epoch().count()));
     app.renderer.init();
     app.audio.init(app.visualReviewMode || !showcaseDir.empty());
     syncAudioFromGame();
-    app.renderer.reshape(paw::config::kWindowWidth, paw::config::kWindowHeight);
-    app.game.onViewportResized(paw::config::kWindowWidth, paw::config::kWindowHeight);
+    app.renderer.reshape(initW, initH);
+    app.game.onViewportResized(initW, initH);
     app.lastTickTime = SteadyClock::now();
     app.clockInitialized = true;
 
@@ -1220,10 +1318,10 @@ int main(int argc, char** argv) {
     glutMouseFunc(onMouseButton);
     glutPassiveMotionFunc(onPassiveMouseMotion);
     glutMotionFunc(onPassiveMouseMotion);
-#ifdef __APPLE__
-    glutWMCloseFunc(onClose);
-#else
+#if PAW_HAS_FREEGLUT
     glutCloseFunc(onClose);
+#else
+    std::atexit(onAtExitCleanup);
 #endif
 
     if (!showcaseDir.empty()) {

@@ -99,7 +99,9 @@ bool TrueTypeFont::loadDefault() {
         "C:/Windows/Fonts/segoeui.ttf",
         "C:/Windows/Fonts/arial.ttf",
         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Verdana.ttf"
     };
     for (std::size_t i = 0; i < sizeof(kFontPaths) / sizeof(kFontPaths[0]); ++i) {
         if (loadFile(kFontPaths[i])) {

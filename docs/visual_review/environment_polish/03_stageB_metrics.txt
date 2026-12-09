@@ -1,9 +1,0 @@
-tag=03_stageB
-avg_fps=98.1633
-avg_frame_ms=10.1871
-p95_frame_ms=14.986
-rendered_objects=230
-culled_objects=2
-loaded_textures=16
-loaded_models=85
-active_particles=0

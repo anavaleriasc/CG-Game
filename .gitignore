@@ -1,5 +1,10 @@
 # Diretórios de build e binários compilados
 build/
+pega_toto
+pega_toto.exe
+pega_toto.dSYM/
+fur_away*
+cmake-build-*/
 bin/
 obj/
 *.o
@@ -7,7 +12,11 @@ obj/
 *.d
 *.exe
 *.out
+*.app/
+*.dSYM/
 *.dll
+*.so
+*.dylib
 *.a
 *.lib
 *.pdb
@@ -30,6 +39,8 @@ backup_phase3_3/
 *.bak
 *.swp
 *~
+*.blend1
+.cache/
 __pycache__/
 *.pyc
 
@@ -47,7 +58,9 @@ __pycache__/
 # Sistema operacional (Windows / macOS)
 Thumbs.db
 Desktop.ini
+desktop.ini
 .DS_Store
+._*
 
 # Nota: modelos 3D Wavefront usam extensão .obj dentro de assets/models/
 # !assets/**/*.obj
