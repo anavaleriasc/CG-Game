@@ -40,6 +40,8 @@ class AudioManager {
 public:
     static constexpr std::size_t kSoundCount = static_cast<std::size_t>(SoundId::Count);
     static constexpr std::size_t kMaxVoices = 6u;
+    static constexpr float kDefaultVolume = 0.80f;
+    static constexpr float kVolumeStep = 0.10f;
 
     AudioManager();
     ~AudioManager();
@@ -60,6 +62,17 @@ public:
 
     void setVolume(float volume);
     float volume() const { return volume_; }
+    int volumePercent() const;
+    float adjustVolume(float delta);
+    float stepVolumeDown(float step = kVolumeStep);
+    float stepVolumeUp(float step = kVolumeStep);
+
+    static bool scaleWavPcm16Buffer(
+        const std::vector<std::uint8_t>& rawWav,
+        const WavHeaderInfo& info,
+        float gain,
+        std::vector<std::uint8_t>& outScaledWav
+    );
 
     AudioBackend backend() const { return backend_; }
     const char* backendName() const;

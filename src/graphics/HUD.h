@@ -56,7 +56,10 @@ enum class HudHitAction {
     PauseRestart,
     PauseMenu,
     EndPlayAgain,
-    EndMenu
+    EndMenu,
+    AudioMuteToggle,
+    AudioVolumeDown,
+    AudioVolumeUp
 };
 
 enum class HudAchievementIconKind {
@@ -204,6 +207,60 @@ public:
         int& outH
     );
 
+    static HudRect audioControlBarRect(
+        const DebugHudSnapshot& snapshot,
+        int viewportWidth,
+        int viewportHeight
+    ) {
+        const float w = static_cast<float>((viewportWidth > 0) ? viewportWidth : 1);
+        const float h = static_cast<float>((viewportHeight > 0) ? viewportHeight : 1);
+        const float barW = 148.0f;
+        const float barH = 32.0f;
+
+        if (snapshot.gameState == GameState::Menu) {
+            const float margin = clamp(((w < h) ? w : h) * 0.035f, 16.0f, 32.0f);
+            const float cardX1 = w - margin;
+            const float cardY1 = h - margin;
+            return HudRect(cardX1 - 18.0f - barW, cardY1 - 14.0f - barH,
+                           cardX1 - 18.0f, cardY1 - 14.0f);
+        }
+
+        const bool endCutsceneStrip =
+            snapshot.gameOverCaptureCutsceneActive && (snapshot.gameOverAnimTime < 1.75f);
+        if (snapshot.gameState == GameState::IntroCutscene || endCutsceneStrip) {
+            return HudRect(w - 14.0f - barW, h - 14.0f - barH, w - 14.0f, h - 14.0f);
+        }
+
+        return HudRect(w - 128.0f - barW, h - 14.0f - barH, w - 128.0f, h - 14.0f);
+    }
+
+    static HudRect audioMuteButtonRect(
+        const DebugHudSnapshot& snapshot,
+        int viewportWidth,
+        int viewportHeight
+    ) {
+        const HudRect bar = audioControlBarRect(snapshot, viewportWidth, viewportHeight);
+        return HudRect(bar.x0, bar.y0, bar.x0 + 84.0f, bar.y1);
+    }
+
+    static HudRect audioVolumeDownRect(
+        const DebugHudSnapshot& snapshot,
+        int viewportWidth,
+        int viewportHeight
+    ) {
+        const HudRect bar = audioControlBarRect(snapshot, viewportWidth, viewportHeight);
+        return HudRect(bar.x0 + 88.0f, bar.y0, bar.x0 + 116.0f, bar.y1);
+    }
+
+    static HudRect audioVolumeUpRect(
+        const DebugHudSnapshot& snapshot,
+        int viewportWidth,
+        int viewportHeight
+    ) {
+        const HudRect bar = audioControlBarRect(snapshot, viewportWidth, viewportHeight);
+        return HudRect(bar.x0 + 120.0f, bar.y0, bar.x1, bar.y1);
+    }
+
 private:
     static void drawMenuScreen(
         const DebugHudSnapshot& snapshot,
@@ -256,6 +313,12 @@ private:
         HudHitAction hoveredAction
     );
     static void drawVictoryScreen(
+        const DebugHudSnapshot& snapshot,
+        int width,
+        int height,
+        HudHitAction hoveredAction
+    );
+    static void drawAudioControlWidget(
         const DebugHudSnapshot& snapshot,
         int width,
         int height,

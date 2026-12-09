@@ -206,6 +206,7 @@ private:
     GLuint unitConeLowList_;
     GLuint biscuitList_;
     std::array<GLuint, 4> powerUpLists_;
+    std::array<GLuint, 2> dogBootLists_;
     mutable RenderFrameStats frameStats_;
     mutable std::array<GameplayParticle, kMaxGameplayParticles> particles_;
     mutable std::size_t nextParticleSlot_;

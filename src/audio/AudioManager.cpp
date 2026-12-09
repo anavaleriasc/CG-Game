@@ -38,7 +38,7 @@ std::uint32_t readLe32(const std::uint8_t* p) {
            (static_cast<std::uint32_t>(p[3]) << 24);
 }
 
-#if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
+#if !defined(FUR_AWAY_HEADLESS_AUDIO)
 bool parseWavBytes(const std::uint8_t* data, std::size_t size, WavHeaderInfo& info) {
     info = WavHeaderInfo();
     if (data == nullptr || size < 44u) {
@@ -180,7 +180,7 @@ AudioManager::AudioManager()
     : initialized_(false),
       backend_(AudioBackend::Null),
       muted_(false),
-      volume_(0.80f),
+      volume_(kDefaultVolume),
       elapsedTime_(0.0f),
       loadedAssetCount_(0),
       playedCount_(0),
@@ -542,6 +542,66 @@ bool AudioManager::dispatchBackend(std::size_t idx) {
             };
             ::execvp(exe, argv);
         } else {
+            // ALSA (aplay): aplica ganho em memoria via pipe sem alterar o .wav em disco
+            if (volume_ < 0.999f) {
+                std::ifstream in(wavPath, std::ios::binary | std::ios::ate);
+                if (in.is_open()) {
+                    const std::streamoff sz = in.tellg();
+                    if (sz >= 44) {
+                        std::vector<std::uint8_t> rawBuf(static_cast<std::size_t>(sz));
+                        in.seekg(0, std::ios::beg);
+                        if (in.read(reinterpret_cast<char*>(&rawBuf[0]), sz)) {
+                            WavHeaderInfo info;
+                            std::vector<std::uint8_t> scaledBuf;
+                            if (parseWavBytes(&rawBuf[0], rawBuf.size(), info) &&
+                                scaleWavPcm16Buffer(rawBuf, info, volume_, scaledBuf)) {
+                                int pipeFd[2] = {-1, -1};
+                                if (::pipe(pipeFd) == 0) {
+                                    const pid_t mid = ::fork();
+                                    if (mid == 0) {
+                                        ::close(pipeFd[0]);
+                                        const pid_t writer = ::fork();
+                                        if (writer == 0) {
+                                            std::size_t sent = 0u;
+                                            while (sent < scaledBuf.size()) {
+                                                const ssize_t n = ::write(
+                                                    pipeFd[1],
+                                                    &scaledBuf[sent],
+                                                    scaledBuf.size() - sent
+                                                );
+                                                if (n <= 0) {
+                                                    break;
+                                                }
+                                                sent += static_cast<std::size_t>(n);
+                                            }
+                                            ::close(pipeFd[1]);
+                                            ::_exit(0);
+                                        }
+                                        ::close(pipeFd[1]);
+                                        ::_exit(0);
+                                    } else if (mid > 0) {
+                                        ::close(pipeFd[1]);
+                                        ::waitpid(mid, nullptr, 0);
+                                        ::dup2(pipeFd[0], STDIN_FILENO);
+                                        ::close(pipeFd[0]);
+                                        char* const argv[] = {
+                                            const_cast<char*>(exe),
+                                            const_cast<char*>("-q"),
+                                            const_cast<char*>("-"),
+                                            nullptr
+                                        };
+                                        ::execvp(exe, argv);
+                                        ::_exit(127);
+                                    } else {
+                                        ::close(pipeFd[0]);
+                                        ::close(pipeFd[1]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             char* const argv[] = {
                 const_cast<char*>(exe),
                 const_cast<char*>("-q"),
@@ -567,11 +627,15 @@ void AudioManager::consumeAndPlay(SoundEventQueue& queue) {
 
 void AudioManager::setMuted(bool muted) {
     muted_ = muted;
+    if (muted_) {
 #if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
-    if (muted_ && backend_ == AudioBackend::WinMM) {
-        ::PlaySoundA(nullptr, nullptr, 0);
-    }
+        if (backend_ == AudioBackend::WinMM) {
+            ::PlaySoundA(nullptr, nullptr, 0);
+        }
+#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+        reapFinishedVoices(true);
 #endif
+    }
 }
 
 bool AudioManager::toggleMute() {
@@ -583,12 +647,87 @@ void AudioManager::setVolume(float volume) {
     if (std::isnan(volume)) {
         return;
     }
-    volume_ = clampUnit(volume);
+    const float clamped = clampUnit(volume);
+    const int pct = static_cast<int>(std::floor(clamped * 100.0f + 0.5f));
+    volume_ = static_cast<float>(pct) / 100.0f;
 #if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
     if (backend_ == AudioBackend::WinMM) {
         rebuildScaledWindowsBuffers();
     }
+#elif !defined(FUR_AWAY_HEADLESS_AUDIO)
+    if (volume_ <= 0.001f) {
+        reapFinishedVoices(true);
+    }
 #endif
+}
+
+int AudioManager::volumePercent() const {
+    return static_cast<int>(std::floor(clampUnit(volume_) * 100.0f + 0.5f));
+}
+
+float AudioManager::adjustVolume(float delta) {
+    if (std::isnan(delta)) {
+        return volume_;
+    }
+    setVolume(volume_ + delta);
+    return volume_;
+}
+
+float AudioManager::stepVolumeDown(float step) {
+    if (std::isnan(step) || step <= 0.0f) {
+        return volume_;
+    }
+    return adjustVolume(-step);
+}
+
+float AudioManager::stepVolumeUp(float step) {
+    if (std::isnan(step) || step <= 0.0f) {
+        return volume_;
+    }
+    if (muted_) {
+        setMuted(false);
+    }
+    return adjustVolume(step);
+}
+
+bool AudioManager::scaleWavPcm16Buffer(
+    const std::vector<std::uint8_t>& rawWav,
+    const WavHeaderInfo& info,
+    float gain,
+    std::vector<std::uint8_t>& outScaledWav
+) {
+    if (!info.valid || info.audioFormat != 1u || info.bitsPerSample != 16u || rawWav.empty()) {
+        outScaledWav.clear();
+        return false;
+    }
+    outScaledWav = rawWav;
+    const float clampedGain = clampUnit(gain);
+    if (clampedGain >= 0.999f) {
+        return true;
+    }
+    const std::size_t start = static_cast<std::size_t>(info.dataOffset);
+    if (start >= outScaledWav.size()) {
+        outScaledWav.clear();
+        return false;
+    }
+    const std::size_t end = std::min<std::size_t>(
+        outScaledWav.size(),
+        start + static_cast<std::size_t>(info.dataSize)
+    );
+    for (std::size_t pos = start; pos + 1u < end; pos += 2u) {
+        const std::int16_t sample = static_cast<std::int16_t>(
+            static_cast<std::uint16_t>(outScaledWav[pos]) |
+            (static_cast<std::uint16_t>(outScaledWav[pos + 1u]) << 8)
+        );
+        const long scaled = static_cast<long>(static_cast<float>(sample) * clampedGain);
+        const std::int16_t clamped = static_cast<std::int16_t>(
+            std::max<long>(-32768L, std::min<long>(32767L, scaled))
+        );
+        const std::uint16_t u = static_cast<std::uint16_t>(clamped);
+        outScaledWav[pos] = static_cast<std::uint8_t>(u & 0xFFu);
+        outScaledWav[pos + 1u] = static_cast<std::uint8_t>((u >> 8) & 0xFFu);
+    }
+    return true;
 }
 
 #if defined(_WIN32) && !defined(FUR_AWAY_HEADLESS_AUDIO)
@@ -600,28 +739,8 @@ void AudioManager::rebuildScaledWindowsBuffers() {
             scaledWavs_[i].clear();
             continue;
         }
-        scaledWavs_[i] = rawWavs_[i];
-        if (gain >= 0.999f) {
-            continue;
-        }
-        const WavHeaderInfo& info = wavInfos_[i];
-        const std::size_t start = static_cast<std::size_t>(info.dataOffset);
-        const std::size_t end = std::min<std::size_t>(
-            scaledWavs_[i].size(),
-            start + static_cast<std::size_t>(info.dataSize)
-        );
-        for (std::size_t pos = start; pos + 1u < end; pos += 2u) {
-            const std::int16_t sample = static_cast<std::int16_t>(
-                static_cast<std::uint16_t>(scaledWavs_[i][pos]) |
-                (static_cast<std::uint16_t>(scaledWavs_[i][pos + 1u]) << 8)
-            );
-            const long scaled = static_cast<long>(static_cast<float>(sample) * gain);
-            const std::int16_t clamped = static_cast<std::int16_t>(
-                std::max<long>(-32768L, std::min<long>(32767L, scaled))
-            );
-            const std::uint16_t u = static_cast<std::uint16_t>(clamped);
-            scaledWavs_[i][pos] = static_cast<std::uint8_t>(u & 0xFFu);
-            scaledWavs_[i][pos + 1u] = static_cast<std::uint8_t>((u >> 8) & 0xFFu);
+        if (!scaleWavPcm16Buffer(rawWavs_[i], wavInfos_[i], gain, scaledWavs_[i])) {
+            scaledWavs_[i] = rawWavs_[i];
         }
     }
 }

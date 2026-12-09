@@ -1,7 +1,12 @@
+#include <cmath>
+#include <vector>
+
 #include "TestFramework.h"
 
+#include "assets/ObjLoader.h"
 #include "assets/TrueTypeFont.h"
 #include "core/Game.h"
+#include "core/GameConfig.h"
 #include "graphics/DogVisualTuning.h"
 #include "graphics/HUD.h"
 #include "graphics/RenderTuning.h"
@@ -222,4 +227,118 @@ PAW_TEST(Game_NormalRunsVarySeedAndMenuSkipsTutorial) {
     PAW_EXPECT_EQ(game.world().seed(), 12345u);
     game.resetWithSeed(12345u);
     PAW_EXPECT_EQ(game.world().seed(), 12345u);
+}
+
+PAW_TEST(Renderer_SuperJumpBootsTuningFitsAllFourDogBreedsAndClearsOnExpiry) {
+    const paw::DogBreed breeds[4] = {
+        paw::DogBreed::Poodle,
+        paw::DogBreed::Corgi,
+        paw::DogBreed::Husky,
+        paw::DogBreed::Beagle
+    };
+    const char* breedDirs[4] = {"poodle", "corgi", "husky", "beagle"};
+    const char* legNames[4] = {
+        "front_leg_left",
+        "front_leg_right",
+        "rear_leg_left",
+        "rear_leg_right"
+    };
+
+    for (int b = 0; b < 4; ++b) {
+        const paw::DogBootVisualTuning boot = paw::dogBootVisualTuning(breeds[b]);
+        PAW_EXPECT_TRUE(boot.scale.x > 0.5f && boot.scale.x < 1.5f);
+        PAW_EXPECT_TRUE(boot.scale.y > 0.5f && boot.scale.y < 1.5f);
+        PAW_EXPECT_TRUE(boot.scale.z > 0.5f && boot.scale.z < 1.5f);
+
+        for (int l = 0; l < 4; ++l) {
+            const std::string path =
+                std::string("assets/models/characters/") + breedDirs[b] + "/parts/" + legNames[l] + ".obj";
+            paw::ObjMesh mesh;
+            std::vector<paw::ObjMaterialGroup> groups;
+            std::vector<paw::MtlMaterial> mats;
+            std::string err;
+            PAW_EXPECT_TRUE(paw::loadObjMeshWithMaterials(path, mesh, groups, mats, &err));
+            PAW_EXPECT_TRUE(!mesh.empty());
+
+            const float minY = mesh.boundsMin.y;
+            const float oz = (l >= 2) ? boot.rearOffsetZ : boot.frontOffsetZ;
+            const std::size_t vCount = mesh.vertexCount();
+            for (std::size_t v = 0; v < vCount; ++v) {
+                const float vx = mesh.positions[v * 3u + 0u];
+                const float vy = mesh.positions[v * 3u + 1u];
+                const float vz = mesh.positions[v * 3u + 2u];
+                const float ly = (vy - minY - boot.offsetY) / boot.scale.y;
+                const float lx = vx / boot.scale.x;
+                const float lz = (vz - oz) / boot.scale.z;
+                if (ly >= 0.0f && ly <= 0.048f) {
+                    const float soleR2 = (lx / 0.052f) * (lx / 0.052f) +
+                                         ((lz + 0.002f) / 0.068f) * ((lz + 0.002f) / 0.068f);
+                    PAW_EXPECT_TRUE(soleR2 <= 1.0f);
+                } else if (ly > 0.048f && ly <= 0.082f) {
+                    const float shaftR2 = (lx / 0.050f) * (lx / 0.050f) +
+                                          ((lz - 0.015f) / 0.052f) * ((lz - 0.015f) / 0.052f);
+                    PAW_EXPECT_TRUE(shaftR2 <= 1.0f);
+                }
+            }
+        }
+    }
+
+    // Ciclo de vida do Superpulo: desativado -> ativado -> expira apos 8s / limpa no reset
+    paw::Game game("", "", "");
+    game.init(20261215u);
+    game.startGameWithSeed(paw::GameMode::Escape, 20261215u);
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    PAW_EXPECT_FALSE(game.dogRenderState().superJumpActive);
+
+    game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperJumpBoots);
+    PAW_EXPECT_TRUE(game.dogRenderState().superJumpActive);
+
+    const int stepsForExpiry = static_cast<int>(paw::config::kSuperJumpBootsDuration / paw::config::kFixedTimeStep) + 5;
+    for (int i = 0; i < stepsForExpiry; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    PAW_EXPECT_FALSE(game.dogRenderState().superJumpActive);
+
+    game.mutablePlayerForTest().activatePowerUp(paw::PowerUpType::SuperJumpBoots);
+    PAW_EXPECT_TRUE(game.dogRenderState().superJumpActive);
+    game.reset();
+    PAW_EXPECT_FALSE(game.dogRenderState().superJumpActive);
+}
+
+PAW_TEST(HUD_AudioControlWidgetLayoutAndNonOverlapAcrossStates) {
+    auto rectsOverlap = [](const paw::HudRect& a, const paw::HudRect& b) -> bool {
+        return !(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0);
+    };
+
+    const int w = 1280;
+    const int h = 720;
+
+    paw::DebugHudSnapshot snap;
+    snap.gameState = paw::GameState::Menu;
+    snap.menuScreen = paw::MenuScreen::Main;
+    const paw::HudRect menuBar = paw::HUD::audioControlBarRect(snap, w, h);
+    const paw::HudRect menuMute = paw::HUD::audioMuteButtonRect(snap, w, h);
+    const paw::HudRect menuDown = paw::HUD::audioVolumeDownRect(snap, w, h);
+    const paw::HudRect menuUp = paw::HUD::audioVolumeUpRect(snap, w, h);
+    PAW_EXPECT_TRUE(menuBar.x1 <= static_cast<float>(w) && menuBar.y1 <= static_cast<float>(h));
+    PAW_EXPECT_FALSE(rectsOverlap(menuMute, menuDown));
+    PAW_EXPECT_FALSE(rectsOverlap(menuDown, menuUp));
+    PAW_EXPECT_FALSE(rectsOverlap(menuMute, menuUp));
+
+    // Em Playing, nao sobrepoe o botao [P] Pausa (w-122 .. w-14) nem o painel abaixo (h-52)
+    snap.gameState = paw::GameState::Playing;
+    const paw::HudRect playBar = paw::HUD::audioControlBarRect(snap, w, h);
+    const paw::HudRect pauseBtn(static_cast<float>(w) - 122.0f, static_cast<float>(h) - 46.0f,
+                                static_cast<float>(w) - 14.0f, static_cast<float>(h) - 14.0f);
+    const paw::HudRect pursuitWidget(static_cast<float>(w) - 274.0f, static_cast<float>(h) - 140.0f,
+                                     static_cast<float>(w) - 14.0f, static_cast<float>(h) - 52.0f);
+    PAW_EXPECT_FALSE(rectsOverlap(playBar, pauseBtn));
+    PAW_EXPECT_FALSE(rectsOverlap(playBar, pursuitWidget));
+
+    // Em IntroCutscene, fica no topo direito e nao sobrepoe [Pular >>] na base direita
+    snap.gameState = paw::GameState::IntroCutscene;
+    const paw::HudRect introBar = paw::HUD::audioControlBarRect(snap, w, h);
+    const paw::HudRect introSkip(static_cast<float>(w) - 196.0f, 12.0f,
+                                 static_cast<float>(w) - 18.0f, 44.0f);
+    PAW_EXPECT_FALSE(rectsOverlap(introBar, introSkip));
 }

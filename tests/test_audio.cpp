@@ -1,3 +1,8 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+
 #include "TestFramework.h"
 
 #include "audio/AudioManager.h"
@@ -214,5 +219,143 @@ PAW_TEST(Audio_GameEmitsExpectedSoundEventsForUiAndGameplay) {
     PAW_EXPECT_TRUE(audio.init(true));
     audio.consumeAndPlay(game.mutableSoundEvents());
     PAW_EXPECT_EQ(game.soundEvents().pending().size(), static_cast<std::size_t>(0));
+    audio.shutdown();
+}
+
+PAW_TEST(Audio_IntroCutsceneEmitsSingleDogBarkWhenDogChasesButterfly) {
+    paw::Game game("", "", "");
+    game.init(20261211u);
+
+    game.startGameWithSeedAndIntro(paw::GameMode::Escape, 20261211u);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 0);
+
+    // Avanca ate 2.80s (imediatamente antes da ruptura da coleira em 2.85s): nenhum latido ainda
+    const float dt = 0.05f;
+    for (int step = 0; step < 56; ++step) {
+        game.advanceFrame(dt);
+    }
+    PAW_EXPECT_TRUE(game.introAnimTime() < paw::config::kIntroPhase2AttentionEnd);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 0);
+
+    // Ao cruzar kIntroPhase2AttentionEnd (2.85s), o cachorro dispara atras da borboleta com 1 latido
+    game.advanceFrame(dt);
+    game.advanceFrame(dt);
+    PAW_EXPECT_TRUE(game.introAnimTime() >= paw::config::kIntroPhase2AttentionEnd);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+
+    // Ate o fim da cutscene (5.20s) e entrada em Playing, o latido nao repete em loop
+    for (int step = 0; step < 50; ++step) {
+        game.advanceFrame(dt);
+    }
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+
+    // Pular a cutscene antes de 2.85s nao dispara latido atrasado ao entrar em Playing
+    game.startGameWithSeedAndIntro(paw::GameMode::Rescue, 20261212u);
+    for (int step = 0; step < 20; ++step) {
+        game.advanceFrame(dt);
+    }
+    game.skipIntroCutscene();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 1);
+
+    // Nova cutscene completa emite novamente exatamente 1 latido (total acumulado = 2)
+    game.startGameWithSeedAndIntro(paw::GameMode::Escape, 20261213u);
+    for (int step = 0; step < 110; ++step) {
+        game.advanceFrame(dt);
+    }
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_EQ(game.soundEvents().emittedCount(paw::SoundId::DogBark), 2);
+}
+
+PAW_TEST(Audio_VolumeStepsInMemoryScalingAndGamePersistence) {
+    paw::AudioManager audio;
+    PAW_EXPECT_TRUE(audio.init(true));
+    PAW_EXPECT_EQ(audio.volumePercent(), 80);
+
+    audio.stepVolumeDown();
+    PAW_EXPECT_EQ(audio.volumePercent(), 70);
+    for (int i = 0; i < 10; ++i) {
+        audio.stepVolumeDown();
+    }
+    PAW_EXPECT_EQ(audio.volumePercent(), 0);
+    PAW_EXPECT_FALSE(audio.play(paw::SoundId::DogBark));
+
+    audio.setMuted(true);
+    PAW_EXPECT_TRUE(audio.isMuted());
+    // Aumentar volume desmuta e sobe 1 passo (0% -> 10%)
+    audio.stepVolumeUp();
+    PAW_EXPECT_FALSE(audio.isMuted());
+    PAW_EXPECT_EQ(audio.volumePercent(), 10);
+    PAW_EXPECT_TRUE(audio.play(paw::SoundId::DogBark));
+
+    // Atenuacao PCM 16-bit em memoria nao altera o arquivo .wav em disco
+    paw::WavHeaderInfo info;
+    PAW_EXPECT_TRUE(paw::AudioManager::inspectWavFile("assets/audio/sfx_dog_bark.wav", &info));
+    std::ifstream in("assets/audio/sfx_dog_bark.wav", std::ios::binary | std::ios::ate);
+    PAW_EXPECT_TRUE(in.is_open());
+    const std::streamoff fileSize = in.tellg();
+    in.seekg(0, std::ios::beg);
+    std::vector<std::uint8_t> raw(static_cast<std::size_t>(fileSize));
+    PAW_EXPECT_TRUE(static_cast<bool>(in.read(reinterpret_cast<char*>(&raw[0]), fileSize)));
+
+    std::vector<std::uint8_t> halfScaled;
+    PAW_EXPECT_TRUE(paw::AudioManager::scaleWavPcm16Buffer(raw, info, 0.50f, halfScaled));
+    PAW_EXPECT_EQ(halfScaled.size(), raw.size());
+    std::int64_t origAbsSum = 0;
+    std::int64_t halfAbsSum = 0;
+    const std::size_t endPos = std::min<std::size_t>(
+        raw.size(),
+        static_cast<std::size_t>(info.dataOffset) + static_cast<std::size_t>(info.dataSize)
+    );
+    for (std::size_t p = info.dataOffset; p + 1u < endPos; p += 2u) {
+        const std::int16_t s0 = static_cast<std::int16_t>(
+            static_cast<std::uint16_t>(raw[p]) | (static_cast<std::uint16_t>(raw[p + 1u]) << 8)
+        );
+        const std::int16_t s1 = static_cast<std::int16_t>(
+            static_cast<std::uint16_t>(halfScaled[p]) | (static_cast<std::uint16_t>(halfScaled[p + 1u]) << 8)
+        );
+        origAbsSum += std::abs(static_cast<int>(s0));
+        halfAbsSum += std::abs(static_cast<int>(s1));
+    }
+    PAW_EXPECT_TRUE(origAbsSum > 0);
+    PAW_EXPECT_TRUE(halfAbsSum > 0);
+    PAW_EXPECT_TRUE(halfAbsSum < (origAbsSum * 55) / 100);
+    PAW_EXPECT_TRUE(halfAbsSum > (origAbsSum * 45) / 100);
+
+    std::vector<std::uint8_t> zeroScaled;
+    PAW_EXPECT_TRUE(paw::AudioManager::scaleWavPcm16Buffer(raw, info, 0.0f, zeroScaled));
+    std::int64_t zeroAbsSum = 0;
+    for (std::size_t p = info.dataOffset; p + 1u < endPos; p += 2u) {
+        const std::int16_t sz = static_cast<std::int16_t>(
+            static_cast<std::uint16_t>(zeroScaled[p]) | (static_cast<std::uint16_t>(zeroScaled[p + 1u]) << 8)
+        );
+        zeroAbsSum += std::abs(static_cast<int>(sz));
+    }
+    PAW_EXPECT_EQ(zeroAbsSum, static_cast<std::int64_t>(0));
+
+    // Estado de volume e mudo no Game persiste entre partidas e retorno ao menu
+    paw::Game game("", "", "");
+    game.init(20261214u);
+    PAW_EXPECT_EQ(game.hudSnapshot().audioVolumePercent, 80);
+    PAW_EXPECT_FALSE(game.hudSnapshot().audioMuted);
+
+    game.stepAudioVolumeDown();
+    game.stepAudioVolumeDown();
+    PAW_EXPECT_TRUE(game.toggleAudioMute());
+    PAW_EXPECT_EQ(game.hudSnapshot().audioVolumePercent, 60);
+    PAW_EXPECT_TRUE(game.hudSnapshot().audioMuted);
+
+    game.startGameWithSeed(paw::GameMode::Escape, 20261214u);
+    game.reset();
+    game.returnToMenu();
+    PAW_EXPECT_EQ(game.hudSnapshot().audioVolumePercent, 60);
+    PAW_EXPECT_TRUE(game.hudSnapshot().audioMuted);
+
+    game.stepAudioVolumeUp();
+    PAW_EXPECT_EQ(game.hudSnapshot().audioVolumePercent, 70);
+    PAW_EXPECT_FALSE(game.hudSnapshot().audioMuted);
+
     audio.shutdown();
 }

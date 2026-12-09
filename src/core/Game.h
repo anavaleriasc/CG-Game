@@ -136,6 +136,16 @@ public:
     void onViewportResized(int width, int height);
     void onWindowMinimized();
 
+    // Controle de volume e mudo (0% .. 100%, independente do loop de gameplay)
+    float audioVolume() const { return audioVolume_; }
+    int audioVolumePercent() const;
+    bool isAudioMuted() const { return audioMuted_; }
+    void setAudioVolume(float volume);
+    float stepAudioVolumeDown(float step = 0.10f);
+    float stepAudioVolumeUp(float step = 0.10f);
+    void setAudioMuted(bool muted);
+    bool toggleAudioMute();
+
     // Consultas somente leitura para Renderer, HUD e testes
     GameMode gameMode() const { return gameMode_; }
     CharacterType controlledCharacter() const;
@@ -289,6 +299,9 @@ private:
     float biscuitAnimTime_;
     float gameOverAnimTime_;
     float introAnimTime_;
+    bool introBarkTriggered_;
+    float audioVolume_;
+    bool audioMuted_;
     float smoothedFps_;
     float rescueFeedbackTimer_;
     std::string rescueFeedbackMessage_;
