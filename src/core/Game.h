@@ -305,6 +305,7 @@ private:
     WorldEventType activeWorldEvent_;
     float worldEventTimer_;
     float worldEventBannerTimer_;
+    float shieldSmokeTimer_;
     char worldEventBannerText_[64];
     float nextWorldEventDistance_;
     int worldEventCycleCount_;

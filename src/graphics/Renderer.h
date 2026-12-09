@@ -54,9 +54,9 @@ private:
     void drawSkyDomeAndClouds(const Vec3& cameraEye, float animTime) const;
     void drawHorizonBackdrop(const Vec3& cameraEye, float animTime, bool includeRearBackdrop) const;
 
-    void drawWorld(const World& world, float biscuitAnimTime, const Vec3& cameraEye, bool cullBehindCamera) const;
+    void drawWorld(const World& world, float biscuitAnimTime, const Vec3& cameraEye, bool cullBehindCamera, bool mischiefActive) const;
     void drawRearStreetExtension(const World& world, float maxZBack, float biscuitAnimTime) const;
-    void drawSegment(const World& world, const Segment& segment, float biscuitAnimTime, const Vec3& cameraEye, bool cullBehindCamera) const;
+    void drawSegment(const World& world, const Segment& segment, float biscuitAnimTime, const Vec3& cameraEye, bool cullBehindCamera, bool mischiefActive) const;
     void drawResidentialLot(const HouseProp& house, float zFront, float zBack, bool isLeft) const;
     void drawStreetDetails(const Segment& segment) const;
     void drawSceneryPropPlacement(const SceneryPropPlacement& placement, float worldX, float baseY, float worldZ) const;

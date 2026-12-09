@@ -668,6 +668,7 @@ Game::Game(
       activeWorldEvent_(WorldEventType::None),
       worldEventTimer_(0.0f),
       worldEventBannerTimer_(0.0f),
+      shieldSmokeTimer_(0.0f),
       nextWorldEventDistance_(config::kWorldEventIntervalDistance),
       worldEventCycleCount_(0) {
     worldEventBannerText_[0] = '\0';
@@ -700,11 +701,11 @@ void Game::setGameMode(GameMode mode) {
 }
 
 void Game::startGame() {
-    startGameWithSeed(gameMode_, worldSeed_);
+    startGameWithSeed(gameMode_, worldSeed_ * 1664525u + 1013904223u);
 }
 
 void Game::startGame(GameMode mode) {
-    startGameWithSeed(mode, worldSeed_);
+    startGameWithSeed(mode, worldSeed_ * 1664525u + 1013904223u);
 }
 
 void Game::startGameWithSeed(std::uint32_t seed) {
@@ -725,11 +726,11 @@ void Game::startGameWithSeed(GameMode mode, std::uint32_t seed) {
 }
 
 void Game::startGameWithIntro() {
-    startGameWithSeedAndIntro(gameMode_, worldSeed_);
+    startGameWithSeedAndIntro(gameMode_, worldSeed_ * 1664525u + 1013904223u);
 }
 
 void Game::startGameWithIntro(GameMode mode) {
-    startGameWithSeedAndIntro(mode, worldSeed_);
+    startGameWithSeedAndIntro(mode, worldSeed_ * 1664525u + 1013904223u);
 }
 
 void Game::startGameWithSeedAndIntro(GameMode mode, std::uint32_t seed) {
@@ -756,7 +757,7 @@ void Game::skipIntroCutscene() {
 }
 
 void Game::reset() {
-    resetWithSeed(worldSeed_);
+    resetWithSeed(worldSeed_ * 1664525u + 1013904223u);
 }
 
 void Game::resetWithSeed(std::uint32_t seed) {
@@ -919,13 +920,7 @@ void Game::startSelectedMode() {
     selectedDogBreed_ = dogCatalog_.resolveOrDefault(selectedDogBreed_).breed;
     selectedOwnerAvatar_ = ownerCatalog_.resolveOrDefault(selectedOwnerAvatar_).avatar;
     characterSelectFocus_ = 0;
-    const bool shouldEnableOnboarding =
-        !progression_.hasCompletedOnboarding(chosen) || tutorialReplayRequested_;
     startGameWithIntro(chosen);
-    if (shouldEnableOnboarding) {
-        enableOnboardingForRun(false);
-        tutorialReplayRequested_ = false;
-    }
 }
 
 void Game::confirmDogSelection(bool playIntro) {
@@ -939,16 +934,10 @@ void Game::confirmDogSelection(bool playIntro) {
         menuScreen_ = MenuScreen::Main;
         return;
     }
-    const bool shouldEnableOnboarding =
-        playIntro && (!progression_.hasCompletedOnboarding(gameMode_) || tutorialReplayRequested_);
     if (playIntro) {
         startGameWithIntro(gameMode_);
     } else {
         startGame(gameMode_);
-    }
-    if (shouldEnableOnboarding) {
-        enableOnboardingForRun(false);
-        tutorialReplayRequested_ = false;
     }
 }
 
@@ -1102,6 +1091,7 @@ int Game::advanceFrame(float rawFrameDt) {
                    isFiniteFloat(rawFrameDt) && rawFrameDt > 0.0f) {
             const float clampedDt = clamp(rawFrameDt, 0.0f, config::kMaxFrameDelta);
             gameOverAnimTime_ += clampedDt;
+            shieldSmokeTimer_ = std::max(0.0f, shieldSmokeTimer_ - clampedDt);
         }
         return 0;
     }
@@ -1245,7 +1235,7 @@ void Game::updateWorldEvents(float dt) {
             worldEventBannerText_, sizeof(worldEventBannerText_),
             "%s",
             (activeWorldEvent_ == WorldEventType::CookieFestival)
-                ? "FESTIVAL DE BISCOITOS A FRENTE!"
+                ? ""
                 : "DIA DE MUDANCA NA VIZINHANCA!"
         );
     }
@@ -1439,6 +1429,7 @@ void Game::syncProgressionFrame() {
 }
 
 void Game::fixedUpdateEscape(float dt) {
+    shieldSmokeTimer_ = std::max(0.0f, shieldSmokeTimer_ - dt);
     const float diff = difficultyFactor();
     const float targetBaseSpeed = progressiveBaseSpeed();
     const bool onboardingProtection = onboardingActive_ &&
@@ -1713,6 +1704,7 @@ void Game::fixedUpdateEscape(float dt) {
             player_.applyProtectedShieldDisplacement(
                 player_.currentLane(), 0, 0.0f, fallbackSafeZ);
             world_.clearAllObstaclesAndHazards();
+            shieldSmokeTimer_ = config::kShieldSmokeScreenDuration;
             collarPreventedMajorHit = true;
         }
 
@@ -2749,7 +2741,8 @@ DebugHudSnapshot Game::hudSnapshot() const {
     snap.mudSlowRemaining = player_.mudSlowTimeRemaining();
     snap.sprinklerSlowRemaining = player_.sprinklerSlowTimeRemaining();
     snap.shieldClearRemaining = 0.0f;
-    snap.shieldSmokeIntensity = 0.0f;
+    snap.shieldSmokeIntensity = clamp(shieldSmokeTimer_ /
+        (config::kShieldSmokeScreenDuration - config::kShieldSmokeOpaqueDuration), 0.0f, 1.0f);
 
     snap.comboCount = combo_.actionCount();
     snap.comboMultiplier = combo_.multiplier();
@@ -3013,6 +3006,7 @@ void Game::resetMatchEntities(std::uint32_t seed) {
     activeWorldEvent_ = WorldEventType::None;
     worldEventTimer_ = 0.0f;
     worldEventBannerTimer_ = 0.0f;
+    shieldSmokeTimer_ = 0.0f;
     worldEventBannerText_[0] = '\0';
     nextWorldEventDistance_ = config::kWorldEventIntervalDistance;
     worldEventCycleCount_ = 0;
@@ -3043,6 +3037,10 @@ void Game::resetMatchEntities(std::uint32_t seed) {
 }
 
 void Game::triggerGameOver(GameOverReason reason) {
+    if (reason == GameOverReason::RepeatedMinorCollision) {
+        world_.clearAllObstaclesAndHazards();
+        shieldSmokeTimer_ = config::kShieldSmokeScreenDuration;
+    }
     state_ = GameState::GameOver;
     gameOverReason_ = reason;
     gameOverAnimTime_ = 0.0f;

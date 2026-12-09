@@ -284,6 +284,7 @@ constexpr int kMainMenuOptionCount = 7; // Jogar, paginas internas e Sair
 // ============================================================================
 constexpr float kProtectiveCollarDuration = 15.0f;
 constexpr float kShieldClearObstaclesDuration = 5.0f; // Apos quebrar o escudo, obstaculos somem por 5s
+constexpr float kShieldSmokeOpaqueDuration = 0.45f;
 constexpr float kShieldSmokeScreenDuration = 1.45f;   // Fumaca na tela mascarando a remocao dos obstaculos
 constexpr float kSuperJumpBootsDuration = 8.0f;
 constexpr float kSuperJumpImpulseMultiplier = 1.26f; // ~1.25x do salto normal (~2.85m discreto -> supera HighWall 2.60m)
@@ -468,8 +469,8 @@ constexpr float kCamThirdPersonTargetYScale = 0.12f;
 
 // Camera principal do Modo Resgate (atras e acima da tutora, mostrando cachorro e obstaculos a frente)
 constexpr float kCamRescueOffsetX = 0.0f;
-constexpr float kCamRescueOffsetY = 3.25f;
-constexpr float kCamRescueOffsetZ = 5.55f;
+constexpr float kCamRescueOffsetY = 2.85f;
+constexpr float kCamRescueOffsetZ = 4.35f;
 constexpr float kCamRescueLookAheadZ = 14.2f;
 constexpr float kCamRescueLookY = 1.08f;
 constexpr float kCamRescueFollowXScale = 0.58f;
