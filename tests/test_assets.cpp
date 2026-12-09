@@ -132,13 +132,15 @@ PAW_TEST(Assets_LoadMainMenuBackgroundBmp) {
 PAW_TEST(Assets_LoadMenuBackgroundJpegsAndFallbackSafely) {
     ImageData initialImage;
     std::string err;
-    PAW_EXPECT_TRUE(loadJpeg24("imagem_inicial.jpeg", initialImage, &err));
+    PAW_EXPECT_TRUE(
+        loadJpeg24("assets/textures/imagem_inicial.jpeg", initialImage, &err));
     PAW_EXPECT_TRUE(initialImage.valid());
     PAW_EXPECT_EQ(initialImage.width, 2720);
     PAW_EXPECT_EQ(initialImage.height, 1530);
 
     ImageData secondaryImage;
-    PAW_EXPECT_TRUE(loadJpeg24("imagem_de_fundo.jpeg", secondaryImage, &err));
+    PAW_EXPECT_TRUE(loadJpeg24("assets/textures/imagem_de_fundo.jpeg",
+                               secondaryImage, &err));
     PAW_EXPECT_TRUE(secondaryImage.valid());
     PAW_EXPECT_EQ(secondaryImage.width, 2720);
     PAW_EXPECT_EQ(secondaryImage.height, 1530);

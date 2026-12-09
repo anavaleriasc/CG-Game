@@ -2757,6 +2757,9 @@ void Renderer::drawBiscuit(const Biscuit& biscuit, float animTime, float shadowY
         glRotatef(10.0f * std::sin(animTime * 2.6f + phase), 0.0f, 0.0f, 1.0f);
 
         if (assets_.hasBiscuitModel()) {
+            // O OBJ esta deitado no plano XZ (eixo maior em X); +90 em X coloca Z na vertical
+            // mantendo o comprimento maior na horizontal e preservando o giro no eixo Y.
+            glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
             assets_.drawBiscuitModel();
         } else if (biscuitList_ != 0u) {
             glCallList(biscuitList_);

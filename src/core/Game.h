@@ -11,6 +11,7 @@
 #include "core/GameplayEvents.h"
 #include "core/HighScore.h"
 #include "core/Progression.h"
+#include "core/SoundEvents.h"
 #include "gameplay/Camera.h"
 #include "gameplay/Collision.h"
 #include "gameplay/ComboSystem.h"
@@ -155,6 +156,9 @@ public:
     const CollisionFrameResult& lastCollisionResult() const { return lastCollisionResult_; }
     const ComboSystem& comboSystem() const { return combo_; }
     const GameplayEventLog& eventLog() const { return eventLog_; }
+    const SoundEventQueue& soundEvents() const { return soundEvents_; }
+    SoundEventQueue& mutableSoundEvents() { return soundEvents_; }
+    void clearPendingSoundEvents() { soundEvents_.clearPending(); }
     const ParticleSystem& particleSystem() const { return particles_; }
     const ProgressionSystem& progression() const { return progression_; }
     ProgressionSystem& mutableProgressionForTest() { return progression_; }
@@ -262,6 +266,7 @@ private:
     CollisionFrameResult lastCollisionResult_;
     ComboSystem combo_;
     GameplayEventLog eventLog_;
+    SoundEventQueue soundEvents_;
     ParticleSystem particles_;
     ProgressionSystem progression_;
     Camera camera_;
