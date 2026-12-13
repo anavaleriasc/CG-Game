@@ -1,0 +1,12 @@
+# Blender 5.3.0 MTL File: 'owner.blend'
+# www.blender.org
+
+newmtl Mat_Skin
+Ns 57.600006
+Ka 1.000000 1.000000 1.000000
+Ks 0.140000 0.140000 0.140000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd ../textures/skin_diffuse.png

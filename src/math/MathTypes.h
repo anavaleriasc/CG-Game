@@ -6,6 +6,8 @@ namespace paw {
 
 constexpr float kEpsilon = 1e-6f;
 constexpr float kPi = 3.14159265358979323846f;
+constexpr float kRadToDeg = 180.0f / kPi;
+constexpr float kDegToRad = kPi / 180.0f;
 
 inline bool isFiniteFloat(float value) {
     return std::isfinite(value);

@@ -1,0 +1,9 @@
+tag=14_biscuit_blender
+avg_fps=65.1178
+avg_frame_ms=15.3568
+p95_frame_ms=22
+rendered_objects=299
+culled_objects=77
+loaded_textures=45
+loaded_models=102
+active_particles=4

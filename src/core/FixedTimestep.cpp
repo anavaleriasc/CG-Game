@@ -17,6 +17,10 @@ FixedTimestep::FixedTimestep(float fixedDt, float maxFrameDelta, int maxSubSteps
     }
 }
 
+// APRESENTACAO - Independencia da taxa de quadros.
+// O acumulador converte o tempo real em passos iguais de fisica (1/60 s).
+// Um quadro lento pode executar varios passos; um quadro rapido pode nao executar
+// nenhum. O limite de delta/subpassos evita tentar recuperar uma pausa muito longa.
 int FixedTimestep::consumeSteps(float rawFrameDt) {
     if (!isFiniteFloat(rawFrameDt) || rawFrameDt <= 0.0f) {
         return 0;

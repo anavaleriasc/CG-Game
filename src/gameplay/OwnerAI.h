@@ -6,6 +6,7 @@
 #include "core/GameConfig.h"
 #include "core/GameState.h"
 #include "gameplay/Player.h"
+#include "gameplay/WalkableSurface.h"
 #include "gameplay/World.h"
 #include "math/MathTypes.h"
 
@@ -16,12 +17,22 @@ struct OwnerLaneAssessment {
     float clearanceDistance;
     std::uint64_t nearestObstacleId;
     ObstacleType nearestObstacleType;
+    bool hasAccessibleRamp;
+    float rampDistance;
+    float rampEndHeight;
+    bool hasSameHeightPlatform;
+    bool impliesDropOff;
 
     OwnerLaneAssessment()
         : blocked(false),
           clearanceDistance(1000.0f),
           nearestObstacleId(0),
-          nearestObstacleType(ObstacleType::LowJumpable) {}
+          nearestObstacleType(ObstacleType::LowJumpable),
+          hasAccessibleRamp(false),
+          rampDistance(1000.0f),
+          rampEndHeight(0.0f),
+          hasSameHeightPlatform(false),
+          impliesDropOff(false) {}
 };
 
 class OwnerAI {
@@ -33,7 +44,13 @@ public:
     // Atualiza percepcao, transicoes da FSM, movimento fisico independente,
     // colisoes da propria tutora contra o World e verificacao espacial de captura.
     // Retorna true se a tutora efetuou CAPTURE neste passo.
-    bool update(float dt, const Player& player, World& world, float progressiveBaseSpeed);
+    bool update(
+        float dt,
+        const Player& player,
+        World& world,
+        float progressiveBaseSpeed,
+        bool onboardingSoftCap = false
+    );
 
     // Utilitario para testes unitarios posicionarem a tutora em cenarios especificos
     void setPositionAndSpeedForTest(const Vec3& pos, float speed);
@@ -42,6 +59,14 @@ public:
     const Vec3& position() const { return position_; }
     const Vec3& previousPosition() const { return previousPosition_; }
     float longitudinalSpeed() const { return longitudinalSpeed_; }
+    float verticalVelocity() const { return verticalVelocity_; }
+    bool isGrounded() const { return grounded_; }
+    bool isBoostedJumping() const { return !grounded_ && boostedJump_; }
+    const SurfaceContact& surfaceContact() const { return surfaceContact_; }
+    std::uint64_t supportSurfaceId() const { return surfaceContact_.surfaceId; }
+    SurfaceType supportSurfaceType() const { return surfaceContact_.surfaceType; }
+    float supportHeight() const { return surfaceContact_.supportHeight; }
+    float supportSlopeDegrees() const { return surfaceContact_.slopeAngleRadians * kRadToDeg; }
     int currentLane() const { return currentLane_; }
     int targetLane() const { return targetLane_; }
     OwnerState state() const { return state_; }
@@ -74,6 +99,7 @@ private:
     int selectBestSafeLane(
         const std::array<OwnerLaneAssessment, 3>& assessments,
         int playerTargetLane,
+        float playerY,
         bool emergencyAvoid
     ) const;
     float computeDesiredSpeed(
@@ -85,12 +111,17 @@ private:
 
     void beginLaneTransition(int newTargetLane);
     void updateLateralMovement(float dt);
+    void updateVerticalPhysics(float dt, const World& world);
     bool checkOwnObstacleCollision(const AABB& prevBounds, const AABB& currBounds, World& world);
-    bool checkCaptureCondition(const Player& player, float prevOwnerZ) const;
+    bool checkCaptureCondition(const Player& player, float prevOwnerZ, const World* world = nullptr) const;
 
     Vec3 position_;
     Vec3 previousPosition_;
     float longitudinalSpeed_;
+    float verticalVelocity_;
+    bool grounded_;
+    bool boostedJump_;
+    SurfaceContact surfaceContact_;
 
     int currentLane_;
     int targetLane_;

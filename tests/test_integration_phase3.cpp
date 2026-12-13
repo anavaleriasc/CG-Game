@@ -54,14 +54,14 @@ PAW_TEST(IntegrationPhase3_FullStateFlowMenuPlayingPausedGameOverMenu) {
     PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
     PAW_EXPECT_FALSE(game.movePlayerLeft());
 
-    // Navegacao do Menu principal (4 opcoes na Fase 3.1: Jogar, Instrucoes, Recordes, Sair)
+    // Navegacao do Menu principal (7 opcoes, incluindo Sair)
     game.menuMoveSelection(1);
     PAW_EXPECT_EQ(game.menuSelectedOption(), 1);
     game.toggleMenuInstructions();
     PAW_EXPECT_TRUE(game.showMenuInstructions());
     game.toggleMenuInstructions();
     PAW_EXPECT_FALSE(game.showMenuInstructions());
-    game.menuMoveSelection(3); // 1 + 3 = 4 % 4 = 0
+    game.menuMoveSelection(6); // 1 + 6 = 7 % 7 = 0
     PAW_EXPECT_EQ(game.menuSelectedOption(), 0);
 
     // 2. Menu -> Playing
@@ -500,4 +500,308 @@ PAW_TEST(IntegrationPhase3_RepeatedMischiefModeActivationsWithOwnerAI) {
     // Modo Travessura abriu distancia, e politica gradual da OwnerAI impediu afastamento excessivo do pool
     PAW_EXPECT_TRUE(maxChaseGap > paw::config::kInitialChaseDistance + 6.0f);
     PAW_EXPECT_TRUE(maxChaseGap < 65.0f);
+}
+
+PAW_TEST(IntegrationPhase3_GameOverPickupAnimationAdvancesVisuallyWhileGameplayStaysFrozen) {
+    paw::Game game("");
+    game.init(9340u);
+    game.startGame();
+    game.mutableWorldForTest().clearAllGameplayEntities();
+
+    // Colisao frontal grave aciona GameOver no Modo Fuga
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
+        paw::World::createCanonicalObstacle(
+            9341u, paw::ObstacleType::HighBlocking, paw::ObstacleVisualStyle::ParkedCar, 0, -3.0f
+        )
+    ));
+    for (int i = 0; i < 60 && game.state() == paw::GameState::Playing; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
+    PAW_EXPECT_TRUE(game.isGameOverCaptureCutsceneActive());
+
+    const int frozenScore = game.score();
+    const float frozenPlayerZ = game.player().position().z;
+    const float frozenOwnerZ = game.owner().position().z;
+
+    bool sawRunApproach = false;
+    bool sawScoopCrouch = false;
+    bool sawDogLiftedIntoArms = false;
+
+    // Simula 2.2s de frames de apresentacao: 0 passos de gameplay, animacao visual evolui ate o colo
+    for (int f = 0; f < 132; ++f) {
+        PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
+        const paw::OwnerRenderState ownerVis = game.ownerRenderState();
+        const paw::DogRenderState dogVis = game.dogRenderState();
+
+        PAW_EXPECT_TRUE(ownerVis.pickupAnimActive);
+        if (ownerVis.approaching && !dogVis.heldByOwner) {
+            sawRunApproach = true;
+        }
+        if (ownerVis.pickupCrouchY > 0.14f && ownerVis.pickupBendDegrees < -35.0f) {
+            sawScoopCrouch = true;
+        }
+        if (dogVis.heldByOwner && dogVis.position.y >= game.player().supportHeight() + 0.80f &&
+            ownerVis.pickupArmPitch >= 78.0f && dogVis.heldYawDegrees >= 75.0f) {
+            sawDogLiftedIntoArms = true;
+        }
+    }
+
+    PAW_EXPECT_TRUE(sawRunApproach);
+    PAW_EXPECT_TRUE(sawScoopCrouch);
+    PAW_EXPECT_TRUE(sawDogLiftedIntoArms);
+
+    // Estado logico permanece 100% congelado
+    PAW_EXPECT_EQ(game.score(), frozenScore);
+    PAW_EXPECT_NEAR(game.player().position().z, frozenPlayerZ, 1e-6f);
+    PAW_EXPECT_NEAR(game.owner().position().z, frozenOwnerZ, 1e-6f);
+
+    // Reset limpa completamente o relogio e os flags da animacao
+    game.reset();
+    PAW_EXPECT_NEAR(game.gameOverAnimTime(), 0.0f, 1e-6f);
+    PAW_EXPECT_FALSE(game.dogRenderState().heldByOwner);
+    PAW_EXPECT_FALSE(game.ownerRenderState().pickupAnimActive);
+
+    // Mesma animacao de pegada e camera no Modo Resgate (Vitoria ao capturar o cachorro com [F])
+    game.startGameWithSeed(paw::GameMode::Rescue, 9342u);
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    for (int i = 0; i < 6; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    game.mutableDogAIForTest().setPositionAndSpeedForTest(
+        paw::Vec3(0.0f, 0.0f, game.player().position().z - 1.15f),
+        paw::config::kDogInitialSpeed
+    );
+    PAW_EXPECT_TRUE(game.attemptManualCapture());
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Victory);
+    PAW_EXPECT_TRUE(game.isCapturePickupCutsceneActive());
+
+    const float frozenRescueTime = game.matchElapsedTime();
+    const float frozenOwnerRescueZ = game.player().position().z;
+    const float frozenDogRescueZ = game.dogAI().position().z;
+    bool rescueSawScoop = false;
+    bool rescueSawHeld = false;
+
+    for (int f = 0; f < 132; ++f) {
+        PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
+        const paw::OwnerRenderState ownerVis = game.ownerRenderState();
+        const paw::DogRenderState dogVis = game.dogRenderState();
+        PAW_EXPECT_TRUE(ownerVis.pickupAnimActive);
+        if (ownerVis.pickupCrouchY > 0.14f && ownerVis.pickupBendDegrees < -35.0f) {
+            rescueSawScoop = true;
+        }
+        if (dogVis.heldByOwner && dogVis.position.y >= 0.80f && ownerVis.pickupArmPitch >= 78.0f) {
+            rescueSawHeld = true;
+        }
+    }
+
+    PAW_EXPECT_TRUE(rescueSawScoop);
+    PAW_EXPECT_TRUE(rescueSawHeld);
+    PAW_EXPECT_NEAR(game.matchElapsedTime(), frozenRescueTime, 1e-6f);
+    PAW_EXPECT_NEAR(game.player().position().z, frozenOwnerRescueZ, 1e-6f);
+    PAW_EXPECT_NEAR(game.dogAI().position().z, frozenDogRescueZ, 1e-6f);
+}
+
+PAW_TEST(IntegrationPhase3_RescueGameOverCutscenesCollisionAndDogEscaped) {
+    paw::Game game("");
+    game.init(9345u);
+
+    // 1. Modo Resgate — Game Over por colisao grave: tombo sentado + estrelas de tontura + Poodle fugindo
+    game.startGameWithSeed(paw::GameMode::Rescue, 9345u);
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    PAW_EXPECT_TRUE(game.mutableWorldForTest().addManualObstacle(
+        paw::World::createCanonicalObstacle(
+            93451u, paw::ObstacleType::HighBlocking, paw::ObstacleVisualStyle::ParkedCar, 0, -3.0f, paw::GameMode::Rescue
+        )
+    ));
+    for (int i = 0; i < 60 && game.state() == paw::GameState::Playing; ++i) {
+        game.fixedUpdate(paw::config::kFixedTimeStep);
+    }
+    PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
+    PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::MajorCollision);
+    PAW_EXPECT_TRUE(game.isRescueGameOverCutsceneActive());
+    PAW_EXPECT_TRUE(game.isEndCutsceneActive());
+    PAW_EXPECT_TRUE(game.hudSnapshot().gameOverCaptureCutsceneActive);
+
+    const float frozenTime = game.matchElapsedTime();
+    const float frozenOwnerZ = game.player().position().z;
+    const float frozenDogZ = game.dogAI().position().z;
+
+    bool sawTumbleHop = false;
+    bool sawSeatedDizzy = false;
+    bool sawDogRunningAwayVisually = false;
+
+    for (int f = 0; f < 120; ++f) {
+        PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
+        const paw::OwnerRenderState ownerVis = game.ownerRenderState();
+        const paw::DogRenderState dogVis = game.dogRenderState();
+        PAW_EXPECT_TRUE(ownerVis.defeatAnimActive);
+        PAW_EXPECT_TRUE(ownerVis.defeatSeated);
+
+        if (ownerVis.position.y > game.player().supportHeight() + 0.08f) {
+            sawTumbleHop = true;
+        }
+        if (ownerVis.defeatSitBlend >= 0.99f && ownerVis.dizzyActive && ownerVis.defeatArmPitch >= 120.0f) {
+            sawSeatedDizzy = true;
+        }
+        if (dogVis.position.z < frozenDogZ - 4.0f && dogVis.escaping) {
+            sawDogRunningAwayVisually = true;
+        }
+    }
+
+    PAW_EXPECT_TRUE(sawTumbleHop);
+    PAW_EXPECT_TRUE(sawSeatedDizzy);
+    PAW_EXPECT_TRUE(sawDogRunningAwayVisually);
+    PAW_EXPECT_NEAR(game.matchElapsedTime(), frozenTime, 1e-6f);
+    PAW_EXPECT_NEAR(game.player().position().z, frozenOwnerZ, 1e-6f);
+    PAW_EXPECT_NEAR(game.dogAI().position().z, frozenDogZ, 1e-6f);
+
+    // 2. Modo Resgate — Game Over por DogEscaped (> 40m): postura ofegante + gesto frustrado
+    game.startGameWithSeed(paw::GameMode::Rescue, 9346u);
+    game.mutableWorldForTest().clearAllGameplayEntities();
+    game.mutableDogAIForTest().setPositionAndSpeedForTest(
+        paw::Vec3(0.0f, 0.0f, game.player().position().z - (paw::config::kRescueMaxEscapeDistance + 2.0f)),
+        paw::config::kDogInitialSpeed
+    );
+    game.fixedUpdate(paw::config::kFixedTimeStep);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::GameOver);
+    PAW_EXPECT_EQ(game.gameOverReason(), paw::GameOverReason::DogEscaped);
+    PAW_EXPECT_TRUE(game.isRescueGameOverCutsceneActive());
+
+    bool sawExasperatedArmsUp = false;
+    bool sawSlumpedHeadShake = false;
+    for (int f = 0; f < 120; ++f) {
+        PAW_EXPECT_EQ(game.advanceFrame(paw::config::kFixedTimeStep), 0);
+        const paw::OwnerRenderState ownerVis = game.ownerRenderState();
+        PAW_EXPECT_TRUE(ownerVis.defeatAnimActive);
+        PAW_EXPECT_FALSE(ownerVis.defeatSeated);
+        PAW_EXPECT_FALSE(ownerVis.dizzyActive);
+
+        if (ownerVis.defeatArmPitch > 100.0f) {
+            sawExasperatedArmsUp = true;
+        }
+        if (f > 90 && ownerVis.defeatBendDegrees < -15.0f && std::fabs(ownerVis.defeatHeadYaw) > 1.0f) {
+            sawSlumpedHeadShake = true;
+        }
+    }
+
+    PAW_EXPECT_TRUE(sawExasperatedArmsUp);
+    PAW_EXPECT_TRUE(sawSlumpedHeadShake);
+
+    game.reset();
+    PAW_EXPECT_FALSE(game.ownerRenderState().defeatAnimActive);
+    PAW_EXPECT_FALSE(game.ownerRenderState().dizzyActive);
+    PAW_EXPECT_NEAR(game.gameOverAnimTime(), 0.0f, 1e-6f);
+}
+
+PAW_TEST(IntegrationPhase3_IntroCutsceneTimelineBothModesAndSkip) {
+    paw::Game game("", "");
+    game.init(9401u);
+
+    // 1. Entrada via confirmDogSelection(true) no Modo Fuga entra em IntroCutscene
+    game.openMenuScreen(paw::MenuScreen::ModeSelect);
+    PAW_EXPECT_EQ(game.modeSelectedOption(), 0);
+    game.confirmModeSelection();
+    PAW_EXPECT_EQ(game.menuScreen(), paw::MenuScreen::DogSelect);
+
+    game.confirmDogSelection(true);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
+    PAW_EXPECT_TRUE(game.isIntroCutsceneActive());
+    PAW_EXPECT_TRUE(game.hudSnapshot().introCutsceneActive);
+    PAW_EXPECT_NEAR(game.introAnimTime(), 0.0f, 1e-6f);
+
+    // Durante a cutscene de abertura, comandos de gameplay ficam bloqueados
+    PAW_EXPECT_FALSE(game.movePlayerLeft());
+    PAW_EXPECT_FALSE(game.jumpPlayer());
+    PAW_EXPECT_FALSE(game.activateMischiefMode());
+
+    bool sawPhase1Leash = false;
+    bool sawPhase2CloseButterfly = false;
+    bool sawPhase2DogHop = false;
+    bool sawPhase2LeashDetached = false;
+    paw::DogRenderState nearEndDog;
+    paw::OwnerRenderState nearEndOwner;
+
+    const float dt = 0.025f;
+    // 206 * 0.025 = 5.15s (< kIntroCutsceneDuration = 5.20s)
+    for (int step = 0; step < 206; ++step) {
+        PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
+        PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
+        PAW_EXPECT_NEAR(game.distanceTraveled(), 0.0f, 1e-6f);
+        PAW_EXPECT_NEAR(game.matchElapsedTime(), 0.0f, 1e-6f);
+        PAW_EXPECT_EQ(game.score(), 0);
+
+        const float t = game.introAnimTime();
+        const paw::DogRenderState dogVis = game.dogRenderState();
+        const paw::OwnerRenderState ownerVis = game.ownerRenderState();
+        const paw::IntroStimulusRenderState stim = game.introStimulusRenderState();
+
+        if (stim.visible) {
+            PAW_EXPECT_TRUE((stim.position - dogVis.position).length() > 0.20f);
+        }
+        if (t < paw::config::kIntroPhase1WalkEnd && dogVis.leashVisible && ownerVis.leashVisible) {
+            sawPhase1Leash = true;
+            PAW_EXPECT_TRUE(ownerVis.introWalkAnimActive);
+        }
+        if (t >= paw::config::kIntroPhase1WalkEnd && t < paw::config::kIntroPhase2AttentionEnd) {
+            const float distToDog = (stim.position - dogVis.position).length();
+            if (stim.visible && distToDog > 0.25f && distToDog < 1.80f) {
+                sawPhase2CloseButterfly = true;
+            }
+        }
+        if (t >= paw::config::kIntroPhase2AttentionEnd && t < paw::config::kIntroPhase2BreakEnd) {
+            if (dogVis.position.y > 0.15f) {
+                sawPhase2DogHop = true;
+            }
+            if (!dogVis.leashVisible && !ownerVis.leashVisible) {
+                sawPhase2LeashDetached = true;
+            }
+        }
+        if (step == 205) {
+            nearEndDog = dogVis;
+            nearEndOwner = ownerVis;
+        }
+    }
+
+    PAW_EXPECT_TRUE(sawPhase1Leash);
+    PAW_EXPECT_TRUE(sawPhase2CloseButterfly);
+    PAW_EXPECT_TRUE(sawPhase2DogHop);
+    PAW_EXPECT_TRUE(sawPhase2LeashDetached);
+    PAW_EXPECT_NEAR(nearEndDog.position.x, 0.0f, 0.10f);
+    PAW_EXPECT_NEAR(nearEndDog.position.z, 0.0f, 0.25f);
+    PAW_EXPECT_NEAR(nearEndOwner.position.x, 0.0f, 0.10f);
+    PAW_EXPECT_NEAR(nearEndOwner.position.z, paw::config::kInitialChaseDistance, 0.25f);
+
+    // Completar kIntroCutsceneDuration (5.20s) transita automaticamente para Playing
+    PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
+    PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_FALSE(game.isIntroCutsceneActive());
+    PAW_EXPECT_TRUE(game.advanceFrame(paw::config::kFixedTimeStep) >= 1);
+    PAW_EXPECT_TRUE(game.distanceTraveled() > 0.0f);
+
+    // 2. Modo Resgate com startGameWithIntro + skipIntroCutscene()
+    game.startGameWithIntro(paw::GameMode::Rescue);
+    PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
+    PAW_EXPECT_FALSE(game.attemptManualCapture());
+
+    for (int step = 0; step < 206; ++step) {
+        PAW_EXPECT_EQ(game.advanceFrame(dt), 0);
+        PAW_EXPECT_EQ(game.state(), paw::GameState::IntroCutscene);
+    }
+    const paw::DogRenderState rescueDogVis = game.dogRenderState();
+    const paw::OwnerRenderState rescueOwnerVis = game.ownerRenderState();
+    PAW_EXPECT_NEAR(rescueDogVis.position.z, -paw::config::kRescueInitialDistance, 0.35f);
+    PAW_EXPECT_NEAR(rescueOwnerVis.position.z, 0.0f, 0.25f);
+
+    game.skipIntroCutscene();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Playing);
+    PAW_EXPECT_NEAR(game.distanceTraveled(), 0.0f, 1e-6f);
+    PAW_EXPECT_NEAR(game.matchElapsedTime(), 0.0f, 1e-6f);
+
+    // skipIntroCutscene fora de IntroCutscene deve ser no-op seguro
+    game.togglePause();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Paused);
+    game.skipIntroCutscene();
+    PAW_EXPECT_EQ(game.state(), paw::GameState::Paused);
 }

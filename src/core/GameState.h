@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "core/DogCatalog.h"
+#include "core/OwnerCatalog.h"
 #include "math/MathTypes.h"
 
 namespace paw {
@@ -19,6 +20,7 @@ enum class CharacterType {
 
 enum class GameState {
     Menu,
+    IntroCutscene,
     Playing,
     Paused,
     GameOver,
@@ -28,9 +30,48 @@ enum class GameState {
 enum class MenuScreen {
     Main,
     ModeSelect,
-    DogSelect,
+    CharacterSelect,
+    DogSelect = CharacterSelect,
     Instructions,
-    Records
+    Skills,
+    Records,
+    Achievements
+};
+
+enum class OnboardingStep : int {
+    None = 0,
+    MoveLanes = 1,
+    Jump = 2,
+    DuckOrSlide = 3,
+    ModeAbility = 4,
+    Completed = 5
+};
+
+enum class PowerUpType : int {
+    ProtectiveCollar = 0,
+    SuperJumpBoots = 1,
+    SuperScent = 2,
+    FavoriteToy = 3
+};
+
+enum class DynamicPropType : int {
+    LeafPile = 0,
+    MudPuddle = 1,
+    WaterSprinkler = 2,
+    RollingBall = 3,
+    TimedGate = 4
+};
+
+enum class SegmentRouteProfile : int {
+    Safe = 0,
+    Elevated = 1,
+    Risky = 2
+};
+
+enum class WorldEventType : int {
+    None = 0,
+    CookieFestival = 1,
+    MovingDay = 2
 };
 
 enum class CameraMode {
@@ -43,7 +84,9 @@ enum class ObstacleType {
     LowJumpable,
     HighBlocking,
     OverheadDuckable,
-    NarrowPassage
+    NarrowPassage,
+    WalkableVehicle,
+    HighWall
 };
 
 enum class ObstacleVisualStyle {
@@ -55,7 +98,60 @@ enum class ObstacleVisualStyle {
     HighBarrier,
     OverheadBarrier,
     GardenBench,
-    DogGatePassage
+    DogGatePassage,
+    ParkedTruck,
+    ParkedVan,
+    LoadingTrailer,
+    ConstructionPlatform,
+    BrickWall,
+    HighWoodFence,
+    ConstructionHoarding,
+    CardboardBox,
+    InteractiveTrashBin
+};
+
+enum class JumpOrigin {
+    None,
+    Normal,
+    SuperJump,
+    Trampoline
+};
+
+enum class SurfaceType {
+    Ground,
+    FlatPlatform,
+    Ramp
+};
+
+enum class ContactType {
+    None,
+    Support,
+    Landing,
+    TrampolineLaunch,
+    FrontalCollision,
+    RearCollision,
+    LateralCollision,
+    UndersideCollision,
+    RampBodyCollision,
+    ConventionalObstacle
+};
+
+enum class VerticalPatternType {
+    Conventional,
+    IsolatedTruck,
+    TruckWithRamp,
+    ConsecutiveVehicles,
+    AdjacentPlatforms,
+    MultiHeightProgression,
+    MixedVertical,
+    DebugVerticalCourse,
+    TrampolineIntro,
+    TrampolineRewardArc,
+    TrampolineToTruck,
+    TrampolineWallToPlatform,
+    TrampolineRouteChoice,
+    TrampolineElevated,
+    DebugTrampolineCourse
 };
 
 enum class CollisionSeverity {
@@ -127,12 +223,18 @@ struct DogRenderState {
     Vec3 modelRotationDeg;
 
     Vec3 position;
+    float supportShadowY;
+    float slopeDegrees;
     float verticalVelocity;
     float leanDegrees;
+    float yawDegrees;
+    float headYawDegrees;
     float animPhase;
     float tailPhase;
     bool grounded;
     bool ducking;
+    float slideBlend;
+    float slideElapsed;
     bool recovering;
     float penaltyTimer;
     bool vulnerable;
@@ -143,6 +245,27 @@ struct DogRenderState {
     float attractedTimer;
     bool escaping;
     bool caught;
+    bool heldByOwner;
+    float heldYawDegrees;
+    float heldRollDegrees;
+    bool dizzyActive;
+    float dizzyPhase;
+    float stunnedRollDegrees;
+    bool boostedJump;
+    float timeSinceLaunch;
+    float landingImpactTimer;
+    bool leashVisible;
+    Vec3 leashCollarWorld;
+    float introPitchDegrees;
+    bool protectiveCollarActive;
+    float protectiveCollarTimer;
+    bool superJumpActive;
+    float superJumpTimer;
+    bool superScentActive;
+    float superScentTimer;
+    float shieldBreakTimer;
+    bool favoriteToyAttracted;
+    bool calledHesitating;
 
     DogRenderState()
         : breed(DogBreed::Poodle),
@@ -153,12 +276,18 @@ struct DogRenderState {
           modelScale(1.0f, 1.0f, 1.0f),
           modelRotationDeg(0.0f, 0.0f, 0.0f),
           position(0.0f, 0.0f, 0.0f),
+          supportShadowY(0.0f),
+          slopeDegrees(0.0f),
           verticalVelocity(0.0f),
           leanDegrees(0.0f),
+          yawDegrees(0.0f),
+          headYawDegrees(0.0f),
           animPhase(0.0f),
           tailPhase(0.0f),
           grounded(true),
           ducking(false),
+          slideBlend(0.0f),
+          slideElapsed(0.0f),
           recovering(false),
           penaltyTimer(0.0f),
           vulnerable(false),
@@ -168,16 +297,51 @@ struct DogRenderState {
           attracted(false),
           attractedTimer(0.0f),
           escaping(false),
-          caught(false) {}
+          caught(false),
+          heldByOwner(false),
+          heldYawDegrees(0.0f),
+          heldRollDegrees(0.0f),
+          dizzyActive(false),
+          dizzyPhase(0.0f),
+          stunnedRollDegrees(0.0f),
+          boostedJump(false),
+          timeSinceLaunch(0.0f),
+          landingImpactTimer(0.0f),
+          leashVisible(false),
+          leashCollarWorld(0.0f, 0.0f, 0.0f),
+          introPitchDegrees(0.0f),
+          protectiveCollarActive(false),
+          protectiveCollarTimer(0.0f),
+          superJumpActive(false),
+          superJumpTimer(0.0f),
+          superScentActive(false),
+          superScentTimer(0.0f),
+          shieldBreakTimer(0.0f),
+          favoriteToyAttracted(false),
+          calledHesitating(false) {}
 };
 
 struct OwnerRenderState {
+    OwnerAvatar avatar;
+    OwnerHairStyle hairStyle;
+    Vec3 skinColor;
+    Vec3 hairColor;
+    Vec3 topColor;
+    Vec3 pantsColor;
+    Vec3 shoeColor;
+
     Vec3 position;
+    float supportShadowY;
+    float slopeDegrees;
     float verticalVelocity;
     float leanDegrees;
+    float yawDegrees;
+    float headYawDegrees;
     float animPhase;
     bool grounded;
     bool sliding;
+    float slideBlend;
+    float slideElapsed;
     bool recovering;
     float recoverTimer;
     bool vulnerable;
@@ -186,14 +350,59 @@ struct OwnerRenderState {
     bool approaching;
     bool capturing;
     bool celebrating;
+    bool pickupAnimActive;
+    float pickupCrouchY;
+    float pickupBendDegrees;
+    float pickupArmPitch;
+    float pickupArmHug;
+    float pickupSwayDegrees;
+    bool defeatAnimActive;
+    bool defeatSeated;
+    float defeatSitBlend;
+    float defeatBendDegrees;
+    float defeatArmPitch;
+    float defeatArmSpread;
+    float defeatElbowFlex;
+    float defeatHeadYaw;
+    float defeatHeadPitch;
+    bool dizzyActive;
+    float dizzyPhase;
+    bool boostedJump;
+    float timeSinceLaunch;
+    float landingImpactTimer;
+    bool introWalkAnimActive;
+    bool leashVisible;
+    Vec3 leashHandWorld;
+    float introBendDegrees;
+    float introRightArmPitch;
+    float introRightArmSpread;
+    float introRightElbowFlex;
+    float introLeftArmPitch;
+    float introLeftArmSpread;
+    float introLeftElbowFlex;
+    float introHeadYaw;
+    float introHeadPitch;
 
     OwnerRenderState()
-        : position(0.0f, 0.0f, 0.0f),
+        : avatar(OwnerAvatar::Clara),
+          hairStyle(OwnerHairStyle::HighBun),
+          skinColor(0.96f, 0.80f, 0.68f),
+          hairColor(0.30f, 0.18f, 0.12f),
+          topColor(0.90f, 0.46f, 0.38f),
+          pantsColor(0.24f, 0.38f, 0.62f),
+          shoeColor(0.95f, 0.94f, 0.90f),
+          position(0.0f, 0.0f, 0.0f),
+          supportShadowY(0.0f),
+          slopeDegrees(0.0f),
           verticalVelocity(0.0f),
           leanDegrees(0.0f),
+          yawDegrees(0.0f),
+          headYawDegrees(0.0f),
           animPhase(0.0f),
           grounded(true),
           sliding(false),
+          slideBlend(0.0f),
+          slideElapsed(0.0f),
           recovering(false),
           recoverTimer(0.0f),
           vulnerable(false),
@@ -201,7 +410,78 @@ struct OwnerRenderState {
           recoveryFeedbackTimer(0.0f),
           approaching(false),
           capturing(false),
-          celebrating(false) {}
+          celebrating(false),
+          pickupAnimActive(false),
+          pickupCrouchY(0.0f),
+          pickupBendDegrees(0.0f),
+          pickupArmPitch(0.0f),
+          pickupArmHug(0.0f),
+          pickupSwayDegrees(0.0f),
+          defeatAnimActive(false),
+          defeatSeated(false),
+          defeatSitBlend(0.0f),
+          defeatBendDegrees(0.0f),
+          defeatArmPitch(0.0f),
+          defeatArmSpread(0.0f),
+          defeatElbowFlex(0.0f),
+          defeatHeadYaw(0.0f),
+          defeatHeadPitch(0.0f),
+          dizzyActive(false),
+          dizzyPhase(0.0f),
+          boostedJump(false),
+          timeSinceLaunch(0.0f),
+          landingImpactTimer(0.0f),
+          introWalkAnimActive(false),
+          leashVisible(false),
+          leashHandWorld(0.0f, 0.0f, 0.0f),
+          introBendDegrees(-6.0f),
+          introRightArmPitch(0.0f),
+          introRightArmSpread(0.0f),
+          introRightElbowFlex(14.0f),
+          introLeftArmPitch(0.0f),
+          introLeftArmSpread(0.0f),
+          introLeftElbowFlex(14.0f),
+          introHeadYaw(0.0f),
+          introHeadPitch(0.0f) {}
+};
+
+struct IntroStimulusRenderState {
+    bool visible;
+    Vec3 position;
+    float yawDegrees;
+    float wingPhase;
+
+    IntroStimulusRenderState()
+        : visible(false),
+          position(0.0f, 0.0f, 0.0f),
+          yawDegrees(0.0f),
+          wingPhase(0.0f) {}
+};
+
+struct HudMissionSummary {
+    char title[48];
+    char description[80];
+    int progress;
+    int target;
+    bool completed;
+
+    HudMissionSummary() : progress(0), target(1), completed(false) {
+        title[0] = '\0';
+        description[0] = '\0';
+    }
+};
+
+struct HudAchievementSummary {
+    char title[40];
+    char description[80];
+    int progress;
+    int target;
+    bool unlocked;
+
+    HudAchievementSummary() : progress(0), target(1), unlocked(false) {
+        title[0] = '\0';
+        description[0] = '\0';
+    }
 };
 
 struct DebugHudSnapshot {
@@ -210,18 +490,85 @@ struct DebugHudSnapshot {
     GameState gameState;
     GameOverReason gameOverReason;
     bool isNewRecord;
+    float gameOverAnimTime;
+    bool gameOverCaptureCutsceneActive;
+    float introAnimTime;
+    bool introCutsceneActive;
     MenuScreen menuScreen;
+    bool exitConfirmationOpen;
+    bool characterSelectFromMain;
     bool showMenuInstructions;
-    int menuSelectedOption;     // 0 = Jogar, 1 = Instrucoes, 2 = Recordes, 3 = Sair
+    int menuSelectedOption;     // 0 = Jogar; 1-5 = paginas internas; 6 = Sair
     int modeSelectedOption;     // 0 = Modo Fuga, 1 = Modo Resgate
+    int instructionsTab;        // 0 = Controles/Pista, 1 = Fuga/Power-ups, 2 = Resgate/Habilidades
+
+    // Onboarding guiado
+    bool onboardingActive;
+    OnboardingStep onboardingStep;
+    float onboardingSpeedScale;
+    bool onboardingAlreadyCompletedForMode;
+
+    // Power-ups, Combos, Eventos e Missoes/Conquistas
+    bool protectiveCollarActive;
+    float protectiveCollarRemaining;
+    bool superJumpActive;
+    float superJumpRemaining;
+    bool superScentActive;
+    float superScentRemaining;
+    float mudSlowRemaining;
+    float sprinklerSlowRemaining;
+    float shieldClearRemaining;
+    float shieldSmokeIntensity;
+
+    int comboCount;
+    int comboMultiplier;
+    int maxComboCount;
+    int maxComboMultiplier;
+    float comboTimeRemaining;
+    float comboBannerTimer;
+    char comboBannerText[48];
+
+    int favoriteToyInventory;
+    int favoriteToyMaxInventory;
+    float favoriteToyCooldownRemaining;
+    float callDogCooldownRemaining;
+    bool dogWithinCallRange;
+    bool dogCalledHesitating;
+    float dogCalledTimer;
+
+    WorldEventType activeWorldEvent;
+    float worldEventTimeRemaining;
+    float worldEventBannerTimer;
+    char worldEventBannerText[64];
+
+    int activeMissionCount;
+    HudMissionSummary missions[3];
+    int completedMissionsInRun;
+    float missionToastTimer;
+    char missionToastText[96];
+
+    int achievementCount;
+    int unlockedAchievementCount;
+    HudAchievementSummary achievements[8];
 
     // Metadados do cachorro selecionado no catalogo (estritamente cosmetico)
     DogBreed selectedDogBreed;
+    DogGender selectedDogGender;
     int selectedDogIndex;       // Indice 0-based nas racas selecionaveis
     int selectableDogCount;
     char selectedDogName[48];
+    char selectedDogBreedName[32];
     char selectedDogDescription[128];
     char selectedDogModelPath[96];
+
+    // Metadados do avatar da tutora selecionado no catalogo (estritamente cosmetico)
+    OwnerAvatar selectedOwnerAvatar;
+    int selectedOwnerIndex;
+    int selectableOwnerCount;
+    char selectedOwnerName[48];
+    char selectedOwnerStyle[48];
+    char selectedOwnerDescription[128];
+    int characterSelectFocus;   // 0 = Cachorro, 1 = Tutora
 
     RenderDebugOptions renderOptions;
     CameraMode cameraMode;
@@ -230,6 +577,7 @@ struct DebugHudSnapshot {
     // Estado da entidade controlada pelo jogador (Cachorro em Escape, Tutora em Rescue)
     Vec3 playerPosition;
     float playerSpeed;
+    float playerVerticalVelocity;
     int playerLane;
     int playerTargetLane;
     bool playerGrounded;
@@ -239,6 +587,28 @@ struct DebugHudSnapshot {
     bool playerVulnerable;
     float vulnerabilityTimeRemaining;
     float recoveryFeedbackTimer;
+
+    // Estado vertical de sustentacao e contato do jogador (Fases 3.3 e 3.4)
+    std::uint64_t playerSurfaceId;
+    SurfaceType playerSurfaceType;
+    float playerSupportHeight;
+    float playerRampSlopeDegrees;
+    ContactType playerLastContact;
+    JumpOrigin playerJumpOrigin;
+    float playerLaunchHeight;
+    float playerPredictedApexY;
+    float playerAppliedBoostImpulse;
+    float playerTimeSinceLaunch;
+    std::uint64_t playerLastTrampolineId;
+    bool hasNearestWall;
+    float nearestWallDistance;
+
+    // Estado vertical da outra entidade (IA ativa)
+    float aiHeight;
+    float aiVerticalVelocity;
+    bool aiGrounded;
+    SurfaceType aiSurfaceType;
+    float verticalSeparation;
 
     // Estado da OwnerAI (Modo Fuga)
     Vec3 ownerPosition;
@@ -305,8 +675,19 @@ struct DebugHudSnapshot {
     int recycledSegments;
     int activeObstacles;
     int activeBiscuits;
+    int activePlatforms;
+    int activeRamps;
+    int activeTrampolines;
+    int activeHighWalls;
+    VerticalPatternType activeVerticalPattern;
+    bool verticalDebugCourseEnabled;
+    bool trampolineDebugCourseEnabled;
     int totalCollisions;
     bool ownerOutsideActiveWorld;
+
+    // Controle de audio (sincronizado com AudioManager para exibicao na UI)
+    bool audioMuted;
+    int audioVolumePercent;
 
     DebugHudSnapshot()
         : gameMode(GameMode::Escape),
@@ -314,18 +695,66 @@ struct DebugHudSnapshot {
           gameState(GameState::Menu),
           gameOverReason(GameOverReason::None),
           isNewRecord(false),
+          gameOverAnimTime(0.0f),
+          gameOverCaptureCutsceneActive(false),
+          introAnimTime(0.0f),
+          introCutsceneActive(false),
           menuScreen(MenuScreen::Main),
+          exitConfirmationOpen(false),
+          characterSelectFromMain(false),
           showMenuInstructions(false),
           menuSelectedOption(0),
           modeSelectedOption(0),
+          instructionsTab(0),
+          onboardingActive(false),
+          onboardingStep(OnboardingStep::None),
+          onboardingSpeedScale(1.0f),
+          onboardingAlreadyCompletedForMode(false),
+          protectiveCollarActive(false),
+          protectiveCollarRemaining(0.0f),
+          superJumpActive(false),
+          superJumpRemaining(0.0f),
+          superScentActive(false),
+          superScentRemaining(0.0f),
+          mudSlowRemaining(0.0f),
+          sprinklerSlowRemaining(0.0f),
+          shieldClearRemaining(0.0f),
+          shieldSmokeIntensity(0.0f),
+          comboCount(0),
+          comboMultiplier(1),
+          maxComboCount(0),
+          maxComboMultiplier(1),
+          comboTimeRemaining(0.0f),
+          comboBannerTimer(0.0f),
+          favoriteToyInventory(0),
+          favoriteToyMaxInventory(2),
+          favoriteToyCooldownRemaining(0.0f),
+          callDogCooldownRemaining(0.0f),
+          dogWithinCallRange(false),
+          dogCalledHesitating(false),
+          dogCalledTimer(0.0f),
+          activeWorldEvent(WorldEventType::None),
+          worldEventTimeRemaining(0.0f),
+          worldEventBannerTimer(0.0f),
+          activeMissionCount(0),
+          completedMissionsInRun(0),
+          missionToastTimer(0.0f),
+          achievementCount(8),
+          unlockedAchievementCount(0),
           selectedDogBreed(DogBreed::Poodle),
+          selectedDogGender(DogGender::Female),
           selectedDogIndex(0),
           selectableDogCount(1),
+          selectedOwnerAvatar(OwnerAvatar::Clara),
+          selectedOwnerIndex(0),
+          selectableOwnerCount(4),
+          characterSelectFocus(0),
           renderOptions(),
           cameraMode(CameraMode::ThirdPerson),
           fps(0.0f),
           playerPosition(0.0f, 0.0f, 0.0f),
           playerSpeed(0.0f),
+          playerVerticalVelocity(0.0f),
           playerLane(0),
           playerTargetLane(0),
           playerGrounded(true),
@@ -335,6 +764,24 @@ struct DebugHudSnapshot {
           playerVulnerable(false),
           vulnerabilityTimeRemaining(0.0f),
           recoveryFeedbackTimer(0.0f),
+          playerSurfaceId(0),
+          playerSurfaceType(SurfaceType::Ground),
+          playerSupportHeight(0.0f),
+          playerRampSlopeDegrees(0.0f),
+          playerLastContact(ContactType::Support),
+          playerJumpOrigin(JumpOrigin::None),
+          playerLaunchHeight(0.0f),
+          playerPredictedApexY(0.0f),
+          playerAppliedBoostImpulse(0.0f),
+          playerTimeSinceLaunch(0.0f),
+          playerLastTrampolineId(0),
+          hasNearestWall(false),
+          nearestWallDistance(0.0f),
+          aiHeight(0.0f),
+          aiVerticalVelocity(0.0f),
+          aiGrounded(true),
+          aiSurfaceType(SurfaceType::Ground),
+          verticalSeparation(0.0f),
           ownerPosition(0.0f, 0.0f, 0.0f),
           ownerSpeed(0.0f),
           ownerLane(0),
@@ -388,12 +835,28 @@ struct DebugHudSnapshot {
           recycledSegments(0),
           activeObstacles(0),
           activeBiscuits(0),
+          activePlatforms(0),
+          activeRamps(0),
+          activeTrampolines(0),
+          activeHighWalls(0),
+          activeVerticalPattern(VerticalPatternType::Conventional),
+          verticalDebugCourseEnabled(false),
+          trampolineDebugCourseEnabled(false),
           totalCollisions(0),
-          ownerOutsideActiveWorld(false) {
+          ownerOutsideActiveWorld(false),
+          audioMuted(false),
+          audioVolumePercent(80) {
         selectedDogName[0] = '\0';
+        selectedDogBreedName[0] = '\0';
         selectedDogDescription[0] = '\0';
         selectedDogModelPath[0] = '\0';
+        selectedOwnerName[0] = '\0';
+        selectedOwnerStyle[0] = '\0';
+        selectedOwnerDescription[0] = '\0';
         rescueFeedbackMessage[0] = '\0';
+        comboBannerText[0] = '\0';
+        worldEventBannerText[0] = '\0';
+        missionToastText[0] = '\0';
     }
 };
 
@@ -415,8 +878,9 @@ inline const char* characterTypeName(CharacterType type) {
 
 inline const char* gameStateName(GameState state) {
     switch (state) {
-        case GameState::Menu:     return "Menu";
-        case GameState::Playing:  return "Playing";
+        case GameState::Menu:          return "Menu";
+        case GameState::IntroCutscene: return "IntroCutscene";
+        case GameState::Playing:       return "Playing";
         case GameState::Paused:   return "Paused";
         case GameState::GameOver: return "GameOver";
         case GameState::Victory:  return "Victory";
@@ -439,7 +903,81 @@ inline const char* obstacleTypeName(ObstacleType type) {
         case ObstacleType::HighBlocking:     return "HIGH_BLOCKING";
         case ObstacleType::OverheadDuckable: return "OVERHEAD_DUCKABLE";
         case ObstacleType::NarrowPassage:    return "NARROW_PASSAGE";
+        case ObstacleType::WalkableVehicle:  return "WALKABLE_VEHICLE";
+        case ObstacleType::HighWall:         return "HIGH_WALL";
         default:                             return "UNKNOWN";
+    }
+}
+
+inline const char* jumpOriginName(JumpOrigin origin) {
+    switch (origin) {
+        case JumpOrigin::None:       return "NONE";
+        case JumpOrigin::Normal:     return "NORMAL";
+        case JumpOrigin::SuperJump:  return "SUPER_JUMP";
+        case JumpOrigin::Trampoline: return "TRAMPOLINE";
+        default:                     return "UNKNOWN";
+    }
+}
+
+inline const char* verticalStateName(bool grounded, float verticalVelocity, JumpOrigin origin) {
+    if (grounded) {
+        return "Grounded";
+    }
+    if (origin == JumpOrigin::Trampoline) {
+        return (verticalVelocity >= 0.0f) ? "BoostedJump" : "BoostedJump(Fall)";
+    }
+    if (origin == JumpOrigin::SuperJump) {
+        return (verticalVelocity >= 0.0f) ? "SuperJump" : "SuperJump(Fall)";
+    }
+    if (origin == JumpOrigin::Normal && verticalVelocity >= 0.0f) {
+        return "NormalJump";
+    }
+    return "Falling";
+}
+
+inline const char* surfaceTypeName(SurfaceType type) {
+    switch (type) {
+        case SurfaceType::Ground:       return "GROUND";
+        case SurfaceType::FlatPlatform: return "FLAT_PLATFORM";
+        case SurfaceType::Ramp:         return "RAMP";
+        default:                        return "UNKNOWN";
+    }
+}
+
+inline const char* contactTypeName(ContactType type) {
+    switch (type) {
+        case ContactType::None:                 return "NONE";
+        case ContactType::Support:              return "SUPPORT";
+        case ContactType::Landing:              return "LANDING";
+        case ContactType::TrampolineLaunch:     return "TRAMPOLINE_LAUNCH";
+        case ContactType::FrontalCollision:     return "FRONTAL_COLLISION";
+        case ContactType::RearCollision:        return "REAR_COLLISION";
+        case ContactType::LateralCollision:     return "LATERAL_COLLISION";
+        case ContactType::UndersideCollision:   return "UNDERSIDE_COLLISION";
+        case ContactType::RampBodyCollision:    return "RAMP_BODY_COLLISION";
+        case ContactType::ConventionalObstacle: return "CONVENTIONAL_OBSTACLE";
+        default:                                return "UNKNOWN";
+    }
+}
+
+inline const char* verticalPatternName(VerticalPatternType pattern) {
+    switch (pattern) {
+        case VerticalPatternType::Conventional:             return "CONVENTIONAL";
+        case VerticalPatternType::IsolatedTruck:            return "A:ISOLATED_TRUCK";
+        case VerticalPatternType::TruckWithRamp:            return "B:TRUCK_WITH_RAMP";
+        case VerticalPatternType::ConsecutiveVehicles:      return "C:CONSECUTIVE_VEHICLES";
+        case VerticalPatternType::AdjacentPlatforms:        return "D:ADJACENT_PLATFORMS";
+        case VerticalPatternType::MultiHeightProgression:   return "E:MULTI_HEIGHT";
+        case VerticalPatternType::MixedVertical:            return "F:MIXED_VERTICAL";
+        case VerticalPatternType::DebugVerticalCourse:      return "DEBUG_VERTICAL_COURSE";
+        case VerticalPatternType::TrampolineIntro:          return "3.4A:TRAMP_INTRO";
+        case VerticalPatternType::TrampolineRewardArc:      return "3.4B:TRAMP_ARC";
+        case VerticalPatternType::TrampolineToTruck:        return "3.4C:TRAMP_TRUCK";
+        case VerticalPatternType::TrampolineWallToPlatform: return "3.4D:TRAMP_WALL_PLAT";
+        case VerticalPatternType::TrampolineRouteChoice:    return "3.4E:TRAMP_CHOICE";
+        case VerticalPatternType::TrampolineElevated:       return "3.4F:TRAMP_ELEVATED";
+        case VerticalPatternType::DebugTrampolineCourse:    return "DEBUG_TRAMPOLINE_COURSE";
+        default:                                            return "UNKNOWN";
     }
 }
 
@@ -470,8 +1008,8 @@ inline const char* gameOverReasonName(GameOverReason reason) {
         case GameOverReason::None:                   return "Nenhum";
         case GameOverReason::MajorCollision:         return "Colisao grave com obstaculo";
         case GameOverReason::RepeatedMinorCollision: return "Segunda colisao leve na vulnerabilidade";
-        case GameOverReason::OwnerCapture:           return "Capturado pela tutora";
-        case GameOverReason::DogEscaped:             return "O cachorro escapou!";
+        case GameOverReason::OwnerCapture:           return "Captura pela tutora";
+        case GameOverReason::DogEscaped:             return "Fuga alem do limite";
         default:                                     return "Desconhecido";
     }
 }
@@ -482,6 +1020,8 @@ inline CollisionSeverity classifyObstacleSeverity(
 ) {
     switch (type) {
         case ObstacleType::HighBlocking:
+        case ObstacleType::WalkableVehicle:
+        case ObstacleType::HighWall:
             return CollisionSeverity::Major;
         case ObstacleType::NarrowPassage:
             // Passagem exclusiva do cachorro: estruturalmente incompativel (grave) para a tutora;

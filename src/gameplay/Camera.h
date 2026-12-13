@@ -10,9 +10,19 @@ class Camera {
 public:
     Camera();
 
-    void reset(const Vec3& playerPos);
-    void snapToTarget(const Vec3& playerPos);
-    void update(float dt, const Vec3& playerPos);
+    void reset(const Vec3& playerPos, float supportHeight = 0.0f);
+    void snapToTarget(const Vec3& playerPos, float supportHeight = 0.0f);
+    void update(
+        float dt,
+        const Vec3& playerPos,
+        float supportHeight = 0.0f,
+        float pursuitTensionTarget = 0.0f,
+        bool boostedJump = false,
+        float speedFovFactor = 0.0f
+    );
+
+    void triggerShake(float amplitude = 0.09f, float duration = 0.22f);
+    Vec3 shakeOffset() const;
 
     void setMode(CameraMode mode);
     void setGameMode(GameMode gameMode);
@@ -32,6 +42,7 @@ public:
 private:
     void computeDesiredPose(
         const Vec3& playerPos,
+        float smoothedSupportY,
         Vec3& outPosition,
         Vec3& outTarget
     ) const;
@@ -41,10 +52,17 @@ private:
     Vec3 position_;
     Vec3 target_;
     Vec3 up_;
+    float smoothedSupportY_;
+    float pursuitTension_;
+    float boostedAirFactor_;
     float fovY_;
     float aspect_;
     float nearPlane_;
     float farPlane_;
+    float shakeTimer_;
+    float shakeDuration_;
+    float shakeAmplitude_;
+    float shakePhase_;
     bool initialized_;
 };
 

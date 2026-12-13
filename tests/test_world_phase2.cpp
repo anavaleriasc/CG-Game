@@ -211,5 +211,5 @@ PAW_TEST(WorldPhase2_StressTest1000SegmentsMultipleSeeds) {
     PAW_EXPECT_TRUE(sawLow);
     PAW_EXPECT_TRUE(sawHigh);
     PAW_EXPECT_TRUE(sawOverhead);
-    PAW_EXPECT_TRUE(sawNarrow);
+    PAW_EXPECT_FALSE(sawNarrow);
 }

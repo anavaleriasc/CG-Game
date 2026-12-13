@@ -1,0 +1,22 @@
+# Blender 3.6.23 MTL File: 'poodle.blend'
+# www.blender.org
+
+newmtl Mat_Ear_Inner
+Ns 3.600000
+Ka 1.000000 1.000000 1.000000
+Kd 0.835000 0.675000 0.560000
+Ks 0.080000 0.080000 0.080000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+
+newmtl Mat_Fur_Secondary
+Ns 2.500001
+Ka 1.000000 1.000000 1.000000
+Ks 0.070000 0.070000 0.070000
+Ke 0.000000 0.000000 0.000000
+Ni 1.450000
+d 1.000000
+illum 2
+map_Kd ../textures/fur_secondary_diffuse.png

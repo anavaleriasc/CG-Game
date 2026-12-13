@@ -1,0 +1,22 @@
+# Blender 5.3.0 MTL File: 'owner_maya.blend'
+# www.blender.org
+
+newmtl Mat_Belt
+Ns 122.500015
+Ka 1.000000 1.000000 1.000000
+Kd 0.039682 0.030074 0.025843
+Ks 0.200000 0.200000 0.200000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+
+newmtl Mat_Jeans
+Ns 19.599997
+Ka 1.000000 1.000000 1.000000
+Ks 0.090000 0.090000 0.090000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd ../textures/jeans_diffuse.png

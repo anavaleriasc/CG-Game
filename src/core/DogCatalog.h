@@ -11,15 +11,25 @@ namespace paw {
 // Identificador estavel de raca de cachorro (apenas aspecto cosmetico/visual;
 // os atributos fisicos permanecem centralizados em CharacterProfile).
 enum class DogBreed : int {
-    Poodle = 0
+    Poodle = 0,
+    Corgi = 1,
+    Husky = 2,
+    Beagle = 3
+};
+
+enum class DogGender {
+    Female,
+    Male
 };
 
 // Metadados puramente visuais e de assets de uma raca (ZERO dependencias de OpenGL).
 // Prepara o terreno para o AssetManager carregar malhas .obj/.mtl/texturas na Fase 4.
 struct DogAppearance {
     DogBreed breed;
+    DogGender gender;
     std::string id;
     std::string displayName;
+    std::string breedName;
     std::string description;
     bool available;
 
@@ -40,19 +50,25 @@ struct DogAppearance {
 
     DogAppearance()
         : breed(DogBreed::Poodle),
+                    gender(DogGender::Female),
           id("poodle"),
-          displayName("Poodle"),
-          description("Pelagem fofa e encaracolada, agil e brincalhao pela vizinhanca."),
+          displayName("Bela"),
+          breedName("Poodle"),
+          description("Pelagem fofa e encaracolada, agil e brincalhona."),
           available(true),
-          modelPath("assets/models/poodle.obj"),
-          materialPath("assets/models/poodle.mtl"),
-          texturePath(""),
+          modelPath("assets/models/characters/poodle/poodle_complete.obj"),
+          materialPath("assets/models/characters/poodle/poodle_complete.mtl"),
+          texturePath("assets/models/characters/poodle/textures/fur_primary_diffuse.bmp"),
           modelScale(1.0f, 1.0f, 1.0f),
           modelRotationDeg(0.0f, 0.0f, 0.0f),
           primaryColor(0.95f, 0.90f, 0.80f),
           secondaryColor(0.86f, 0.77f, 0.64f),
           accentColor(0.98f, 0.95f, 0.89f),
-          collarColor(0.14f, 0.78f, 0.80f) {}
+          collarColor(0.92f, 0.36f, 0.62f) {}
+
+    std::string fullLabel() const {
+        return breedName.empty() ? displayName : (displayName + " (" + breedName + ")");
+    }
 };
 
 // Catalogo extensivel de cachorros compartilhado entre Modo Fuga e Modo Resgate.
@@ -61,11 +77,14 @@ class DogCatalog {
 public:
     DogCatalog();
 
-    // Cria o catalogo canonico do jogo (Fase 3.2: somente Poodle registrado e disponivel).
+    // Cria o catalogo canonico do jogo (Poodle, Corgi, Husky e Beagle com nomes proprios).
     static DogCatalog createDefault();
 
-    // Constroi os metadados canonicos do Poodle padrao.
+    // Constroi os metadados canonicos de cada cachorro do catalogo padrao.
     static DogAppearance makePoodleAppearance();
+    static DogAppearance makeCorgiAppearance();
+    static DogAppearance makeHuskyAppearance();
+    static DogAppearance makeBeagleAppearance();
 
     // Registra uma nova raca no catalogo. Retorna false se id/nome vazios ou duplicados.
     bool registerDog(const DogAppearance& appearance);

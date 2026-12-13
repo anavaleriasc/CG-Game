@@ -1,6 +1,6 @@
 # Diagnóstico do Ambiente — Registro Histórico da Fase 0
 
-> **Nota histórica:** este documento registra o diagnóstico empírico executado na **Fase 0 (03/12/2026)**, quando o projeto ainda utilizava o título anterior (substituído pelo título provisório **Fur Away** na Fase 3.2) e o diretório de trabalho inicial `PawAndDisorder`. Os dados técnicos do compilador e bibliotecas permanecem válidos.
+> **Nota histórica:** este documento registra o diagnóstico empírico executado na **Fase 0 (03/12/2026)**, quando o projeto ainda utilizava o título anterior (substituído pelo título provisório **Pega Toto** na Fase 3.2) e o diretório de trabalho inicial `PawAndDisorder`. Os dados técnicos do compilador e bibliotecas permanecem válidos.
 
 **Data da auditoria:** 03/12/2026  
 **Prazo do projeto:** 08/12/2026 (5 dias restantes)  

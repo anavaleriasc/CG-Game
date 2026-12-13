@@ -1,0 +1,557 @@
+{
+  "character": "husky",
+  "display_name": "Thor (Husky)",
+  "game": "Pega Toto",
+  "blender_version": "3.6.23",
+  "source_blend": "assets/source/husky/husky.blend",
+  "complete_mesh": "assets/models/characters/husky/husky_complete.obj",
+  "complete_material": "assets/models/characters/husky/husky_complete.mtl",
+  "coordinate_convention": {
+    "game_opengl": {
+      "right": "+X",
+      "up": "+Y",
+      "forward": "-Z"
+    },
+    "blender_source": {
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z"
+    },
+    "export_operator": "bpy.ops.wm.obj_export(forward_axis='NEGATIVE_Z', up_axis='Y')",
+    "conversion_applied_once": true
+  },
+  "scale": 1.0,
+  "dimensions_meters_opengl": {
+    "width_x": 0.2595,
+    "height_y": 0.65,
+    "length_z": 0.6687,
+    "min_y": 0.0,
+    "max_y": 0.65,
+    "target_game_standing_height": 0.65,
+    "aabb_reference": {
+      "half_width": 0.3,
+      "normal_height": 0.65,
+      "duck_height": 0.32,
+      "half_length": 0.58
+    }
+  },
+  "totals": {
+    "objects": 12,
+    "vertices": 5451,
+    "triangles": 10794
+  },
+  "textures": [
+    "assets/models/characters/husky/textures/coat_diffuse.png",
+    "assets/models/characters/husky/textures/collar_diffuse.png"
+  ],
+  "materials": [
+    "Mat_Coat",
+    "Mat_Collar",
+    "Mat_Eye_Iris",
+    "Mat_Eye_White",
+    "Mat_Eyes",
+    "Mat_Mouth",
+    "Mat_Nose",
+    "Mat_Tag_Gold"
+  ],
+  "hierarchy_root": "body",
+  "parts": {
+    "body": {
+      "id": "body",
+      "parent": null,
+      "mesh_path": "assets/models/characters/husky/parts/body.obj",
+      "material_path": "assets/models/characters/husky/parts/body.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 1052,
+      "triangles": 2100,
+      "pivot_world_opengl": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "neck": {
+      "id": "neck",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/husky/parts/neck.obj",
+      "material_path": "assets/models/characters/husky/parts/neck.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 162,
+      "triangles": 320,
+      "pivot_world_opengl": [
+        0.0,
+        0.341636,
+        -0.132459
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.341636,
+        -0.132459
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.132459,
+        0.341636
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.132459,
+        0.341636
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "head": {
+      "id": "head",
+      "parent": "neck",
+      "mesh_path": "assets/models/characters/husky/parts/head.obj",
+      "material_path": "assets/models/characters/husky/parts/head.mtl",
+      "materials": [
+        "Mat_Coat",
+        "Mat_Eye_White",
+        "Mat_Eye_Iris",
+        "Mat_Eyes",
+        "Mat_Mouth",
+        "Mat_Nose"
+      ],
+      "vertices": 1539,
+      "triangles": 3010,
+      "pivot_world_opengl": [
+        0.0,
+        0.416206,
+        -0.149139
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.074569,
+        -0.01668
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.149139,
+        0.416206
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.01668,
+        0.074569
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ear_left": {
+      "id": "ear_left",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/husky/parts/ear_left.obj",
+      "material_path": "assets/models/characters/husky/parts/ear_left.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 312,
+      "triangles": 620,
+      "pivot_world_opengl": [
+        -0.060833,
+        0.531985,
+        -0.149139
+      ],
+      "pivot_local_opengl": [
+        -0.060833,
+        0.115779,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        -0.060833,
+        0.149139,
+        0.531985
+      ],
+      "pivot_local_blender": [
+        -0.060833,
+        0.0,
+        0.115779
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ear_right": {
+      "id": "ear_right",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/husky/parts/ear_right.obj",
+      "material_path": "assets/models/characters/husky/parts/ear_right.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 312,
+      "triangles": 620,
+      "pivot_world_opengl": [
+        0.060833,
+        0.531985,
+        -0.149139
+      ],
+      "pivot_local_opengl": [
+        0.060833,
+        0.115779,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        0.060833,
+        0.149139,
+        0.531985
+      ],
+      "pivot_local_blender": [
+        0.060833,
+        0.0,
+        0.115779
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "front_leg_left": {
+      "id": "front_leg_left",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/husky/parts/front_leg_left.obj",
+      "material_path": "assets/models/characters/husky/parts/front_leg_left.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 342,
+      "triangles": 680,
+      "pivot_world_opengl": [
+        -0.062795,
+        0.235669,
+        -0.115779
+      ],
+      "pivot_local_opengl": [
+        -0.062795,
+        0.235669,
+        -0.115779
+      ],
+      "pivot_world_blender": [
+        -0.062795,
+        0.115779,
+        0.235669
+      ],
+      "pivot_local_blender": [
+        -0.062795,
+        0.115779,
+        0.235669
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "front_leg_right": {
+      "id": "front_leg_right",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/husky/parts/front_leg_right.obj",
+      "material_path": "assets/models/characters/husky/parts/front_leg_right.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 342,
+      "triangles": 680,
+      "pivot_world_opengl": [
+        0.062795,
+        0.235669,
+        -0.115779
+      ],
+      "pivot_local_opengl": [
+        0.062795,
+        0.235669,
+        -0.115779
+      ],
+      "pivot_world_blender": [
+        0.062795,
+        0.115779,
+        0.235669
+      ],
+      "pivot_local_blender": [
+        0.062795,
+        0.115779,
+        0.235669
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "rear_leg_left": {
+      "id": "rear_leg_left",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/husky/parts/rear_leg_left.obj",
+      "material_path": "assets/models/characters/husky/parts/rear_leg_left.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 352,
+      "triangles": 700,
+      "pivot_world_opengl": [
+        -0.06672,
+        0.239594,
+        0.152083
+      ],
+      "pivot_local_opengl": [
+        -0.06672,
+        0.239594,
+        0.152083
+      ],
+      "pivot_world_blender": [
+        -0.06672,
+        -0.152083,
+        0.239594
+      ],
+      "pivot_local_blender": [
+        -0.06672,
+        -0.152083,
+        0.239594
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "rear_leg_right": {
+      "id": "rear_leg_right",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/husky/parts/rear_leg_right.obj",
+      "material_path": "assets/models/characters/husky/parts/rear_leg_right.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 352,
+      "triangles": 700,
+      "pivot_world_opengl": [
+        0.06672,
+        0.239594,
+        0.152083
+      ],
+      "pivot_local_opengl": [
+        0.06672,
+        0.239594,
+        0.152083
+      ],
+      "pivot_world_blender": [
+        0.06672,
+        -0.152083,
+        0.239594
+      ],
+      "pivot_local_blender": [
+        0.06672,
+        -0.152083,
+        0.239594
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "tail": {
+      "id": "tail",
+      "parent": "body",
+      "mesh_path": "assets/models/characters/husky/parts/tail.obj",
+      "material_path": "assets/models/characters/husky/parts/tail.mtl",
+      "materials": [
+        "Mat_Coat"
+      ],
+      "vertices": 362,
+      "triangles": 720,
+      "pivot_world_opengl": [
+        0.0,
+        0.310239,
+        0.213897
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.310239,
+        0.213897
+      ],
+      "pivot_world_blender": [
+        0.0,
+        -0.213897,
+        0.310239
+      ],
+      "pivot_local_blender": [
+        0.0,
+        -0.213897,
+        0.310239
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "collar": {
+      "id": "collar",
+      "parent": "neck",
+      "mesh_path": "assets/models/characters/husky/parts/collar.obj",
+      "material_path": "assets/models/characters/husky/parts/collar.mtl",
+      "materials": [
+        "Mat_Collar"
+      ],
+      "vertices": 192,
+      "triangles": 384,
+      "pivot_world_opengl": [
+        0.0,
+        0.380883,
+        -0.14129
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.039247,
+        -0.008831
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.14129,
+        0.380883
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.008831,
+        0.039247
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "collar_tag": {
+      "id": "collar_tag",
+      "parent": "collar",
+      "mesh_path": "assets/models/characters/husky/parts/collar_tag.obj",
+      "material_path": "assets/models/characters/husky/parts/collar_tag.mtl",
+      "materials": [
+        "Mat_Tag_Gold"
+      ],
+      "vertices": 132,
+      "triangles": 260,
+      "pivot_world_opengl": [
+        0.0,
+        0.347402,
+        -0.218803
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        -0.033482,
+        -0.077513
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.218803,
+        0.347402
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.077513,
+        -0.033482
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  }
+}

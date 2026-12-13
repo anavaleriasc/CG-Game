@@ -1,0 +1,923 @@
+{
+  "character": "owner_lia",
+  "avatar_id": "lia",
+  "display_name": "Lia",
+  "style_tag": "Moletom Mostarda",
+  "hair_style": "curly_afro",
+  "top_style": "hoodie",
+  "game": "Pega Toto!",
+  "blender_version": "5.3.0",
+  "source_blend": "assets/source/owner_lia/owner_lia.blend",
+  "complete_mesh": "assets/models/characters/owner_lia/owner_lia_complete.obj",
+  "complete_material": "assets/models/characters/owner_lia/owner_lia_complete.mtl",
+  "coordinate_convention": {
+    "game_opengl": {
+      "right": "+X",
+      "up": "+Y",
+      "forward": "-Z"
+    },
+    "blender_source": {
+      "right": "+X",
+      "forward": "+Y",
+      "up": "+Z"
+    },
+    "export_operator": "bpy.ops.wm.obj_export(forward_axis='NEGATIVE_Z', up_axis='Y')",
+    "conversion_applied_once": true
+  },
+  "rest_pose": {
+    "type": "A-Pose",
+    "arm_a_pose_angle_deg": 24.0
+  },
+  "scale": 1.0,
+  "dimensions_meters_opengl": {
+    "width_x": 0.8297,
+    "height_y": 1.7608,
+    "depth_z": 0.4107,
+    "min_y": 0.0,
+    "max_y": 1.76078,
+    "target_game_standing_height": 1.72,
+    "aabb_reference": {
+      "half_width": 0.35,
+      "normal_height": 1.72,
+      "slide_height": 0.92,
+      "half_length": 0.34
+    }
+  },
+  "totals": {
+    "objects": 20,
+    "vertices": 9578,
+    "triangles": 18900
+  },
+  "textures": [
+    "assets/models/characters/owner_lia/textures/shirt_diffuse.png",
+    "assets/models/characters/owner_lia/textures/shirt_diffuse.bmp",
+    "assets/models/characters/owner_lia/textures/jeans_diffuse.png",
+    "assets/models/characters/owner_lia/textures/jeans_diffuse.bmp",
+    "assets/models/characters/owner_lia/textures/hair_diffuse.png",
+    "assets/models/characters/owner_lia/textures/hair_diffuse.bmp",
+    "assets/models/characters/owner_lia/textures/skin_diffuse.png",
+    "assets/models/characters/owner_lia/textures/skin_diffuse.bmp",
+    "assets/models/characters/owner_lia/textures/treat_bag_diffuse.png",
+    "assets/models/characters/owner_lia/textures/treat_bag_diffuse.bmp",
+    "assets/models/characters/owner_lia/textures/sneaker_diffuse.png",
+    "assets/models/characters/owner_lia/textures/sneaker_diffuse.bmp",
+    "assets/models/characters/owner_lia/textures/head_skin_diffuse.png",
+    "assets/models/characters/owner_lia/textures/head_skin_diffuse.bmp"
+  ],
+  "materials": [
+    "Mat_Belt",
+    "Mat_Eye_Pupil",
+    "Mat_Eye_White",
+    "Mat_Eyebrows",
+    "Mat_Eyes",
+    "Mat_Hair",
+    "Mat_Head_Skin",
+    "Mat_Jeans",
+    "Mat_Mouth",
+    "Mat_Shirt",
+    "Mat_Skin",
+    "Mat_Sneaker_Accent",
+    "Mat_Sneaker_Sole",
+    "Mat_Sneaker_Upper",
+    "Mat_TreatBag"
+  ],
+  "hierarchy_root": "Owner_Root",
+  "parts": {
+    "pelvis": {
+      "id": "pelvis",
+      "parent": "Owner_Root",
+      "mesh_path": "assets/models/characters/owner_lia/parts/pelvis.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/pelvis.mtl",
+      "materials": [
+        "Mat_Jeans",
+        "Mat_Belt"
+      ],
+      "vertices": 650,
+      "triangles": 1288,
+      "pivot_world_opengl": [
+        0.0,
+        0.790221,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.790221,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.0,
+        0.790221
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.0,
+        0.790221
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "treat_bag": {
+      "id": "treat_bag",
+      "parent": "pelvis",
+      "mesh_path": "assets/models/characters/owner_lia/parts/treat_bag.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/treat_bag.mtl",
+      "materials": [
+        "Mat_TreatBag",
+        "Mat_Belt"
+      ],
+      "vertices": 160,
+      "triangles": 304,
+      "pivot_world_opengl": [
+        0.169117,
+        0.936186,
+        -0.022146
+      ],
+      "pivot_local_opengl": [
+        0.169117,
+        0.145964,
+        -0.022146
+      ],
+      "pivot_world_blender": [
+        0.169117,
+        0.022146,
+        0.936186
+      ],
+      "pivot_local_blender": [
+        0.169117,
+        0.022146,
+        0.145964
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "torso": {
+      "id": "torso",
+      "parent": "pelvis",
+      "mesh_path": "assets/models/characters/owner_lia/parts/torso.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/torso.mtl",
+      "materials": [
+        "Mat_Shirt"
+      ],
+      "vertices": 792,
+      "triangles": 1580,
+      "pivot_world_opengl": [
+        0.0,
+        0.931153,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.140931,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.0,
+        0.931153
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.0,
+        0.140931
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "neck": {
+      "id": "neck",
+      "parent": "torso",
+      "mesh_path": "assets/models/characters/owner_lia/parts/neck.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/neck.mtl",
+      "materials": [
+        "Mat_Skin"
+      ],
+      "vertices": 112,
+      "triangles": 220,
+      "pivot_world_opengl": [
+        0.0,
+        1.286501,
+        -0.004027
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.355348,
+        -0.004027
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.004027,
+        1.286501
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.004027,
+        0.355348
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "head": {
+      "id": "head",
+      "parent": "neck",
+      "mesh_path": "assets/models/characters/owner_lia/parts/head.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/head.mtl",
+      "materials": [
+        "Mat_Head_Skin",
+        "Mat_Eyebrows",
+        "Mat_Mouth"
+      ],
+      "vertices": 1314,
+      "triangles": 2612,
+      "pivot_world_opengl": [
+        0.0,
+        1.360993,
+        -0.008053
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.074492,
+        -0.004027
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.008053,
+        1.360993
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.004027,
+        0.074492
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "eyes": {
+      "id": "eyes",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/owner_lia/parts/eyes.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/eyes.mtl",
+      "materials": [
+        "Mat_Eye_White",
+        "Mat_Eyes",
+        "Mat_Eye_Pupil",
+        "Mat_Eyebrows"
+      ],
+      "vertices": 439,
+      "triangles": 830,
+      "pivot_world_opengl": [
+        0.0,
+        1.495884,
+        -0.115765
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.134891,
+        -0.107712
+      ],
+      "pivot_world_blender": [
+        0.0,
+        0.115765,
+        1.495884
+      ],
+      "pivot_local_blender": [
+        0.0,
+        0.107712,
+        0.134891
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "hair": {
+      "id": "hair",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/owner_lia/parts/hair.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/hair.mtl",
+      "materials": [
+        "Mat_Hair",
+        "Mat_Shirt"
+      ],
+      "vertices": 1287,
+      "triangles": 2566,
+      "pivot_world_opengl": [
+        0.0,
+        1.550243,
+        0.0151
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.18925,
+        0.023153
+      ],
+      "pivot_world_blender": [
+        0.0,
+        -0.0151,
+        1.550243
+      ],
+      "pivot_local_blender": [
+        0.0,
+        -0.023153,
+        0.18925
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ponytail": {
+      "id": "ponytail",
+      "parent": "head",
+      "mesh_path": "assets/models/characters/owner_lia/parts/ponytail.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/ponytail.mtl",
+      "materials": [
+        "Mat_Hair"
+      ],
+      "vertices": 579,
+      "triangles": 1154,
+      "pivot_world_opengl": [
+        0.0,
+        1.620709,
+        0.100665
+      ],
+      "pivot_local_opengl": [
+        0.0,
+        0.259716,
+        0.108718
+      ],
+      "pivot_world_blender": [
+        0.0,
+        -0.100665,
+        1.620709
+      ],
+      "pivot_local_blender": [
+        0.0,
+        -0.108718,
+        0.259716
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "upper_arm_l": {
+      "id": "upper_arm_l",
+      "parent": "torso",
+      "mesh_path": "assets/models/characters/owner_lia/parts/upper_arm_l.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/upper_arm_l.mtl",
+      "materials": [
+        "Mat_Shirt",
+        "Mat_Skin"
+      ],
+      "vertices": 241,
+      "triangles": 470,
+      "pivot_world_opengl": [
+        -0.167104,
+        1.224088,
+        0.005033
+      ],
+      "pivot_local_opengl": [
+        -0.167104,
+        0.292935,
+        0.005033
+      ],
+      "pivot_world_blender": [
+        -0.167104,
+        -0.005033,
+        1.224088
+      ],
+      "pivot_local_blender": [
+        -0.167104,
+        -0.005033,
+        0.292935
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "forearm_l": {
+      "id": "forearm_l",
+      "parent": "upper_arm_l",
+      "mesh_path": "assets/models/characters/owner_lia/parts/forearm_l.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/forearm_l.mtl",
+      "materials": [
+        "Mat_Skin"
+      ],
+      "vertices": 121,
+      "triangles": 230,
+      "pivot_world_opengl": [
+        -0.270263,
+        0.99239,
+        0.010106
+      ],
+      "pivot_local_opengl": [
+        -0.103159,
+        -0.231698,
+        0.005073
+      ],
+      "pivot_world_blender": [
+        -0.270263,
+        -0.010106,
+        0.99239
+      ],
+      "pivot_local_blender": [
+        -0.103159,
+        -0.005073,
+        -0.231698
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "hand_l": {
+      "id": "hand_l",
+      "parent": "forearm_l",
+      "mesh_path": "assets/models/characters/owner_lia/parts/hand_l.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/hand_l.mtl",
+      "materials": [
+        "Mat_Skin"
+      ],
+      "vertices": 210,
+      "triangles": 416,
+      "pivot_world_opengl": [
+        -0.365234,
+        0.77908,
+        0.014776
+      ],
+      "pivot_local_opengl": [
+        -0.094972,
+        -0.21331,
+        0.00467
+      ],
+      "pivot_world_blender": [
+        -0.365234,
+        -0.014776,
+        0.77908
+      ],
+      "pivot_local_blender": [
+        -0.094972,
+        -0.00467,
+        -0.21331
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "upper_arm_r": {
+      "id": "upper_arm_r",
+      "parent": "torso",
+      "mesh_path": "assets/models/characters/owner_lia/parts/upper_arm_r.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/upper_arm_r.mtl",
+      "materials": [
+        "Mat_Shirt",
+        "Mat_Skin"
+      ],
+      "vertices": 241,
+      "triangles": 470,
+      "pivot_world_opengl": [
+        0.167104,
+        1.224088,
+        0.005033
+      ],
+      "pivot_local_opengl": [
+        0.167104,
+        0.292935,
+        0.005033
+      ],
+      "pivot_world_blender": [
+        0.167104,
+        -0.005033,
+        1.224088
+      ],
+      "pivot_local_blender": [
+        0.167104,
+        -0.005033,
+        0.292935
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "forearm_r": {
+      "id": "forearm_r",
+      "parent": "upper_arm_r",
+      "mesh_path": "assets/models/characters/owner_lia/parts/forearm_r.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/forearm_r.mtl",
+      "materials": [
+        "Mat_Skin"
+      ],
+      "vertices": 121,
+      "triangles": 230,
+      "pivot_world_opengl": [
+        0.270263,
+        0.99239,
+        0.010106
+      ],
+      "pivot_local_opengl": [
+        0.103159,
+        -0.231698,
+        0.005073
+      ],
+      "pivot_world_blender": [
+        0.270263,
+        -0.010106,
+        0.99239
+      ],
+      "pivot_local_blender": [
+        0.103159,
+        -0.005073,
+        -0.231698
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "hand_r": {
+      "id": "hand_r",
+      "parent": "forearm_r",
+      "mesh_path": "assets/models/characters/owner_lia/parts/hand_r.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/hand_r.mtl",
+      "materials": [
+        "Mat_Skin"
+      ],
+      "vertices": 210,
+      "triangles": 416,
+      "pivot_world_opengl": [
+        0.365234,
+        0.77908,
+        0.014776
+      ],
+      "pivot_local_opengl": [
+        0.094972,
+        -0.21331,
+        0.00467
+      ],
+      "pivot_world_blender": [
+        0.365234,
+        -0.014776,
+        0.77908
+      ],
+      "pivot_local_blender": [
+        0.094972,
+        -0.00467,
+        -0.21331
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "thigh_l": {
+      "id": "thigh_l",
+      "parent": "pelvis",
+      "mesh_path": "assets/models/characters/owner_lia/parts/thigh_l.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/thigh_l.mtl",
+      "materials": [
+        "Mat_Jeans"
+      ],
+      "vertices": 523,
+      "triangles": 1042,
+      "pivot_world_opengl": [
+        -0.095632,
+        0.790221,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        -0.095632,
+        0.0,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        -0.095632,
+        0.0,
+        0.790221
+      ],
+      "pivot_local_blender": [
+        -0.095632,
+        0.0,
+        0.0
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "shin_l": {
+      "id": "shin_l",
+      "parent": "thigh_l",
+      "mesh_path": "assets/models/characters/owner_lia/parts/shin_l.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/shin_l.mtl",
+      "materials": [
+        "Mat_Jeans",
+        "Mat_Skin"
+      ],
+      "vertices": 483,
+      "triangles": 958,
+      "pivot_world_opengl": [
+        -0.098652,
+        0.488226,
+        -0.005033
+      ],
+      "pivot_local_opengl": [
+        -0.00302,
+        -0.301995,
+        -0.005033
+      ],
+      "pivot_world_blender": [
+        -0.098652,
+        0.005033,
+        0.488226
+      ],
+      "pivot_local_blender": [
+        -0.00302,
+        0.005033,
+        -0.301995
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "foot_l": {
+      "id": "foot_l",
+      "parent": "shin_l",
+      "mesh_path": "assets/models/characters/owner_lia/parts/foot_l.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/foot_l.mtl",
+      "materials": [
+        "Mat_Sneaker_Upper",
+        "Mat_Sneaker_Sole",
+        "Mat_Sneaker_Accent"
+      ],
+      "vertices": 544,
+      "triangles": 1056,
+      "pivot_world_opengl": [
+        -0.100665,
+        0.125831,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        -0.002013,
+        -0.362395,
+        0.005033
+      ],
+      "pivot_world_blender": [
+        -0.100665,
+        0.0,
+        0.125831
+      ],
+      "pivot_local_blender": [
+        -0.002013,
+        -0.005033,
+        -0.362395
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "thigh_r": {
+      "id": "thigh_r",
+      "parent": "pelvis",
+      "mesh_path": "assets/models/characters/owner_lia/parts/thigh_r.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/thigh_r.mtl",
+      "materials": [
+        "Mat_Jeans"
+      ],
+      "vertices": 523,
+      "triangles": 1042,
+      "pivot_world_opengl": [
+        0.095632,
+        0.790221,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        0.095632,
+        0.0,
+        -0.0
+      ],
+      "pivot_world_blender": [
+        0.095632,
+        0.0,
+        0.790221
+      ],
+      "pivot_local_blender": [
+        0.095632,
+        0.0,
+        0.0
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "shin_r": {
+      "id": "shin_r",
+      "parent": "thigh_r",
+      "mesh_path": "assets/models/characters/owner_lia/parts/shin_r.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/shin_r.mtl",
+      "materials": [
+        "Mat_Jeans",
+        "Mat_Skin"
+      ],
+      "vertices": 483,
+      "triangles": 958,
+      "pivot_world_opengl": [
+        0.098652,
+        0.488226,
+        -0.005033
+      ],
+      "pivot_local_opengl": [
+        0.00302,
+        -0.301995,
+        -0.005033
+      ],
+      "pivot_world_blender": [
+        0.098652,
+        0.005033,
+        0.488226
+      ],
+      "pivot_local_blender": [
+        0.00302,
+        0.005033,
+        -0.301995
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "foot_r": {
+      "id": "foot_r",
+      "parent": "shin_r",
+      "mesh_path": "assets/models/characters/owner_lia/parts/foot_r.obj",
+      "material_path": "assets/models/characters/owner_lia/parts/foot_r.mtl",
+      "materials": [
+        "Mat_Sneaker_Upper",
+        "Mat_Sneaker_Sole",
+        "Mat_Sneaker_Accent"
+      ],
+      "vertices": 545,
+      "triangles": 1058,
+      "pivot_world_opengl": [
+        0.100665,
+        0.125831,
+        -0.0
+      ],
+      "pivot_local_opengl": [
+        0.002013,
+        -0.362395,
+        0.005033
+      ],
+      "pivot_world_blender": [
+        0.100665,
+        0.0,
+        0.125831
+      ],
+      "pivot_local_blender": [
+        0.002013,
+        -0.005033,
+        -0.362395
+      ],
+      "local_rotation_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  }
+}
